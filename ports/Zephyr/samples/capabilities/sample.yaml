@@ -1,0 +1,5 @@
+sample:
+  name: capabilities
+tests:
+  sample.capabilities:
+    depends_on: i2c

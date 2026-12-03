@@ -1,0 +1,388 @@
+# I²C microSD Expansion — MicroPython driver
+
+**Add a real FAT filesystem to any MicroPython board with two wires.**
+
+The [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
+module owns the SD card, the FAT filesystem and the SPI bus. Your MicroPython
+code just says "open this file and write these bytes" over I²C — no SD driver,
+no SPI pins, no level shifter, no FAT stack in your program.
+
+`i2c_microsd.py` is the MicroPython host driver. Copy one file to your board and
+you have file storage, expansion pins, an ADC, a die thermometer and a
+module-side LED-strip engine.
+
+The same module speaks the same wire protocol with every host library, so the
+code you write here maps directly to the
+[Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino),
+[CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython)
+and [Qwiic Python](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py)
+ports. The [ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF)
+and [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports
+use the same protocol.
+
+---
+
+## Why use this module?
+
+| Job | Without the module | With the module |
+|---|---|---|
+| Write a log line | FAT library + SPI wiring + level shifting | `append_text("log.csv", row)` |
+| Read a config file | Mount a volume, parse FAT, manage buffers | `open_read()` → `read()` |
+| List a directory | Write your own directory parser | `list_dir("/")` returns entries |
+| Check free space | Read the FAT tables yourself | `card_info().free_clusters` |
+| Blink an LED | Another GPIO and a timer | `set_pin_mode()` / `pwm_write()` |
+| Drive a WS2812B strip | An LED library plus a real-time pin | `show_neopixels(pin, grb)` |
+
+- **Two wires.** SDA and SCL, plus power and ground. The module handles 3.3 V
+  and 5 V bus logic.
+- **One file open per module, by design.** `sync()` and `close()` are a
+  committed-data barrier: they return after the module reports the bytes
+  written, so a clean restart sees them. That is not a power-failure
+  transaction guarantee — the card can still be finishing internal flash work,
+  and a cut during a directory/FAT metadata update can damage the filesystem.
+  Use the staged, checksummed pattern in `examples/ex6_config_save_load.py` for
+  settings that must survive an unclean cut.
+- **No heap, no `String`, no dependencies.** Just MicroPython's `machine` and
+  `time` modules.
+- **Works on hardware and software I²C.** The driver selects the right read
+  mechanism for the bus you give it.
+
+---
+
+## Requirements
+
+- A MicroPython board with `machine.I2C` or `machine.SoftI2C`.
+- An I²C microSD Expansion module with a FAT16/FAT32 microSD card (exFAT cards
+  are supported by modules that advertise it).
+- Four connections: SDA, SCL, GND, and **one** supply — 3.3 V or 5 V.
+
+---
+
+## Wiring
+
+| Host | Module | Notes |
+|---|---|---|
+| SDA | SDA | Any free I²C-capable pin |
+| SCL | SCL | Any free I²C-capable pin |
+| GND | GND | Common ground is required |
+| 3.3 V **or** 5 V | VCC | Pick one. Never connect both |
+
+- The module has 3.3 kΩ pull-ups fitted. If your board already has them, cut
+  the module's underside traces instead of stacking resistors.
+- The expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter
+  on its data input.
+- The default address is `0x6E`; modules can be re-addressed to `0x6A`–`0x6F`.
+- The bus clock belongs to your `machine.I2C(..., freq=...)` object: the driver
+  never changes it, so several modules on that bus share one rate.
+
+Full pinout and board notes: [docs/wiring.md](docs/wiring.md).
+
+---
+
+## Install
+
+Copy the driver to the board's filesystem:
+
+```sh
+mpremote connect <PORT> fs cp i2c_microsd.py :i2c_microsd.py
+```
+
+Or add the repository to your `mip`/`manifest.py` dependencies.
+
+Verify it landed:
+
+```python
+import i2c_microsd
+print(i2c_microsd.__version__)
+```
+
+---
+
+## Quick start
+
+```python
+from machine import I2C, Pin
+from i2c_microsd import I2CmicroSD
+
+i2c = I2C(0, scl=Pin(22), sda=Pin(21), freq=100000)
+microSDexp = I2CmicroSD(i2c)
+
+if not microSDexp.begin():
+    raise SystemExit("module not found")
+
+microSDexp.open_write("/HELLO.TXT")
+microSDexp.write(b"Hello from I2C microSD Expansion!")
+microSDexp.sync()          # bytes are on the card now
+microSDexp.close()
+
+microSDexp.open_read("/HELLO.TXT")
+print(microSDexp.read(64)) # b'Hello from I2C microSD Expansion!'
+microSDexp.close()
+```
+
+`begin()` returns `False` when nothing answers at the address — a wiring or
+power problem, not a card problem. Print `microSDexp.last_error` and run
+`i2c.scan()`; the module should appear as `0x6E`.
+
+---
+
+## The five ideas that explain the whole driver
+
+1. **One file at a time.** `open_write()` / `open_read()` take the single
+   handle; `close()` releases it. `write_text()` and `append_text()` manage the
+   handle for you.
+2. **An ACK is not a commit.** `write()` returns as soon as the module has the
+   bytes in RAM. `sync()` waits until they reach the card; `close()` does both.
+3. **Ask, don't guess.** `capabilities()` returns the module's feature frame;
+   `supports(bit)` tests a feature bit. A module without the command returns
+   `None` with `last_error == UNSUPPORTED`, and everything else still works.
+4. **Errors are values.** `last_error` is the result of the most recent call;
+   `sticky_error` is the first real fault since `clear_error()`. Neither raises.
+5. **The module tidies up after you.** After five seconds of bus silence it
+   flushes and closes the open file. Data is safe; the host handle is stale, so
+   re-open before writing again.
+
+---
+
+## Using the driver
+
+### Files
+
+```python
+# One-shot helpers: open, write, commit, close.
+microSDexp.write_text("notes.txt", "first line\n")
+microSDexp.append_text("log.csv", "1,2,3\n")
+microSDexp.append_file("raw.bin", bytes([1, 2, 3]))
+
+# Streaming, for large files or incremental writes.
+microSDexp.open_write("data.bin")
+n = microSDexp.write(chunk)      # bytes accepted; retry the remainder
+microSDexp.sync()                # durability barrier
+microSDexp.close()
+
+microSDexp.open_read("data.bin")
+while True:
+    block = microSDexp.read(128)
+    if not block:
+        break
+    process(block)
+microSDexp.close()
+```
+
+Append durability is per chunk, not per call. Each chunk is sent as its own
+APPEND operation and is committed before the next starts, so append mode needs
+no `sync()` or `close()`. A call that spans several chunks is **not
+transactional**: if the bus, card or power fails part-way, `append_file()`
+returns `False` and the chunks already committed stay in the file. Treat the
+result as a valid prefix, not an all-or-nothing write. Keep one record within
+one chunk, or add a length/checksum and validate on read.
+
+`write()` may accept fewer bytes than you offered. That is flow control, not an
+error — retry the remainder. A return of `0` means the module's buffers are
+full; check `sticky_error` before retrying forever.
+
+### Directories and queries
+
+```python
+microSDexp.mkdir("logs")
+microSDexp.remove("old.tmp")
+microSDexp.rmdir("empty")
+
+ok, present = microSDexp.exists_checked("data.bin")
+ok, size = microSDexp.file_size_checked("data.bin")
+ok, is_dir = microSDexp.is_directory_checked("data.bin")
+
+for entry in microSDexp.list_dir("/"):
+    print("D" if entry.is_dir else "F", entry.name, entry.size)
+```
+
+The `*_checked()` forms return `(ok, value)`, so a failed bus transaction is
+distinguishable from "the answer is no". The short forms (`exists()`,
+`file_size()`, `is_directory()`) return a sentinel and leave the verdict in
+`last_ok()`.
+
+### Card, clock and health
+
+```python
+info = microSDexp.card_info()
+print(info.mounted, info.fat_type, info.sector_count, info.free_clusters)
+
+print(microSDexp.volume_name())      # FAT volume label
+print(microSDexp.module_clock_hz())  # measured module clock, Hz
+print(microSDexp.temperature_k())    # whole kelvin; 0xFFFF on error
+
+microSDexp.set_clock(2026, 11, 22, 9, 30, 0)  # FAT timestamps
+print(microSDexp.read_clock())
+
+print(microSDexp.diagnostics())      # one-page health report
+```
+
+`set_clock()` keeps a software RTC for the timestamps of newly created files;
+it keeps advancing once set. It is not a battery-backed clock.
+
+### Expansion pins, PWM and ADC
+
+```python
+from i2c_microsd import (
+    PIN_PA5, PIN_PA1, PIN_PA4, PIN_MODE_PWM_OUTPUT,
+)
+
+microSDexp.set_pin_mode(PIN_PA5, 0)       # 0 = digital output
+microSDexp.write_pin(PIN_PA5, 1)
+
+microSDexp.set_pin_mode(PIN_PA1, PIN_MODE_PWM_OUTPUT)
+microSDexp.pwm_write(PIN_PA1, 128)        # ~50% duty
+microSDexp.write_pin(PIN_PA1, 200)        # same byte, passed through
+
+print(microSDexp.adc_pa5())               # raw 12-bit word, 0xFFFF on error
+print(microSDexp.adc_pin(PIN_PA4))
+print(microSDexp.pin_modes())             # {'PA5': 0, ...}
+microSDexp.save_pin_mode()                # persist once, when final
+```
+
+Modes apply immediately in RAM; the module never writes EEPROM on a mode
+change. `save_pin_mode()` persists the modes and the I²C address when your
+configuration is final.
+
+### WS2812B strips
+
+```python
+strip = bytes([0, 40, 0] * 8)             # GRB, green first
+microSDexp.set_pin_mode(PIN_PA5, 0)       # the pin must be an output
+microSDexp.bitbang_clear()
+microSDexp.show_neopixels(PIN_PA5, strip)
+```
+
+The bit-bang workspace is 256 bytes, so one frame is at most 255 bytes —
+85 pixels. Clear the workspace before a shorter frame, and keep the bus quiet
+while the module clocks the strip (about 30 µs per pixel).
+
+### Non-blocking writes
+
+```python
+from i2c_microsd import AsyncOp, ASYNC_BUSY
+
+op = AsyncOp()
+microSDexp.begin_open_write("x.bin", op)
+while microSDexp.poll_op(op) == ASYNC_BUSY:
+    do_other_work()
+```
+
+`begin_*()` submits one command; `poll_op()` performs a single STATUS read.
+`write_now()` / `read_now()` move only what fits right now, and
+`committed_bytes()` reports progress. One async operation may be pending at a
+time.
+
+---
+
+## Performance guidance
+
+- **Start at 100 kHz.** Raise to 400 kHz, then 1 MHz, once the basic examples
+  pass. Throughput scales with the bus.
+- **Check the card, not just the bus.** `card_info().sck_hz` reports the
+  negotiated card clock; a card that trains to a slow SPI clock caps your
+  throughput no matter how fast the I²C side is.
+- **Write in blocks.** Each command has fixed overhead, so larger writes are
+  more efficient than many small ones.
+- **Reuse `poll_ms`.** The constructor's `poll_ms` sets how long the driver
+  pauses between STATUS reads; a shorter pause lowers latency on a fast bus.
+- **Expect a first-write delay** after the module mounts a card: the card is
+  still training when the first file is created.
+
+---
+
+## Examples
+
+All examples are standalone programs in [`examples/`](examples/). Each one has a
+header explaining what it teaches, what you need, and what you should see.
+
+| Example | Shows |
+|---|---|
+| `ex0_quickstart.py` | Probe the module and round-trip one file |
+| `ex1_file_write_read.py` | Write a pattern file, commit it, read it back and compare |
+| `ex2_capabilities.py` | Read the capability frame and test feature bits |
+| `ex3_bus_selection.py` | Run the same driver on hardware I²C and SoftI2C |
+| `ex4_status_polling.py` | Decode STATUS and watch an operation finish |
+| `ex5_large_file_stream.py` | Stream 16 KiB in blocks with commit progress |
+| `ex6_config_save_load.py` | Stage, verify and promote a configuration file |
+| `ex7_dual_module.py` | Two modules on one bus, one instance each |
+| `ex8_error_handling.py` | Normalised errors, UNSUPPORTED vs INVALID, bus exceptions |
+| `ex9_idle_recovery.py` | The five-second idle auto-close and safe re-open |
+| `ex10_raw_i2c.py` | Talk to the module without the driver |
+| `ex11_reboot.py` | Reboot the module and rebuild the handle |
+| `ex12_pwm_fade.py` | Fade an LED from an expansion pin |
+| `ex13_one_shot_files.py` | `write_text` / `append_text` / `append_file` |
+
+Run one without installing it:
+
+```sh
+mpremote connect <PORT> run examples/ex0_quickstart.py
+```
+
+---
+
+## Tests
+
+The driver's pure-Python logic is covered by host-side tests that need no
+hardware:
+
+```sh
+python -m pytest tests
+```
+
+The suite stubs `machine` and `time`, so it runs on desktop CPython.
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `begin()` false, `NO_MODULE` | Wrong pins, address, or no common ground | Check wiring; `i2c.scan()` should show `0x6E` |
+| Reads return zeros | The command byte was discarded on STOP | Use the driver, or `readfrom_mem()` on hardware I²C |
+| `capabilities()` is `None`, `UNSUPPORTED` | Module predates the capability command | Upgrade the module; other calls still work |
+| `capabilities()` is `None`, `INVALID` | Short frame or CRC failure | Check bus speed, wiring and noise |
+| `OPEN_FAIL` | Bad path or no card | Check the path and `card_info().mounted` |
+| `CARD_ERR` on write | Card full, removed, or write fault | Check free space and card seating |
+| `TIMEOUT` on `sync()` | Host paused longer than five seconds | Re-open and rewrite the chunk |
+| Second bus fails after the first | Both buses active on the same pins | `deinit()` the first bus |
+
+More detail: [wiki/Error-Codes.md](wiki/Error-Codes.md) and
+[wiki/Status-and-Polling.md](wiki/Status-and-Polling.md).
+
+---
+
+## Limitations
+
+- One open file at a time, as on every host port.
+- Not reentrant or interrupt-safe: use one instance from one call site.
+- Timeouts scale with the bus clock and are not individually configurable;
+  `poll_ms` is the tuning knob.
+- The driver wraps the streaming file API and the pin/bit-bang commands. Commands
+  documented in the wiki but not wrapped here remain reachable over raw I²C.
+
+---
+
+## Documentation
+
+- API reference and guides: build [docs/](docs/) with Sphinx, or read the
+  published docs at <https://i2c-microsd-expansion.readthedocs.io/>.
+- Deep technical notes: [wiki/Home.md](wiki/Home.md) — including
+  [Capability Discovery](wiki/Capability-Discovery.md),
+  [File Operations](wiki/File-Operations.md),
+  [Status and Polling](wiki/Status-and-Polling.md),
+  [Expansion Pins](wiki/Expansion-Pins.md),
+  [Bit-Bang Engine](wiki/Bit-Bang-Engine.md),
+  [Error Codes](wiki/Error-Codes.md),
+  [Direct I²C Guide](wiki/Direct-I2C-Guide.md) and the
+  [Protocol Reference](wiki/Protocol-Reference.md).
+
+---
+
+## Ownership
+
+This port is owned and maintained solely by [syntax1269](https://github.com/syntax1269).
+
+## License
+
+MIT — see [LICENSE](LICENSE). Not affiliated with the SD Association.

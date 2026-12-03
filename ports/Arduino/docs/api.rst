@@ -1,0 +1,432 @@
+API Reference
+#############
+
+The public interface is declared in ``src/I2C_microSD_Expansion.h``. Include it
+as ``#include <I2C_microSD_Expansion.h>``.
+
+Main class
+----------
+
+.. cpp:class:: I2CmicroSD
+
+   One instance per module on the I²C bus. The sketch owns the ``Wire`` bus;
+   configure its clock once (with :cpp:func:`I2CmicroSD::configureBus` or
+   ``Wire.setClock``) before detecting modules.
+
+   The I²C clock is a property of the controller, not of a module: one
+   ``setClock()`` changes the timing of every device on the bus. Configure it
+   once with :cpp:func:`I2CmicroSD::configureBus` when several devices share
+   the bus, then call the one-argument ``begin()`` for each module. Timeout
+   scaling reads the shared rate, so instances cannot disagree about it.
+
+   .. cpp:function:: I2CmicroSD()
+
+   .. cpp:function:: static void configureBus(uint32_t clockHz)
+
+      Set the I²C clock for the whole bus and remember it for timeout scaling.
+      Safe before ``Wire.begin()``: ``begin()`` re-applies the stored rate once
+      the bus is up. Calling it again changes the speed for every device.
+
+   .. cpp:function:: static uint32_t busClockHz()
+
+      Clock last configured through this library; ``0`` means none has been
+      configured yet.
+
+   .. cpp:function:: bool begin(uint8_t address = I2CMICROSD_DEFAULT_ADDRESS)
+
+      Probe the module at ``address`` (default ``0x6E``). Keeps the bus clock
+      already set by :cpp:func:`I2CmicroSD::configureBus`, or applies 400 kHz
+      when no clock has been configured yet. Returns ``true`` when the module
+      answers STATUS.
+
+   .. cpp:function:: bool begin(uint8_t address, uint32_t clockHz)
+
+      Probe the module and set the shared bus clock to ``clockHz``. Every
+      device on the bus is affected; prefer ``configureBus()`` plus the
+      one-argument ``begin()`` when more than one module is attached.
+
+   .. cpp:function:: uint8_t address() const
+
+      Address actually bound by :cpp:func:`I2CmicroSD::begin`, including any
+      fallback.
+
+   .. cpp:function:: void setPollInterval(uint16_t ms)
+
+      Set the STATUS poll pause. Lower values trade bus traffic for latency.
+
+   .. cpp:function:: void setReadChunkBytes(size_t n)
+   .. cpp:function:: size_t readChunkBytes() const
+
+      Bytes requested per READ drain, clamped to ``1..I2CMICROSD_READ_CHUNK_MAX``.
+      Raise to 256 only after enlarging the host ``Wire`` receive buffer
+      (for example ``Wire.setBufferSize(256)`` before ``Wire.begin()``) and
+      only when the caller's buffer holds a full chunk.
+
+Low-level transport (advanced)
+------------------------------
+
+.. cpp:function:: void I2CmicroSD::recoverBus()
+
+   Best-effort recovery for a stuck bus: nine general-call writes to address
+   ``0x00``. Not called by :cpp:func:`I2CmicroSD::begin`; call only when you
+   know the bus is stuck. Cores that reject ``0x00`` simply report errors.
+
+.. cpp:function:: bool I2CmicroSD::readStatus(StatusFrame &out)
+
+   One STATUS frame from ``CMD_STATUS`` (``0x20``): the revision byte the
+   diagnostics report prints as "Protocol version", the operation counter, the
+   result latch and the error code. Most sketches never call this - the
+   high-level API polls STATUS for you.
+.. cpp:function:: int I2CmicroSD::waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs = I2CMICROSD_OP_TIMEOUT_MS)
+.. cpp:function:: bool I2CmicroSD::waitForCommitted(uint32_t target, uint32_t timeoutMs = I2CMICROSD_COMMIT_TIMEOUT_MS)
+
+File API
+--------
+
+.. cpp:function:: bool I2CmicroSD::openWrite(const char *path)
+.. cpp:function:: bool I2CmicroSD::openRead(const char *path)
+.. cpp:function:: bool I2CmicroSD::openAppend(const char *path)
+
+   Create/truncate, open for reading, or open for append. Append mode commits
+   each 64 B chunk as an independent APPEND operation on the module and needs
+   no close. A call that spans several chunks is not transactional: a failure
+   returns ``false`` with the earlier chunks already committed.
+
+.. cpp:function:: size_t I2CmicroSD::write(const uint8_t *buf, size_t len)
+.. cpp:function:: size_t I2CmicroSD::read(uint8_t *buf, size_t len)
+
+   Flow-paced transfers. ``read`` returns ``0`` at EOF.
+
+.. cpp:function:: bool I2CmicroSD::sync()
+
+   Wait until all writes are committed to the card.
+
+.. cpp:function:: bool I2CmicroSD::close()
+
+   Close the open file. For append handles this is a no-op: each chunk was
+   already committed and closed on the module.
+
+One-shot helpers
+~~~~~~~~~~~~~~~~
+
+.. cpp:function:: bool I2CmicroSD::writeText(const char *path, const char *text)
+.. cpp:function:: bool I2CmicroSD::writeFile(const char *path, const uint8_t *data, size_t len)
+.. cpp:function:: bool I2CmicroSD::appendText(const char *path, const char *text)
+.. cpp:function:: bool I2CmicroSD::appendFile(const char *path, const uint8_t *data, size_t len)
+
+   Create/truncate or append, write, wait for commit, and close in one call.
+   The ``Text`` forms take a NUL-terminated string, so no length argument is
+   needed. Use the streaming API above for large files or incremental writes.
+
+   For the append forms, only the per-chunk commits are guaranteed: a payload
+   larger than one 64 B chunk can be left partially appended when a call fails.
+   The return value reports the failure; use ``write()`` if you need the number
+   of bytes accepted.
+
+.. cpp:function:: MicroSDExpFile *I2CmicroSD::activeFile()
+
+   Return this instance's active file handle (the one ``openFile()`` fills).
+   Each instance owns its handle and I/O buffer, so multiple modules on the bus
+   stay independent. Define ``I2CMICROSD_GLOBAL_STATE=1`` to use one shared
+   handle/buffer for the smallest RAM footprint (single instance only).
+
+   The physical bus is still shared: one controller and one clock for all
+   instances, and the library has no locks. Per-instance state separates
+   modules, not concurrent or nested calls.
+
+.. cpp:function:: bool I2CmicroSD::fileOpen() const
+
+Directories and queries
+-----------------------
+
+.. cpp:function:: bool I2CmicroSD::mkdir(const char *path)
+.. cpp:function:: bool I2CmicroSD::rmdir(const char *path)
+.. cpp:function:: bool I2CmicroSD::remove(const char *path)
+
+   Create a directory, remove an empty directory, or delete a file. Not
+   available in ``I2CSDMODULE_MINIMAL`` builds.
+
+.. cpp:function:: bool I2CmicroSD::exists(const char *path)
+.. cpp:function:: uint32_t I2CmicroSD::fileSize(const char *path)
+.. cpp:function:: bool I2CmicroSD::isDirectory(const char *path)
+
+.. cpp:function:: uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap)
+
+   Fill ``out`` with up to ``outCap`` entries. A return value equal to
+   ``outCap`` means **possibly truncated**, not an exact fit: raise the cap
+   or page through the directory when the distinction matters.
+
+Card and module information
+---------------------------
+
+.. cpp:function:: void I2CmicroSD::diagnostics(Print &out)
+
+   Print a one-page health report in this exact field order: module detection,
+   current date/time (``YYYY-MM-DD HH:MM:SS`` or ``n/a``), protocol version,
+   the full three-line firmware banner, card detection,
+   filesystem, volume name, capacity and free space, I²C address/speed, module
+   clock, the six pin modes, and a communication verdict. Any ``Print`` stream
+   works; there is no ``String``/``Serial`` dependency. Safe before ``begin()``
+   (unreadable fields show as ``n/a``). In ``I2CSDMODULE_MINIMAL`` /
+   ``Tinyi2cStorage`` builds the new fields (including the date/time row)
+   print ``n/a (build flavor)``.
+
+.. cpp:function:: uint8_t I2CmicroSD::version(char *buf, uint8_t buflen)
+
+   Read the whole CMD_VERSION identification banner (current firmware) into
+   ``buf`` as a NUL-terminated three-line string and return its length::
+
+      v<version>
+      I2C microSD Expansion
+      Copyright (C) 2026 I2C microSD Expansion contributors
+
+   There is no clock in the answer. The name is kept for source compatibility;
+   callers that previously expected a dotted version token should use the
+   first line. Returns ``0`` with ``MICROSDEXP_INVALID`` when ``buflen`` cannot
+   hold the whole banner (use 96 bytes).
+
+.. cpp:function:: uint8_t I2CmicroSD::firmwareBanner(char *buf, uint8_t buflen)
+
+   The full CMD_VERSION answer as text, truncated to ``buflen - 1`` bytes and
+   always NUL-terminated. Unlike ``version()``, a short buffer is not an error.
+
+.. cpp:function:: uint32_t I2CmicroSD::moduleClockHz()
+
+   Measured CPU clock in Hz from ``CMD_MODULE_CLOCK`` (``0x1B``), four raw LE
+   bytes. Returns ``0`` on a bus/read error.
+
+.. cpp:function:: uint32_t I2CmicroSD::firmwareClockHz()
+
+   Deprecated alias of ``moduleClockHz()``. Older firmware put the clock in the
+   CMD_VERSION banner; it now lives in its own command.
+
+.. cpp:function:: bool I2CmicroSD::volumeName(char *buf, uint8_t buflen)
+
+   Read the NUL-terminated FAT volume label from ``CMD_VOLUME_NAME`` (``0x1F``).
+   Copies at most ``buflen - 1`` characters. Returns ``false`` on a bus error.
+
+.. cpp:function:: bool I2CmicroSD::cardPresent()
+
+   ``true`` while a card is inserted; a convenient guard before file I/O.
+
+.. cpp:function:: bool I2CmicroSD::cardInfo(CardInfo *out)
+
+   Card/volume snapshot (mounted state, FAT type, sector count, card SPI
+   clock). ``CardInfo`` is an alias of ``CardInfoFrame``.
+
+.. cpp:function:: uint16_t I2CmicroSD::temperatureK()
+.. cpp:function:: uint16_t I2CmicroSD::adcPA5()
+
+   Whole kelvin and raw 12-bit ADC. Both return ``0xFFFF`` on any failure.
+
+.. cpp:function:: bool I2CmicroSD::setClock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)
+.. cpp:function:: bool I2CmicroSD::readClock(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute, uint8_t *second)
+
+   A software RTC used for FAT file timestamps; it keeps advancing once set.
+   ``CMD_CLOCK`` (``0x0E``) carries six bytes
+   ``[year-2000, month, day, hour, minute, second]``; ``setClock()`` writes
+   and applies them on STOP, while ``readClock()`` reads the same six bytes
+   and converts the year back to a full year. It defaults to
+   ``2026-11-01 00:00:00`` on boot.
+
+   ``setClock()`` returns ``false`` with ``MICROSDEXP_INVALID`` for a year
+   outside ``2000..2255``. ``readClock()`` returns ``false`` with
+   ``MICROSDEXP_INVALID`` on a short frame; ``NULL`` output pointers are
+   skipped. Both are full-build only (not available in ``I2CSDMODULE_MINIMAL``
+   or ``Tinyi2cStorage`` builds). See ``examples/SetClock``.
+
+.. cpp:function:: void I2CmicroSD::setClockTime(uint8_t y, uint8_t mo, uint8_t d, uint8_t h, uint8_t mi, uint8_t s)
+
+   Legacy two-digit-year setter for the same clock, with no read-back.
+
+.. cpp:function:: void I2CmicroSD::reboot()
+.. cpp:function:: bool I2CmicroSD::format(uint8_t mode = 0)
+
+   ``format()`` is destructive: ``0`` is automatic, ``1`` forces an FAT rebuild.
+
+Expansion pins and bit-bang
+---------------------------
+
+.. cpp:function:: bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode)
+.. cpp:function:: bool I2CmicroSD::writePin(uint8_t pin, uint8_t value)
+.. cpp:function:: bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty)
+
+   Mode ``0`` is digital output; a nonzero ``writePin`` value means high.
+   Mode ``1`` is PWM output on PA5, PB2, PA1 and PA4 (PA0 is digital-only;
+   PB3 produces a threshold output, not true timer PWM). After selecting
+   mode ``1``, call ``pwmWrite()`` with a duty of ``0..255``; the value is
+   sent through as the raw Control byte. Redundant calls with the same mode
+   are a library-side no-op.
+
+.. cpp:function:: bool I2CmicroSD::readPinMode(uint8_t pin, uint8_t *mode)
+.. cpp:function:: bool I2CmicroSD::readAllPinModes(uint8_t modes[6])
+
+   ``CMD_PIN_MODE_READ`` (``0x1E``) returns six bytes in the order
+   ``PA5, PB2, PB3, PA0, PA1, PA4``. Each byte is a mode (``0`` digital output,
+   ``1`` PWM output, ``2`` digital input, ``3`` input pull-up, ``4`` analog
+   input) or ``0xFF`` when the pin is absent on the board. ``readPinMode()``
+   maps the logical pin ID to its slot; an unknown pin returns ``false`` and
+   sets ``*mode`` to ``0xFF``. Both return ``false`` on a bus/read error.
+
+.. cpp:function:: void I2CmicroSD::savePINMode()
+
+   Persist pin modes and I²C address to module EEPROM. Explicit-only; a
+   redundant call is a no-op if nothing changed.
+
+.. cpp:function:: bool I2CmicroSD::bitbangSetMode(uint8_t pin)
+.. cpp:function:: bool I2CmicroSD::bitbangBuffer(uint16_t offset, const uint8_t *data, uint8_t len)
+.. cpp:function:: bool I2CmicroSD::bitbangExecute(uint8_t profile)
+.. cpp:function:: void I2CmicroSD::bitbangClear()
+
+   The module-side bit-bang workspace is 256 bytes; bytes addressed past it
+   are dropped, so a NeoPixel frame is at most 255 bytes (85 pixels).
+
+.. cpp:function:: bool I2CmicroSD::showNeoPixels(uint8_t pin, const uint8_t *grb, uint16_t pixelCount)
+
+   Push a whole GRB frame and latch it in one call. GRB, three bytes per pixel,
+   green first.
+
+Error handling
+--------------
+
+.. cpp:function:: MicroSDExpError I2CmicroSD::lastError() const
+
+   Result of the most recent call. Internal calls can overwrite it.
+
+.. cpp:function:: MicroSDExpError I2CmicroSD::stickyError() const
+.. cpp:function:: void I2CmicroSD::clearError()
+
+   ``stickyError()`` is the first failure since ``clearError()`` and cannot be
+   hidden by internal traffic.
+
+.. cpp:enum:: MicroSDExpError
+
+   .. cpp:enumerator:: MICROSDEXP_OK = 0
+
+      No error.
+
+   .. cpp:enumerator:: MICROSDEXP_NO_MODULE
+
+      Module not responding on I²C.
+
+   .. cpp:enumerator:: MICROSDEXP_NO_FILE
+
+      No file open for read/write.
+
+   .. cpp:enumerator:: MICROSDEXP_OPEN_FAIL
+
+      File open was rejected.
+
+   .. cpp:enumerator:: MICROSDEXP_CARD_ERR
+
+      SD card or filesystem error.
+
+   .. cpp:enumerator:: MICROSDEXP_QUEUE_FULL
+
+      Module request queue full.
+
+   .. cpp:enumerator:: MICROSDEXP_INVALID
+
+      Invalid argument, such as a bad path or too-small version buffer.
+
+   .. cpp:enumerator:: MICROSDEXP_OVERFLOW
+
+      Module RX buffers full.
+
+   .. cpp:enumerator:: MICROSDEXP_TIMEOUT
+
+      Operation timed out.
+
+   .. cpp:enumerator:: MICROSDEXP_NO_CARD
+
+      No card inserted - the module rejects card commands until one is.
+
+   .. cpp:enumerator:: MICROSDEXP_UNSUPPORTED
+
+      The module does not implement the command. Older firmware reports this
+      for capability discovery instead of failing the whole ``begin()``.
+
+C-style file handle
+-------------------
+
+.. cpp:struct:: MicroSDExpFile
+
+   Returned by :cpp:func:`openFile`. One file can be open at a time; the struct
+   exposes its owner as ``microSDexp``.
+
+.. cpp:function:: MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode)
+
+   ``mode`` is ``"r"``, ``"w"`` or ``"a"``.
+
+.. cpp:function:: size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len)
+.. cpp:function:: size_t fileRead(MicroSDExpFile *f, uint8_t *buf, size_t len)
+.. cpp:function:: bool fileSync(MicroSDExpFile *f)
+.. cpp:function:: bool fileClose(MicroSDExpFile *f)
+
+Capability discovery
+--------------------
+
+Not every module firmware supports every command. ``begin()`` asks once and
+caches the answer, so a sketch can adapt instead of failing.
+
+.. cpp:function:: bool I2CmicroSD::capabilities(Capabilities *out)
+
+   Read the 32-byte capability frame: protocol revision, firmware version
+   fields, two feature bitmaps, maximum path and block sizes, expansion-pin
+   count, card-detect presence, maximum open files, storage mode and the
+   per-component filename limit. Returns ``false`` with
+   ``MICROSDEXP_UNSUPPORTED`` when the module does not implement the command -
+   that is not an error for the rest of the API.
+
+.. cpp:function:: bool I2CmicroSD::supports(uint32_t featureBit) const
+
+   ``true`` when the cached capability frame advertises that feature. Use the
+   ``MICROSDEXP_CAP_*`` bits for commands and the ``MICROSDEXP_CAPB_*`` bits
+   for algorithms and modes; reserved bits read 0 and must be ignored. Always
+   ``false`` before ``begin()`` or when the module did not answer.
+
+Non-blocking API
+----------------
+
+For sketches that must not wait for the card (sensor loops, display refresh,
+network servers), the submit/poll calls do one I2C transaction each and never
+sleep.
+
+.. cpp:function:: bool I2CmicroSD::beginOpenWrite(const char *path, MicroSDExpOp &op)
+.. cpp:function:: bool I2CmicroSD::beginOpenRead(const char *path, MicroSDExpOp &op)
+.. cpp:function:: bool I2CmicroSD::beginClose(MicroSDExpOp &op)
+.. cpp:function:: bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op)
+.. cpp:function:: bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op)
+
+   Submit one operation and return immediately with a token. Only one async
+   operation may be pending at a time.
+
+.. cpp:function:: int I2CmicroSD::pollOp(const MicroSDExpOp &op)
+
+   One STATUS read. Returns ``MICROSDEXP_ASYNC_OK`` (0),
+   ``MICROSDEXP_ASYNC_BUSY`` (-1, call again later),
+   ``MICROSDEXP_ASYNC_IOERR`` (-2, the STATUS read failed) or a module error
+   code.
+
+.. cpp:function:: size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len)
+.. cpp:function:: size_t I2CmicroSD::readNow(uint8_t *buf, size_t len)
+
+   Move only the bytes that fit right now and return the count. ``0`` means
+   "would block", not failure - keep the remainder and try on the next pass.
+
+.. cpp:function:: uint32_t I2CmicroSD::committedBytes()
+
+   The module's committed-byte counter from one STATUS read. Compare it with
+   the number of bytes you pushed to know when the data is really on the card.
+
+The non-blocking API is present in full builds and compiled out of
+``I2CSDMODULE_MINIMAL`` / ``Tinyi2cStorage`` to save flash; override with
+``-DI2CMICROSD_NO_ASYNC=0`` or ``=1``.
+
+Build flavors
+-------------
+
+* Default build: full API.
+* ``I2CSDMODULE_MINIMAL``: keeps only ``begin``, the file core and directory
+  queries with a small RAM footprint.
+* ``Tinyi2cStorage``: uses ``TinyWireM`` instead of ``Wire`` for ATtiny85.

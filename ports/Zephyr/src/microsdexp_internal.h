@@ -1,0 +1,64 @@
+#ifndef MICROSDEXP_INTERNAL_H
+#define MICROSDEXP_INTERNAL_H
+// Wire command constants and internal helpers. Shared with the host ports;
+// the public header intentionally does not expose these numbers.
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define CMD_FILENAME     0x01
+#define CMD_WRITE_FILE   0x02
+#define CMD_READ_FILE    0x03
+#define CMD_APPEND_FILE  0x04
+#define CMD_FILE_SIZE    0x05
+#define CMD_FILE_EXISTS  0x06
+#define CMD_IS_DIRECTORY 0x07
+#define CMD_LIST_DIR     0x08
+#define CMD_MAKE_DIR     0x09
+#define CMD_REMOVE_DIR   0x0A
+#define CMD_REMOVE_FILE  0x0B
+#define CMD_CLOCK_SET    0x0E
+#define CMD_CLOCK        0x0E
+#define CMD_VERSION      0x0F
+
+#define CMD_PA5_SET_MODE 0x10
+#define CMD_PA5_CONTROL  0x11
+#define CMD_PB2_SET_MODE 0x12
+#define CMD_PB2_CONTROL  0x13
+#define CMD_PB3_SET_MODE 0x14
+#define CMD_PB3_CONTROL  0x15
+#define CMD_I2C_SET_ADDR 0x16
+#define CMD_TEMP_READ    0x17
+#define CMD_ADC_READ_PA5 0x18
+#define CMD_ADC_READ_PB3 0x19
+#define CMD_SAVE_EEPROM  0x1A
+#define CMD_MODULE_CLOCK 0x1B
+#define CMD_PIN_STATE_READ 0x1C
+#define CMD_PIN_MODE_READ  0x1E
+#define CMD_VOLUME_NAME    0x1F
+
+#define CMD_STATUS         0x20
+#define CMD_OPEN_WRITE     0x21
+#define CMD_WRITE          0x22
+#define CMD_READ           0x23
+#define CMD_CLOSE_FLUSH    0x24
+#define CMD_OPEN_READ      0x25
+#define CMD_FORMAT         0x28
+#define CMD_CARD_INFO      0x29
+#define CMD_BITBANG_SET_MODE 0x2B
+#define CMD_BITBANG_BUFFER   0x2C
+#define CMD_BITBANG_EXECUTE  0x2D
+#define CMD_BITBANG_CLEAR    0x2E
+#define CMD_REBOOT           0x2F
+#define CMD_CARD_PRESENT     0x39
+#define CMD_CAPABILITIES     0x45
+
+#define CMD_PA0_SET_MODE 0x32
+#define CMD_PA0_CONTROL  0x33
+#define CMD_ADC_READ_PA4 0x34
+#define CMD_PA1_SET_MODE 0x35
+#define CMD_PA1_CONTROL  0x36
+#define CMD_PA4_SET_MODE 0x37
+#define CMD_PA4_CONTROL  0x38
+
+#endif // MICROSDEXP_INTERNAL_H

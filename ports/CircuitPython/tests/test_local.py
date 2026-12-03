@@ -1,0 +1,720 @@
+# SPDX-FileCopyrightText: 2026 I2C microSD Expansion contributors
+# SPDX-License-Identifier: MIT
+
+"""Desktop tests (no hardware). Run: python tests/test_local.py"""
+
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from mock_module import MockI2CDevice
+from i2c_microsd_module import I2CmicroSD, MicroSDExpError, AsyncOp, ASYNC_BUSY, config, protocol
+
+
+FIRMWARE_BANNER = (
+    "v1.0.0\n"
+    "I2C microSD Expansion\n"
+    "Copyright (C) 2026 syntax1269@gmail.com"
+)
+
+
+def crc_update(crc, data):
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (0xEDB88320 ^ (crc >> 1)) if (crc & 1) else (crc >> 1)
+    return crc
+
+
+def make_microSDexp():
+    return I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+
+
+def test_begin():
+    b = make_microSDexp()
+    assert b.begin(), f"begin failed, last_error={b.last_error}"
+    st = b.read_status()
+    assert st.rev == 2
+    assert b.version() == FIRMWARE_BANNER
+    assert b.version() == b.firmware_banner()
+    info = b.card_info()
+    assert info.mounted == 1
+    assert info.sector_count == 8388608
+    print("test_begin PASS")
+
+
+def test_roundtrip_64k():
+    b = make_microSDexp()
+    assert b.begin()
+    w = b.open("Example64K.BIN", "w")
+    assert w is not None
+    chunk = bytearray(64)
+    for off in range(0, 65536, 64):
+        for i in range(64):
+            chunk[i] = ((off + i) * 7 + 3) & 0xFF
+        assert w.write(chunk) == 64
+    assert w.close()
+    r = b.open("Example64K.BIN", "r")
+    assert r is not None
+    crc = 0xFFFFFFFF
+    got = 0
+    mism = 0
+    while got < 65536:
+        data = r.read(min(128, 65536 - got))
+        if not data:
+            break
+        for i, byte in enumerate(data):
+            if byte != (((got + i) * 7 + 3) & 0xFF):
+                mism += 1
+        crc = crc_update(crc, data)
+        got += len(data)
+    r.close()
+    hashv = crc ^ 0xFFFFFFFF
+    assert got == 65536 and mism == 0 and hashv == 0xD660AF09, (
+        f"got={got} mism={mism} hash={hashv:08X}"
+    )
+    print("test_roundtrip_64k PASS (D660AF09)")
+
+
+def test_append_and_queries():
+    b = make_microSDexp()
+    assert b.begin()
+    w = b.open("NANO.TXT", "w")
+    assert w is not None
+    w.write(b"HELLO-WORLD")
+    w.close()
+    a = b.open("NANO.TXT", "a")
+    assert a is not None
+    a.write(b"!")
+    a.close()
+    assert b.file_size("NANO.TXT") == 12, b.file_size("NANO.TXT")
+    assert b.exists("NANO.TXT")
+    assert b.is_directory("/")
+    entries = b.list_dir("/")
+    assert any(e.name == "NANO.TXT" for e in entries), entries
+    print("test_append_and_queries PASS")
+
+
+def test_pins_and_bitbang():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+
+    # Pin control: mode 0 = digital output, then a level write.
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 0)
+    assert b.write_pin(protocol.MICROSDEXP_PIN_PB2, 1)
+    assert dev._pb2_mode == 0
+    assert not b.set_pin_mode(99, 0) and b.last_error == MicroSDExpError.INVALID
+
+    # NeoPixel frame: 4 px, one GRB triplet per pixel.
+    frame = bytes([0, 40, 0] * 4)
+    assert b.show_neopixels(protocol.MICROSDEXP_PIN_PA5, frame)
+    assert dev._bb_pin == protocol.MICROSDEXP_PIN_PA5
+    assert dev._bb_profile == protocol.MICROSDEXP_BITBANG_PROFILE_NEOPIXEL
+    assert bytes(dev._bb_ws[:12]) == frame and dev._bb_len == 12
+
+    # 85 px = 255 B is the frame limit and splits into 120/120/15 writes.
+    big = bytes((i * 5 + 1) & 0xFF for i in range(85 * 3))
+    assert b.show_neopixels(protocol.MICROSDEXP_PIN_PB3, big)
+    assert bytes(dev._bb_ws[: len(big)]) == big and dev._bb_len == 255
+
+    # 86 px would need 258 B: rejected before any bus traffic.
+    assert not b.show_neopixels(protocol.MICROSDEXP_PIN_PA5, bytes(86 * 3))
+    assert b.last_error == MicroSDExpError.INVALID
+
+    # Script profile: SET_HIGH, DELAY_MS 200, SET_LOW, DELAY_MS 200, LOOP 5.
+    script = bytes([0x01, 0x04, 200, 0x02, 0x04, 200, 0x05, 0x00, 5])
+    b.bitbang_clear()
+    assert dev._bb_len == 0
+    assert b.bitbang_buffer(0, script)
+    assert b.bitbang_execute(protocol.MICROSDEXP_BITBANG_PROFILE_SCRIPT)
+    assert bytes(dev._bb_ws[: len(script)]) == script
+    assert dev._bb_profile == protocol.MICROSDEXP_BITBANG_PROFILE_SCRIPT
+
+    assert not b.bitbang_set_mode(7) and b.last_error == MicroSDExpError.INVALID
+    print("test_pins_and_bitbang PASS")
+
+
+def test_save_pin_mode_on_command_only():
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+    dev = b._device
+    assert dev._eeprom_saved is False
+    # save before anything else is a no-op on state, still no auto-persist:
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 0)
+    assert dev._eeprom_saved is False  # setting a mode never writes EEPROM
+    assert b.save_pin_mode()             # explicit -> save is recorded
+    assert dev._eeprom_saved is True
+    # idempotent: saving again after more churn is still just the command.
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB3, 1)
+    assert b.save_pin_mode()
+    assert dev._eeprom_saved is True
+    print("test_save_pin_mode_on_command_only PASS")
+
+
+def test_timeout_scaling():
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=100000)
+    assert b.scale_timeout(15000) == 15000
+    b_low = I2CmicroSD(MockI2CDevice(), scl_hz=25000)
+    assert b_low.scale_timeout(15000) == 60000  # 15s * 100k/25k = 60s (also >=2x)
+    b_fast = I2CmicroSD(MockI2CDevice(), scl_hz=1000000)
+    assert b_fast.scale_timeout(15000) == 15000
+    print("test_timeout_scaling PASS")
+
+
+class _BusWithFrequency:
+    """Minimal stand-in for the busio.I2C ``frequency`` property."""
+
+    def __init__(self, hz):
+        self.frequency = hz
+
+
+def test_scl_hz_follows_bus():
+    # No scl_hz: the timeout clock follows the bus, so changing the bus
+    # frequency at runtime cannot leave a stale per-module value behind.
+    dev = MockI2CDevice()
+    dev._i2c = _BusWithFrequency(100000)
+    b = I2CmicroSD(dev)
+    assert b.scl_hz == 100000
+    assert b.scale_timeout(15000) == 15000
+    dev._i2c.frequency = 25000
+    assert b.scl_hz == 25000
+    assert b.scale_timeout(15000) == 60000
+    # An explicit override is still honoured (hosts whose bus cannot report).
+    assert I2CmicroSD(dev, scl_hz=400000).scl_hz == 400000
+    print("test_scl_hz_follows_bus PASS")
+
+
+def test_read_eof():
+    b = make_microSDexp()
+    assert b.begin()
+    w = b.open("small.bin", "w")
+    w.write(b"abc")
+    w.close()
+    r = b.open("small.bin", "r")
+    data = r.read(10)
+    assert data == b"abc", data
+    r.close()
+    print("test_read_eof PASS")
+
+
+
+def test_bitbang_workspace_bounds():
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+    # The whole 256 B workspace is addressable.
+    assert b.bitbang_buffer(0, bytes(protocol.BITBANG_WORKSPACE_SIZE))
+    before = b._device._bb_len
+    # Anything leaving it must fail locally, with no bus traffic.
+    for offset, count in ((200, 100), (256, 1), (0xFFFF, 1), (-1, 1)):
+        assert not b.bitbang_buffer(offset, bytes(count))
+        assert b.last_error == MicroSDExpError.INVALID
+        assert b._device._bb_len == before
+    print("test_bitbang_workspace_bounds PASS")
+
+
+def test_sticky_error():
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+    assert b.sticky_error == MicroSDExpError.OK
+    assert not b.bitbang_set_mode(7)          # INVALID, no bus traffic
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.version()                        # a later, successful call
+    assert b.last_error == MicroSDExpError.OK
+    assert b.sticky_error == MicroSDExpError.INVALID
+    b.clear_error()
+    assert b.sticky_error == MicroSDExpError.OK
+    assert b.last_error == MicroSDExpError.OK
+    print("test_sticky_error PASS")
+
+
+def test_failed_open_does_not_leave_phantom_file():
+    """poll_op() must undo the optimistic _file_open when OPEN fails."""
+    from i2c_microsd_module.module import OP_OPEN_WRITE, OP_OPEN_READ
+
+    class DoneWithError:
+        def __init__(self, done, err):
+            self.op_done, self.error, self.result = done, err, 0
+
+    for kind in (OP_OPEN_WRITE, OP_OPEN_READ):
+        b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+        assert b.begin()
+        op = AsyncOp()
+        op.done_before = b.read_status().op_done
+        op.kind = kind
+        b._async_pending = True
+        b._file_open = True  # what the submit path sets optimistically
+        b._read_started = False
+
+        writes = []
+        b._write = lambda data: (writes.append(bytes(data)), True)[1]
+        b.read_status = lambda: DoneWithError((op.done_before + 1) & 0xFF,
+                                              protocol.MICROSDEXP_ERR_OPEN)
+
+        rc = b.poll_op(op)
+        assert rc == protocol.MICROSDEXP_ERR_OPEN
+        assert not b.file_open, f"kind={kind}: phantom file left open"
+        assert not b._read_started, f"kind={kind}: stream marked started"
+        assert writes == [], f"kind={kind}: spurious command after failed OPEN"
+
+    print("test_failed_open_does_not_leave_phantom_file PASS")
+
+
+def test_async_abandonment_recovers():
+    """Two busy polls, abandon, then reboot/begin must clear the op."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+
+    class Busy:
+        def __init__(self, done):
+            self.op_done, self.error, self.result = done, 0, 0
+
+    orig = b.read_status
+
+    op = AsyncOp()
+    assert b.begin_open_write("ABANDON.TXT", op)
+    b.read_status = lambda: Busy(op.done_before)  # op never completes
+    assert b.poll_op(op) == ASYNC_BUSY
+    assert b.poll_op(op) == ASYNC_BUSY
+    assert b._async_pending and b.file_open
+
+    # Synchronous calls while an op is pending are rejected, not interleaved.
+    assert b.write(b"x") == 0
+    assert b.read(8) == b""
+    assert not b.close()
+    assert not b.sync()
+    assert not b.format()
+    assert not b.open_write("OTHER.TXT")
+    assert b.last_error == MicroSDExpError.INVALID
+
+    # reboot() wipes the module's RAM and must clear the abandoned op.
+    b.reboot()
+    assert not b._async_pending and not b.file_open
+    b.read_status = orig
+    op2 = AsyncOp()
+    assert b.begin_open_write("AFTER.TXT", op2)
+
+    # begin() (e.g. after a power cycle) also recovers without a reboot.
+    b2 = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b2.begin()
+    op3 = AsyncOp()
+    assert b2.begin_open_write("ABANDON2.TXT", op3)
+    b2.read_status = lambda: Busy(op3.done_before)
+    assert b2.poll_op(op3) == ASYNC_BUSY
+    assert b2.begin()
+    assert not b2._async_pending and not b2.file_open
+
+    print("test_async_abandonment_recovers PASS")
+
+
+def test_single_handle_guardrails():
+    """Mutating housekeeping rejects while a file is open; switch auto-closes."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+    assert b.mkdir("DIR")
+
+    w = b.open("B.TXT", "w")
+    assert w.write(b"BBBB") == 4
+    assert w.close()
+
+    a = b.open("A.TXT", "w")
+    assert a.write(b"PAYLOAD") == 7  # left open on purpose
+
+    # Mutating housekeeping must not disturb the open file.
+    assert not b.mkdir("D2")
+    assert not b.rmdir("DIR")
+    assert not b.remove("B.TXT")
+    assert b.last_error == MicroSDExpError.INVALID
+    # Read-only queries are still allowed.
+    ok, present = b.exists_checked("B.TXT")
+    assert ok and present
+
+    # Switching to a read auto-closes A cleanly; A's bytes survive.
+    r = b.open("B.TXT", "r")
+    assert r.read(8) == b"BBBB"
+    assert r.close()
+    chk = b.open("A.TXT", "r")
+    assert chk.read(16) == b"PAYLOAD"
+    chk.close()
+
+    print("test_single_handle_guardrails PASS")
+
+
+def test_zero_length_and_chunk_boundaries():
+    """Zero-length calls are clean no-ops; boundary sizes round-trip at 64/16 B."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+
+    assert b.write(b"") == 0 and b.last_error == MicroSDExpError.OK
+    assert b.read(0) == b"" and b.last_error == MicroSDExpError.OK
+
+    original = config.CHUNK_BYTES
+    try:
+        for chunk in (64, 16):  # full build and tiny-build chunk sizes
+            config.CHUNK_BYTES = chunk
+            for size in (1, 63, 64, 65, 255, 256):
+                payload = bytes((i * 7 + 3) & 0xFF for i in range(size))
+                w = b.open("BOUND.BIN", "w")
+                assert w.write(payload) == size, (chunk, size)
+                assert w.close()
+                r = b.open("BOUND.BIN", "r")
+                got = b""
+                while len(got) < size:
+                    part = r.read(min(64, size - len(got)))
+                    if not part:
+                        break
+                    got += part
+                assert got == payload, (chunk, size, len(got))
+                r.close()
+    finally:
+        config.CHUNK_BYTES = original
+
+    print("test_zero_length_and_chunk_boundaries PASS")
+
+
+def test_chaotic_sequence():
+    """500 seeded calls in random order: no exceptions, consistent error state.
+
+    This is a host-side state-machine fuzz (the desktop mock has no hardware to
+    flood). Every call must either succeed or report an error through
+    last_error/last_ok; nothing may raise or leave the two out of sync.
+    """
+    random.seed(42)
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+
+    original_op = config.OP_TIMEOUT_MS
+    original_commit = config.COMMIT_TIMEOUT_MS
+    config.OP_TIMEOUT_MS = 100       # keep chaotic waits short in a mock
+    config.COMMIT_TIMEOUT_MS = 100
+    payload = bytes((i * 7 + 3) & 0xFF for i in range(64))
+    calls = [
+        lambda: b.open_write("FUZZ.TXT"),
+        lambda: b.write(payload),
+        lambda: b.sync(),
+        lambda: b.close(),
+        lambda: b.open_read("FUZZ.TXT"),
+        lambda: b.read(16),
+        lambda: b.exists("FUZZ.TXT"),
+        lambda: b.list_dir("/"),
+        lambda: b.adc_pa5(),
+        lambda: b.show_neopixels(protocol.MICROSDEXP_PIN_PA5, bytes(12), 4),
+    ]
+    try:
+        for i in range(500):
+            try:
+                calls[random.randrange(len(calls))]()
+            except (OSError, ValueError, IndexError, TypeError) as exc:
+                raise AssertionError(f"iteration {i}: unexpected {exc!r}")
+            assert b.last_ok == (b.last_error == MicroSDExpError.OK), i
+            assert isinstance(b.file_open, bool) and b.file_open == b._file_open, i
+    finally:
+        config.OP_TIMEOUT_MS = original_op
+        config.COMMIT_TIMEOUT_MS = original_commit
+
+    # Iteration 501: a clean, valid round trip must still work completely.
+    original = bytes((i * 11 + 5) & 0xFF for i in range(256))
+    w = b.open("FUZZ_FINAL.BIN", "w")
+    assert w is not None and w.write(original) == len(original)
+    assert w.close()
+    r = b.open("FUZZ_FINAL.BIN", "r")
+    got = b""
+    while len(got) < len(original):
+        part = r.read(min(64, len(original) - len(got)))
+        if not part:
+            break
+        got += part
+    r.close()
+    assert got == original, (len(got), len(original))
+    expected_crc = crc_update(0xFFFFFFFF, original) ^ 0xFFFFFFFF
+    actual_crc = crc_update(0xFFFFFFFF, got) ^ 0xFFFFFFFF
+    assert actual_crc == expected_crc, (hex(actual_crc), hex(expected_crc))
+    print("test_chaotic_sequence PASS")
+
+
+def test_one_shot_file_helpers():
+    """write_*/append_* commit and leave no open file behind."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+
+    assert b.write_text("T.TXT", "hello")
+    assert not b._file_open
+    assert b.append_text("T.TXT", " more")
+    assert not b._file_open
+    assert b.write_file("B.BIN", bytes([1, 2, 3]))
+    assert not b._file_open
+    assert b.append_file("B.BIN", bytes([4, 5]))
+    assert not b._file_open
+    print("test_one_shot_file_helpers PASS")
+
+
+def test_extra_user_pins():
+    """PA0/PA1/PA4 are addressable through the generic pin API."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+
+    # PA0: digital only.
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA0, 0)
+    assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA0, 1)  # no PWM
+    assert b.write_pin(protocol.MICROSDEXP_PIN_PA0, 1)
+
+    # PA1: digital + PWM. The duty byte must reach the wire unchanged.
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA1, 1)
+    assert b.pwm_write(protocol.MICROSDEXP_PIN_PA1, 128)
+    assert b._device.control_values[protocol.MICROSDEXP_CMD_PA1_CONTROL] == 128
+    assert b.write_pin(protocol.MICROSDEXP_PIN_PA1, 200)
+    assert b._device.control_values[protocol.MICROSDEXP_CMD_PA1_CONTROL] == 200
+
+    # PA4: digital + PWM + ADC (AIN24).
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA4, 4)
+    assert b.adc_pin(protocol.MICROSDEXP_PIN_PA4) == 0x5678
+
+    # Legacy pin IDs still work; unsupported ADC IDs report the sentinel.
+    assert b.adc_pa5() == 0x1234
+    assert b.adc_pin(protocol.MICROSDEXP_PIN_PA1) == 0xFFFF
+    assert b.last_error == MicroSDExpError.INVALID
+
+    assert b.card_present() and b.last_ok
+    b._device._card_present = False
+    assert not b.card_present()
+    assert b.last_error == MicroSDExpError.NO_CARD
+    print("test_extra_user_pins PASS")
+
+
+def test_module_clock():
+    """0x1B returns a 4-byte LE Hz value; firmware_clock_hz is an alias."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.module_clock_hz() == 20000000
+    assert b.firmware_clock_hz() == 20000000
+    assert b.last_error == MicroSDExpError.OK
+
+    # A short frame is a bad frame: 0 Hz + INVALID.
+    orig = b._write_then_read
+    def short(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_MODULE_CLOCK:
+            return 0
+        return orig(payload, n, out)
+    b._write_then_read = short
+    assert b.module_clock_hz() == 0
+    assert b.last_error == MicroSDExpError.INVALID
+    print("test_module_clock PASS")
+
+
+def test_clock():
+    """0x0E writes/reads the 6-byte software RTC used for FAT timestamps."""
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+
+    # Boot default from firmware: 2026-11-01 00:00:00.
+    assert b.read_clock() == (2026, 11, 1, 0, 0, 0)
+    assert b.last_error == MicroSDExpError.OK
+
+    # Calendar year is sent as year-2000; read converts it back.
+    assert b.set_clock(2026, 11, 22, 14, 30, 45)
+    assert b.last_error == MicroSDExpError.OK
+    assert dev._clock == bytes([26, 11, 22, 14, 30, 45])
+    assert b.read_clock() == (2026, 11, 22, 14, 30, 45)
+
+    # Legacy alias stays usable.
+    assert b.set_clock_time(2027, 1, 2, 3, 4, 5)
+    assert dev._clock == bytes([27, 1, 2, 3, 4, 5])
+    assert b.read_clock() == (2027, 1, 2, 3, 4, 5)
+
+    # Out-of-range input: INVALID, no bus traffic, stored value untouched.
+    before = bytes(dev._clock)
+    bad = (
+        (1999, 1, 1, 0, 0, 0), (2256, 1, 1, 0, 0, 0),
+        (2026, 0, 1, 0, 0, 0), (2026, 13, 1, 0, 0, 0),
+        (2026, 1, 0, 0, 0, 0), (2026, 1, 32, 0, 0, 0),
+        (2026, 1, 1, 24, 0, 0), (2026, 1, 1, 0, 60, 0),
+        (2026, 1, 1, 0, 0, 60),
+    )
+    for args in bad:
+        assert not b.set_clock(*args), args
+        assert b.last_error == MicroSDExpError.INVALID, args
+        assert bytes(dev._clock) == before, args
+
+    # Short answer frame: None + INVALID.
+    orig = b._write_then_read
+    def short(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_CLOCK:
+            return 0
+        return orig(payload, n, out)
+    b._write_then_read = short
+    assert b.read_clock() is None
+    assert b.last_error == MicroSDExpError.INVALID
+    print("test_clock PASS")
+
+
+def test_diagnostics_clock_na():
+    """A failed RTC read shows n/a without shifting the other diagnostics rows."""
+    b = make_microSDexp()
+    assert b.begin()
+    orig = b._write_then_read
+    def no_clock(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_CLOCK:
+            return 0
+        return orig(payload, n, out)
+    b._write_then_read = no_clock
+    lines = b.diagnostics().split("\n")
+    assert lines[2] == "Module detected:   yes"
+    assert lines[3] == "Current Date/Time: n/a", lines[3]
+    assert lines[4] == "Protocol version:  2"
+    assert b.last_error == MicroSDExpError.OK  # diagnostics preserves it
+    print("test_diagnostics_clock_na PASS")
+
+
+def test_pin_modes():
+    """0x1E supplies all six modes in wire order; 0xFF means absent."""
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+
+    names = ["PA5", "PB2", "PB3", "PA0", "PA1", "PA4"]
+    modes = b.pin_modes()
+    assert list(modes) == names, modes
+    assert modes == {"PA5": 0, "PB2": 0, "PB3": 0,
+                     "PA0": None, "PA1": None, "PA4": None}, modes
+
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA5) == 0
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PB2) == 0
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PB3) == 0
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA0) == 0xFF
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA1) == 0xFF
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA4) == 0xFF
+    assert b.pin_mode(99) == 0xFF
+    assert b.last_error == MicroSDExpError.INVALID
+
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 4)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 3)
+    dev._pa0_mode = 1
+    dev._pa1_mode = 2
+    dev._pa4_mode = 4
+    assert b.pin_modes() == {"PA5": 4, "PB2": 3, "PB3": 0,
+                             "PA0": 1, "PA1": 2, "PA4": 4}
+
+    # Short frame: empty mapping + INVALID.
+    orig = b._write_then_read
+    def short(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_PIN_MODE_READ:
+            return 0
+        return orig(payload, n, out)
+    b._write_then_read = short
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA5) == 0xFF
+    assert b.pin_modes() == {}
+    assert b.last_error == MicroSDExpError.INVALID
+    print("test_pin_modes PASS")
+
+
+def test_volume_name():
+    """0x1F returns a 16-byte NUL-padded label, empty when unset."""
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.volume_name() == "I2C_SDCARD"
+    assert b.last_error == MicroSDExpError.OK
+
+    dev._volume_name = b"ABC"
+    assert b.volume_name() == "ABC"  # NUL padding stripped
+    dev._volume_name = b""
+    assert b.volume_name() == ""
+    assert b.last_error == MicroSDExpError.OK
+
+    orig = b._write_then_read
+    def short(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_VOLUME_NAME:
+            return 0
+        return orig(payload, n, out)
+    b._write_then_read = short
+    assert b.volume_name() == ""
+    assert b.last_error == MicroSDExpError.INVALID
+    print("test_volume_name PASS")
+
+
+def test_diagnostics_layout():
+    """Exact field order, including the multi-line firmware banner."""
+    b = make_microSDexp()
+    assert b.begin()
+    expected = "\n".join([
+        "I2C microSD Expansion",
+        "---------------------",
+        "Module detected:   yes",
+        "Current Date/Time: 2026-11-01 00:00:00",
+        "Protocol version:  2",
+        "Firmware version:  v1.0.0",
+        "I2C microSD Expansion",
+        "Copyright (C) 2026 syntax1269@gmail.com",
+        "SD card detected:  yes",
+        "Filesystem:        FAT32",
+        "Volume Name:       I2C_SDCARD",
+        "Capacity:          4096.0 MiB / 4.00 GiB",
+        "Free space:        2048.0 MiB / 2.00 GiB",
+        "I2C address:       0x6E",
+        "I2C speed:         400 kHz (bus)",
+        "Module Clock:      20000000 Hz",
+        "PIN PA5:           DIGITAL_OUTPUT",
+        "PIN PB2:           DIGITAL_OUTPUT",
+        "PIN PB3:           DIGITAL_OUTPUT",
+        "PIN PA0:           absent",
+        "PIN PA1:           absent",
+        "PIN PA4:           absent",
+        "Communication:     OK",
+    ])
+    report = b.diagnostics()
+    assert report == expected, "\n" + report
+
+    # The call must not disturb last_error (including a pre-existing fault).
+    b._last_error = MicroSDExpError.INVALID
+    assert b.diagnostics() == expected
+    assert b.last_error == MicroSDExpError.INVALID
+    print("test_diagnostics_layout PASS")
+
+
+def test_bad_banner_is_invalid():
+    b = make_microSDexp()
+    assert b.begin()
+    dev = b._device
+    saved = dev._version
+    dev._version = b"v1.0.0\x00"
+    assert b.version() == ""
+    assert b.last_error == MicroSDExpError.INVALID
+    dev._version = saved
+    assert b.version() == FIRMWARE_BANNER
+    print("test_bad_banner_is_invalid PASS")
+
+
+if __name__ == "__main__":
+    test_begin()
+    test_roundtrip_64k()
+    test_append_and_queries()
+    test_pins_and_bitbang()
+    test_save_pin_mode_on_command_only()
+    test_timeout_scaling()
+    test_scl_hz_follows_bus()
+    test_read_eof()
+    test_bitbang_workspace_bounds()
+    test_sticky_error()
+    test_failed_open_does_not_leave_phantom_file()
+    test_async_abandonment_recovers()
+    test_single_handle_guardrails()
+    test_zero_length_and_chunk_boundaries()
+    test_chaotic_sequence()
+    test_extra_user_pins()
+    test_one_shot_file_helpers()
+    test_module_clock()
+    test_clock()
+    test_diagnostics_clock_na()
+    test_pin_modes()
+    test_volume_name()
+    test_diagnostics_layout()
+    test_bad_banner_is_invalid()
+    print("ALL PASS")
+
+
+
+

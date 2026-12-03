@@ -1,0 +1,63 @@
+# Examples
+
+Every example is a standalone program. Read the top of the file first: each one
+opens with what it shows, why it matters, what hardware it needs and what you
+should see on the console.
+
+Start with `ex0_quickstart.py`. Once that prints your message, the wiring,
+power and card are known good and everything else will run.
+
+| Example | What it teaches |
+|---|---|
+| `ex0_quickstart.py` | Write a file and read it back — the shortest working program |
+| `ex1_file_write_read.py` | Qwiic discovery plus a fully checked open/write/close/read |
+| `ex2_directory_and_card.py` | Card snapshot, `mkdir`/`exists`/`rmdir`, directory listing |
+| `ex3_pins_and_neopixel.py` | Digital output, EEPROM save, a WS2812B frame via the bit-bang engine |
+| `ex4_diagnostics.py` | One-page health report for support and first-run checks |
+| `ex5_nonblocking_write.py` | Submit/poll write that never blocks the main loop |
+| `ex6_sensor_ring_logger.py` | 500 Hz sampling into a ring buffer, drained without stalls |
+| `ex7_config_save_load.py` | Checked queries and a checksummed, staged settings update |
+| `ex8_dual_module_mirror.py` | Two modules on one bus with `sticky_error` failover |
+| `ex9_threshold_bitbang_alert.py` | CSV logging plus a module-side strobe pattern |
+| `ex10_pwm_fade.py` | PWM dimming generated on the module |
+| `ex11_one_shot_files.py` | One-shot write/append helpers, no manual close |
+| `set_clock.py` | Set the software RTC so new files get a real timestamp |
+
+## Running
+
+From the repository root, with this driver importable in the same environment:
+
+```sh
+python examples/ex0_quickstart.py
+```
+
+If your module was re-addressed, pass the address in the example's constructor
+call or edit it near the top of the file:
+
+```python
+microSDexp = qwiic_sd_expansion_py.QwiicSDExpansion(address=0x6C)
+```
+
+Examples that need extra hardware say so in their header:
+
+| Example | Extra hardware |
+|---|---|
+| `ex3_pins_and_neopixel.py` | LED + resistor, or a WS2812B strip on PB2 |
+| `ex9_threshold_bitbang_alert.py` | LED/scope on PB2; a sensor on PA5 makes the threshold meaningful |
+| `ex10_pwm_fade.py` | LED + resistor on PA5 |
+| `ex8_dual_module_mirror.py` | A second module, re-addressed once as described in the file |
+
+Everything else needs only the module, a FAT card and four wires (SDA, SCL,
+GND, and 3.3 V **or** 5 V — never both).
+
+## Writing your own program
+
+The examples follow a few rules worth copying:
+
+- Check `begin()` and every open. Both are where a wiring or card problem
+  shows up first.
+- Prefer the `with` form of `open()` so the file is closed on error paths too.
+- Compare against the documented sentinels (`0xFFFF`, `""`, `None`) instead of
+  assuming a read succeeded.
+- Put a deadline on any wait. `poll_op()` returns `ASYNC_BUSY` forever if the
+  module disappears, so a loop needs a timeout as well as a poll.

@@ -1,0 +1,5 @@
+sample:
+  name: basic
+tests:
+  sample.basic:
+    depends_on: i2c

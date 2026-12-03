@@ -1,0 +1,352 @@
+API Reference
+#############
+
+Import the driver with ``from i2c_microsd import I2CmicroSD``.
+
+Main class
+----------
+
+.. class:: I2CmicroSD(i2c, address=0x6E, poll_ms=10)
+
+   One instance per module. ``i2c`` is any object implementing MicroPython's
+   I²C interface (``writeto``, ``readfrom`` / ``readfrom_into`` and preferably
+   ``readfrom_mem``). ``address`` defaults to ``0x6E``; modules may be
+   re-addressed to ``0x6A``–``0x6F``. ``poll_ms`` is the pause between STATUS
+   reads while waiting for an operation.
+
+   .. method:: begin()
+
+      Probe STATUS and query the capability frame. Returns ``True`` when the
+      module answers. A module without the capability command still passes:
+      the NACK is non-fatal and other calls work normally.
+
+   .. method:: read_status()
+
+      Return a :class:`StatusFrame`, or ``None`` when the frame cannot be read.
+
+   .. method:: capabilities()
+
+      Return a :class:`Capabilities` object, or ``None`` when the module does
+      not implement the capability command or the frame fails validation. The
+      CRC over bytes 0..29 is checked before the frame is parsed.
+
+   .. method:: supports(bit)
+
+      ``True`` when a feature bit is set. Values below ``1 << 16`` test bitmap A
+      (commands); larger values test bitmap B (algorithms and modes) with the
+      bit index shifted down by 16. Consequently ``1 << 24`` tests B8, not A24 —
+      use ``caps.features_a & (1 << 24)`` for high bitmap-A bits.
+
+   .. method:: version()
+
+      The full identification banner as a string, or ``""`` on error. The
+      banner is three lines: version, product name, copyright.
+
+   .. method:: firmware_banner()
+
+      The banner without the completeness check applied by :meth:`version`.
+      Useful when a module reports only part of the expected text.
+
+   .. method:: card_present()
+
+      ``True`` while a card is inserted, on modules that have card detect.
+      Check ``capabilities().card_detect_present`` first: modules without the
+      pin do not implement the command.
+
+   .. method:: open_write(path)
+   .. method:: open_read(path)
+   .. method:: open_append(path)
+
+      Open the single streaming handle. Paths are limited to ``PATH_MAX`` bytes
+      and are rejected locally. A rejected open is cleaned up by the driver
+      (it sends CLOSE), so the next open works without a manual recovery step.
+      Append mode commits and closes each chunk on the module, so no
+      ``close()`` is needed after appends.
+
+   .. method:: write(data)
+
+      Flow-paced write. Returns the number of bytes accepted into module RAM,
+      which may be less than ``len(data)``; retry the remainder.
+
+   .. method:: read(n)
+
+      Return up to ``n`` bytes, or ``b""`` at end of file.
+
+   .. method:: sync()
+
+      Wait until every accepted byte is committed to the card.
+
+   .. method:: close()
+
+      Flush and close the open file.
+
+   .. method:: write_text(path, text) / write_file(path, data)
+   .. method:: append_text(path, text) / append_file(path, data)
+
+      One-shot helpers: open, write, commit and close in one call. The ``text``
+      forms take a string; the other forms take a bytes-like object.
+
+   .. method:: reboot()
+
+      Reboot the module. The capability cache and any open file are invalidated;
+      call :meth:`begin` again afterwards.
+
+   .. attribute:: last_error
+
+      Normalised result of the most recent call (a :class:`MicroSDExpError`
+      value).
+
+   .. attribute:: sticky_error
+
+      The first error since :meth:`clear_error`, or ``OK`` when nothing failed.
+      Internal calls may overwrite ``last_error`` but cannot hide a fault here.
+
+   .. method:: clear_error()
+
+      Reset both ``last_error`` and ``sticky_error`` to ``OK``.
+
+   .. method:: last_ok()
+
+      ``True`` when the most recent call completed without error.
+
+   .. method:: file_open()
+
+      ``True`` while a file handle is open.
+
+   .. method:: set_poll_interval(ms)
+
+      Change the STATUS poll pause (the constructor's ``poll_ms``).
+
+   .. method:: valid_path(path)
+
+      Length gate only; performs no I²C traffic. The module owns the remaining
+      path rules.
+
+   .. method:: mkdir(path) / rmdir(path) / remove(path)
+
+      Directory operations. Return ``True`` on acknowledgement.
+
+   .. method:: exists_checked(path) / file_size_checked(path) / is_directory_checked(path)
+
+      Return ``(ok, value)`` so a failed transaction is distinguishable from a
+      negative answer.
+
+   .. method:: exists(path) / file_size(path) / is_directory(path)
+
+      Convenience forms that return the value and leave the verdict in
+      ``last_ok``.
+
+   .. method:: list_dir(path, max_entries=64)
+
+      Enumerate a directory and return a list of :class:`DirEntry`.
+
+   .. method:: module_clock_hz() / firmware_clock_hz()
+
+      Measured module clock in Hz; ``0`` on error. ``firmware_clock_hz`` is a
+      deprecated alias.
+
+   .. method:: pin_mode(pin_id) / pin_modes()
+
+      Current mode of one or all expansion pins. ``0xFF`` means the pin is
+      absent on this module.
+
+   .. method:: volume_name()
+
+      NUL-terminated FAT volume label, or ``""``.
+
+   .. method:: temperature_k() / adc_pin(pin) / adc_pa5()
+
+      Die temperature in whole kelvin and raw 12-bit ADC words. Both use
+      ``0xFFFF`` as their error sentinel.
+
+   .. method:: card_info()
+
+      Return a :class:`CardInfo` snapshot, or ``None`` on error.
+
+   .. method:: diagnostics()
+
+      Return a one-page health report as a string.
+
+   .. method:: set_clock(year, month, day, hour, minute, second)
+   .. method:: read_clock()
+   .. method:: set_clock_time(year, month, day, hour, minute, second)
+
+      Software RTC used for FAT file timestamps. ``set_clock`` rejects years
+      outside ``2000..2255`` and out-of-range fields locally with ``INVALID``.
+      ``read_clock`` returns a six-tuple or ``None``. ``set_clock_time`` is a
+      deprecated alias.
+
+   .. method:: set_address(addr) / change_address(addr)
+
+      Point the instance at a different address without bus traffic.
+      ``change_address`` is an alias.
+
+   .. method:: format(mode=0)
+
+      Format the card. Mode ``0`` keeps the current FAT type; ``1`` forces a
+      rebuild. Destructive, takes tens of seconds, and uses its own timeout
+      budget.
+
+   .. method:: set_pin_mode(pin, mode) / write_pin(pin, value)
+   .. method:: pwm_write(pin, duty) / save_pin_mode()
+
+      Expansion-pin control. Mode ``0`` is digital output, ``1`` is PWM output.
+      ``pwm_write`` sends duty ``0..255``; ``write_pin`` passes its value
+      through unchanged, so in PWM mode the two are equivalent. PA0 is
+      digital-only; PB3 behaves as a threshold output. ``save_pin_mode``
+      persists modes and address to EEPROM — call it once when the
+      configuration is final.
+
+   .. method:: bitbang_set_mode(pin) / bitbang_buffer(offset, data, length=None)
+   .. method:: bitbang_execute(profile) / bitbang_clear()
+   .. method:: show_neopixels(pin, grb, pixel_count=None)
+
+      Module-side bit-bang engine: a WS2812B frame (GRB bytes, three per pixel)
+      or a token script. The workspace is 256 bytes, so one frame is at most
+      85 pixels.
+
+   .. method:: begin_open_write(path, op) / begin_open_read(path, op)
+   .. method:: begin_close(op) / begin_format(mode, op)
+   .. method:: begin_query(cmd, path, op)
+
+      Submit a command without waiting; :meth:`poll_op` follows up.
+
+   .. method:: poll_op(op)
+
+      One STATUS read: ``ASYNC_BUSY``, ``ASYNC_OK``, ``ASYNC_IOERR`` or a
+      module error code.
+
+   .. method:: write_now(data) / read_now(n) / committed_bytes()
+
+      Non-blocking moves for the async file core. A return of ``0`` means
+      "would block", not failure.
+
+   .. method:: open(path, mode="r")
+
+      Return a :class:`MicroSDExpFile` handle, or ``None``. Modes are ``"r"``,
+      ``"w"`` and ``"a"``.
+
+   .. method:: set_read_chunk_bytes(n) / read_chunk_bytes()
+
+      Bytes requested per READ drain, clamped to 1..256.
+
+Blocking behaviour
+------------------
+
+High-level methods are synchronous: they poll STATUS in a short sleep loop
+until the operation finishes or a host-side timeout expires.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Host-side budget
+   * - ``begin()``
+     - STATUS probe plus one capability query
+   * - ``open_write()`` / ``open_read()`` / ``close()``
+     - 5 s operation wait
+   * - ``write()``
+     - up to 400 STATUS polls per 64-byte chunk (``poll_ms`` each)
+   * - ``read()``
+     - 5 s drain
+   * - ``sync()``
+     - 15 s commit wait
+   * - ``format()``
+     - its own 300 s budget
+   * - ``read_status()`` / ``version()`` / ``capabilities()``
+     - one or two I²C transactions
+
+The module also flushes and closes a file after five seconds of I²C silence; see
+``examples/ex9_idle_recovery.py``.
+
+Value objects
+-------------
+
+.. class:: StatusFrame
+
+   ``rev``, ``state``, ``op_done``, ``error``, ``rx_free``, ``tx_avail``,
+   ``result``.
+
+.. class:: Capabilities
+
+   ``rev``, ``fw_major``, ``fw_minor``, ``fw_patch``, ``features_a``,
+   ``features_b``, ``max_path``, ``rx_block_bytes``, ``tx_block_bytes``,
+   ``expansion_pin_count``, ``card_detect_present``, ``max_open_files``,
+   ``current_storage_mode``, ``max_file_name``.
+
+.. class:: MicroSDExpError
+
+   ``OK=0``, ``NO_MODULE=1``, ``NO_FILE=2``, ``OPEN_FAIL=3``, ``CARD_ERR=4``,
+   ``QUEUE_FULL=5``, ``INVALID=6``, ``OVERFLOW=7``, ``TIMEOUT=8``,
+   ``NO_CARD=9``, ``UNSUPPORTED=10``.
+
+.. class:: CardInfo
+
+   ``mounted``, ``fat_type`` (0 unmounted, 12/16/32 for FAT12/16/32, 64 for
+   exFAT), ``card_type``, ``sector_count``, ``free_clusters``,
+   ``cluster_count``, ``sck_hz`` (negotiated card SPI clock), ``err_code``,
+   ``err_data``.
+
+.. class:: DirEntry
+
+   ``is_dir``, ``name``, ``size`` (0 for directories).
+
+.. class:: AsyncOp
+
+   Token from ``begin_*()``: ``done_before`` and ``kind``.
+
+.. class:: MicroSDExpFile
+
+   Handle from :meth:`I2CmicroSD.open`: ``write()``, ``read()``, ``sync()``,
+   ``close()``, ``is_open``, ``microSDexp``.
+
+.. function:: open_file(microSDexp, path, mode="r")
+
+   Module-level helper that mirrors ``openFile()`` on the other ports.
+
+Module constants
+----------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Name
+     - Value / meaning
+   * - ``__version__``
+     - Driver version string.
+   * - ``DEFAULT_ADDRESS``
+     - ``0x6E`` (valid module range ``0x6A``–``0x6F``).
+   * - ``PATH_MAX``
+     - ``259`` bytes; paths are gated locally.
+   * - ``CHUNK``
+     - ``64`` bytes per WRITE payload.
+   * - ``OP_TIMEOUT_MS`` / ``COMMIT_TIMEOUT_MS`` / ``FORMAT_TIMEOUT_MS``
+     - ``15000`` / ``30000`` / ``300000`` ms host budgets.
+   * - ``BITBANG_WORKSPACE_SIZE``
+     - ``256`` bytes; maximum frame 255 bytes (85 pixels).
+   * - ``CMD_STATUS``
+     - ``0x20``
+   * - ``CMD_VERSION``
+     - ``0x0F``
+   * - ``CMD_OPEN_WRITE``
+     - ``0x21``
+   * - ``CMD_WRITE``
+     - ``0x22``
+   * - ``CMD_READ``
+     - ``0x23``
+   * - ``CMD_CLOSE_FLUSH``
+     - ``0x24``
+   * - ``CMD_OPEN_READ``
+     - ``0x25``
+   * - ``CMD_CARD_PRESENT``
+     - ``0x39``
+   * - ``CMD_CAPABILITIES``
+     - ``0x45`` (capability frame)
+   * - ``ST_IDLE`` … ``ST_OVERFLOW``
+     - STATUS.state values 0–7.
+   * - ``ST_ERR_NONE`` … ``ST_ERR_OVERFLOW``
+     - STATUS.error values 0–6.
+
+The remaining ``CMD_*`` constants name wire commands that this driver does not
+wrap; they are provided for direct-I²C work and for reading the protocol
+reference.

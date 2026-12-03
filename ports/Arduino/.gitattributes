@@ -1,0 +1,9 @@
+# Normalize line endings for every text file so the repository is consistent
+# on Windows, macOS and Linux checkouts.
+* text=auto eol=lf
+
+# Keep binary assets untouched.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary

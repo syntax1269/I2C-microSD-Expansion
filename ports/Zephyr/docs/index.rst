@@ -1,0 +1,121 @@
+I2C microSD Expansion — Zephyr Driver
+=====================================
+
+Add FAT file storage to any Zephyr board with two I²C wires. The
+``I2C microSD Expansion`` module owns the SD card and the FAT filesystem; your
+application opens files, streams bytes, lists directories and queries card
+health over an ordinary I²C bus. No FAT stack, SD driver or level shifter in
+your firmware.
+
+The driver is plain C, configured through devicetree and Kconfig, with no heap
+allocation, no global state and no C++ requirement.
+
+.. code-block:: c
+
+   #include <zephyr/kernel.h>
+   #include <I2C_microSD_Expansion.h>
+
+   static struct microsdexp_dev sd;
+
+   int main(void)
+   {
+           /* Check the module before using it: a silent failure here would
+            * turn every later call into a timeout. */
+           if (microsdexp_init_from_dt(&sd, DT_NODELABEL(microsdexp)) != 0 ||
+               !microsdexp_is_ready(&sd)) {
+                   printk("module not found - check wiring and power\n");
+                   return 0;
+           }
+
+           /* Check the return value of every call that touches the bus, and
+            * tell the user which file failed to be written. */
+           if (!microsdexp_write_text(&sd, "/hello.txt", "Hello from Zephyr\n")) {
+                   printk("write failed: error %d\n", microsdexp_last_error(&sd));
+           }
+
+           char banner[96];
+           if (microsdexp_version(&sd, banner, sizeof(banner)) > 0) {
+                   printk("%s\n", banner);
+           }
+           return 0;
+   }
+
+Requirements
+------------
+
+* Zephyr 3.7 LTS or newer, with the matching Zephyr SDK.
+* A board with an I²C controller (``CONFIG_I2C=y``).
+* An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT
+  card the module can format in place).
+* ``CONFIG_I2C=y``, ``CONFIG_LOG=y`` and ``CONFIG_MICROSDEXP=y``.
+
+Adding the driver
+-----------------
+
+Add this repository to your west manifest, or pass it at build time:
+
+.. code-block:: sh
+
+   west build -b <board> -p always samples/quickstart \
+     -- -DZEPHYR_EXTRA_MODULES=<path-to-this-directory>
+
+Your application's ``CMakeLists.txt`` needs the include directory and the
+library target:
+
+.. code-block:: cmake
+
+   target_include_directories(app PRIVATE ${MICROSDEXP_INCLUDE_DIR})
+   target_link_libraries(app PRIVATE microsdexp)
+
+Design notes
+------------
+
+* One file is open at a time by design. ``microsdexp_close()`` and
+  ``microsdexp_sync()`` return only after the bytes are committed to the card.
+* Every function takes a caller-owned ``struct microsdexp_dev``: no heap, no
+  global state, and several modules can be driven independently.
+* An I²C ACK is not a commit. Durability comes from the module's committed-byte
+  counter, which ``sync()`` and ``close()`` wait for.
+* With ``CONFIG_MICROSDEXP_THREAD_SAFE=y`` (the default) each call holds the
+  instance mutex. Disable it only for single-threaded applications.
+
+.. toctree::
+   :caption: API Reference
+   :maxdepth: 3
+
+   api
+
+.. toctree::
+   :caption: Guides
+
+   wiring
+   devicetree
+
+.. toctree::
+   :caption: Examples
+
+   examples
+
+.. toctree::
+   :caption: Links
+
+   Source repository <https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr>
+   Zephyr documentation <https://docs.zephyrproject.org/>
+   Arduino port <https://i2c-microsd-expansion.readthedocs.io/>
+
+Indices and tables
+------------------
+
+* :ref:`genindex`
+* :ref:`modindex`
+* :ref:`search`
+
+Building these docs locally
+---------------------------
+
+From the repository root:
+
+.. code-block:: sh
+
+   pip install -r docs/requirements.txt
+   python -m sphinx -b html -W docs docs/_build/html

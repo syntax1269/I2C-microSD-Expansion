@@ -1,0 +1,2 @@
+# Vendor prefixes used by this module's devicetree bindings.
+syntax1269	I2C microSD Expansion

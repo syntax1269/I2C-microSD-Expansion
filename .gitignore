@@ -1,0 +1,9 @@
+dist/
+__pycache__/
+*.pyc
+*.pyo
+.pio/
+build/
+_build/
+docs/_build/
+.venv/

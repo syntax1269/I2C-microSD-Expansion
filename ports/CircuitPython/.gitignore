@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pio/
+bundles/
+docs/_build/
+.pytest_cache/
+.venv/

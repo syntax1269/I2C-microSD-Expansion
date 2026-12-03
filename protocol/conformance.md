@@ -1,0 +1,50 @@
+# Protocol conformance
+
+A port is conformant when it implements the behaviour in
+[`Protocol-Reference.md`](Protocol-Reference.md) and its own suite covers the
+requirements below. The tests are language-native; the requirements are shared.
+
+## Required behaviour
+
+| Area | Requirement |
+|---|---|
+| Addressing | Default `0x6E`; re-address in `0x6A`–`0x6F`; survive a bus rescan |
+| Transactions | One command per transaction; repeated START for reads; STOP publishes a write |
+| STATUS | Decode state, `result`, `error`, `txAvail` and `rxFree`; poll until `COMPLETE` or `ERROR` |
+| Streaming | Drain `READ_FILE` / `LIST_DIR` while `TX_READY`; stop at `COMPLETE` or `ERROR` |
+| Chunking | Respect the negotiated chunk size; a multi-chunk append is a committed prefix, not a transaction |
+| Paths | 8.3 case-insensitive comparison; `/` separator; 259-character limit checked before I2C |
+| Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
+| Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
+| Pins | Mode read order PA5, PB2, PB3, PA0, PA1, PA4; `0xFF` means absent |
+| Errors | Map module error codes to the port's public error type; no silent success on a short frame |
+| Timeouts | Scale with the bus clock, never below the base; `FORMAT` uses its own budget |
+
+## Port test entry points
+
+| Port | Command |
+|---|---|
+| Arduino | `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` |
+| CircuitPython | `cd ports/CircuitPython && python tests/test_local.py` |
+| Qwiic Python | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` |
+| MicroPython | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` |
+| ESP-IDF | `cd ports/ESP-IDF/examples/basic && idf.py set-target esp32 && idf.py build` |
+| Zephyr | `west build -p always -b <board> ports/Zephyr/samples/quickstart -- -DZEPHYR_EXTRA_MODULES=$PWD/ports/Zephyr` |
+
+## Hardware checks
+
+The host-side suites use a mock module. For a change that touches storage,
+metadata or recovery, run these checks on a real module and card:
+
+- 64 KB write/read round trip with CRC verification.
+- Append across several chunks, including a deliberately interrupted transfer;
+  the committed prefix stays readable.
+- Directory create/remove and file rename/remove, with `LIST_DIR` and
+  `IS_DIRECTORY` verified after each step.
+- Recovery after a host stops mid-write: the module closes the abandoned file
+  and keeps the committed prefix.
+- Power-cut matrix in `ports/Arduino/examples/AbruptRecovery/README.md`,
+  including cuts during directory and FAT metadata updates.
+
+The last item cannot be automated over I2C: the host cannot remove the module's
+power. Record the result of each cut in the bench log.

@@ -1,0 +1,5 @@
+sample:
+  name: quickstart
+tests:
+  sample.quickstart:
+    depends_on: i2c

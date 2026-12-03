@@ -1,0 +1,10 @@
+# Zephyr build output
+build/
+twister-out*/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local documentation builds
+docs/_build/

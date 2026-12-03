@@ -1,0 +1,179 @@
+# Changelog
+
+All notable changes to the Qwiic Python driver are documented here.
+
+## [1.0.9] - 2026-11-23
+
+### Added
+
+- **Capability discovery**: `MICROSDEXP_CMD_CAPABILITIES (0x45)`, a
+  `Capabilities` value object, `capabilities()` and `supports(bit)`, with
+  CRC-16/CCITT-FALSE validation over frame bytes 0..29. A NACK from older
+  firmware reports `MicroSDExpError.UNSUPPORTED` (10) and is non-fatal in
+  `begin()`.
+
+## [Unreleased]
+
+### Added
+
+- **One-shot file helpers**: `write_text()` / `write_file()` create or truncate,
+  write, commit and close in one call; `append_text()` / `append_file()` append
+  atomically (no `close()` needed). Streaming API is unchanged.
+- **`pwm_write(pin, duty)`** — raw duty `0..255` for a pin already in
+  `MICROSDEXP_PIN_MODE_PWM_OUTPUT`. `write_pin()` now passes its value through
+  unchanged instead of coercing it to `0/1`, so PWM works through either method.
+  PA0 is rejected; PB3 is threshold-only. New `examples/ex10_pwm_fade.py`.
+- Wire constants and methods for the new firmware commands:
+  `MICROSDEXP_CMD_MODULE_CLOCK` (`0x1B`), `MICROSDEXP_CMD_PIN_MODE_READ`
+  (`0x1E`) and `MICROSDEXP_CMD_VOLUME_NAME` (`0x1F`).
+- **`module_clock_hz()`** — read the measured CPU clock directly (4 B LE).
+  `firmware_clock_hz()` is now a deprecated alias of it; neither parses the
+  banner any more.
+- **`pin_mode(pin_id)`** / **`pin_modes()`** — read the configured mode (0..4)
+  of one or all six expansion pins (PA5, PB2, PB3, PA0, PA1, PA4) from a single
+  `0x1E` read; pins absent on the board report `0xFF` / `None`.
+- **`volume_name()`** — read the NUL-terminated FAT volume label (`0x1F`).
+- **`MICROSDEXP_CMD_CLOCK` (`0x0E`)** — the current firmware makes the clock
+  command bidirectional: it now returns the same six bytes it writes.
+  `CLOCK_SET` remains as a legacy alias.
+- **`set_clock(year, month, day, hour, minute, second)`** — set the software RTC
+  date/time, converting the full year to the one-byte `year - 2000` offset;
+  invalid fields set `INVALID` without bus traffic. **`read_clock()`** reads the
+  six bytes back as `(year, month, day, hour, minute, second)`, or `None` with
+  `INVALID` on a short frame. The clock is a software RTC used for FAT file
+  timestamps; it keeps advancing once set. The module boots at `2026-11-01 00:00:00`.
+- **`examples/set_clock.py`** — set a realistic date/time at startup, print
+  `read_clock()` and `diagnostics()`.
+
+### Changed
+
+- **`version()` now returns the whole 3-line firmware banner** (version, product
+  name, copyright), stripping NUL padding and trailing whitespace but keeping
+  internal newlines. The banner no longer contains the clock, so the old
+  dotted-token scan is gone. `firmware_banner()` is unchanged.
+- **`diagnostics()`** now prints the banner's extra lines on their own rows and
+  reports the volume name, module clock and all six pin modes in a fixed order.
+  It also prints `Current Date/Time: YYYY-MM-DD HH:MM:SS` (or `n/a`) immediately
+  after `Module detected:`.
+- Refreshed the in-memory mock, tests, README, API docs and wiki protocol
+  reference (new commands, bidirectional clock command and new banner format).
+  The mock now boots at `2026-11-01 00:00:00` and reports a placeholder
+  banner version.
+
+## [1.0.8] - 2026-11-20
+
+### Added (expansion pins)
+
+- Pin IDs `MICROSDEXP_PIN_PA0` (0), `PA1` (1), `PA4` (4) and reserved `PF7` (7)
+  join PA5/PB2/PB3; `set_pin_mode` / `write_pin` dispatch to commands
+  `0x32`–`0x38`. New `adc_pin(pin)` reads PA5 or PA4.
+
+### Added
+
+- **`card_present()`** — check whether a card is inserted before file I/O,
+  with a dedicated `NO_CARD` error. The module itself NACKs card commands
+  while no card is inserted.
+- **`ex0_quickstart.py`** — the first example: write a short file and read it back.
+- Four new examples: `ex6_sensor_ring_logger.py` (500 Hz sampling into a
+  512-byte ring, drained with `write_now()` / `committed_bytes()`),
+  `ex7_config_save_load.py` (checked queries plus a staged settings update),
+  `ex8_dual_module_mirror.py` (two modules on one bus with `sticky_error`
+  failover) and `ex9_threshold_bitbang_alert.py` (CSV logging plus a
+  module-side strobe script).
+
+### Fixed
+
+- **`poll_op()` no longer leaves a phantom open file.** A failed async OPEN
+  now clears `_file_open` / `_read_started` instead of applying the success
+  side effects (including the spurious stream-priming READ).
+- **Abandoned async ops no longer wedge an instance.** `begin()` and `reboot()`
+  reset `_async_pending` and the optimistic file state; synchronous file calls
+  made while an op is pending return `INVALID` instead of interleaving.
+- **Mutating housekeeping now respects the single open handle.** `mkdir()`,
+  `rmdir()` and `remove()` return `INVALID` while a file is open (or an async
+  op is pending). Read-only queries are unchanged.
+- **Zero-length `write()` / `read()` are clean no-ops** (`last_ok` stays true
+  instead of reporting `NO_FILE`). Added boundary round-trip tests at
+  1/63/64/65/255/256 bytes with 64 B and 16 B chunks.
+
+## [1.0.7] - 2026-11-19
+
+### Added
+
+- **Checked query variants**: `exists_checked`, `file_size_checked` and
+  `is_directory_checked` return `(ok, value)` so "not found" is distinct from
+  a failed I²C transaction. Added `last_ok` shorthand. Original methods
+  unchanged.
+
+## [1.0.6] - 2026-11-19
+
+### Added
+
+- **Non-blocking submit/poll API**: `begin_open_write`, `begin_open_read`,
+  `begin_close`, `begin_format`, `begin_query`, `poll_op`, `write_now`,
+  `read_now`, `committed_bytes`, plus the `AsyncOp` token and `ASYNC_*` result
+  constants. No sleeps; one STATUS read per poll; only one pending operation.
+  No feature flag needed; the blocking API is unchanged.
+- Example `ex5_nonblocking_write.py` and updated README/RTD documentation.
+
+## [1.0.5] - 2026-11-19
+
+### Changed
+
+- Documented blocking behavior and worst-case timeouts for every high-level
+  method in README and RTD docs. The Python ports remain synchronous; use a
+  background thread/task if your application cannot block.
+
+## [1.0.4] - 2026-11-19
+
+### Added
+
+- **`diagnostics()`** returns a one-page health report (module, firmware and
+  protocol version, card/filesystem, capacity and free space, I²C address,
+  communication verdict) for customer troubleshooting. Safe before `begin()`
+  (`n/a` for unreadable fields) and leaves `last_error` unchanged. Uses the
+  module's real `free_clusters` value.
+- `examples/ex4_diagnostics.py` and an API entry for the new method.
+
+## [1.0.3] - 2026-11-19
+
+### Added
+
+- **Sticky error API.** `sticky_error` reports the first failure since
+  `clear_error()`; `last_error` keeps its per-call semantics. Internal calls can
+  no longer hide a real fault from a caller that checks the sticky value.
+- **Version parse signal.** `version()` now sets `INVALID` when no dotted token
+  can be parsed from the answered banner.
+
+## [1.0.2] - 2026-11-18
+
+### Fixed
+
+- **Consistent sensor error sentinel.** `temperature_k()` and `adc_pa5()` now
+  both return `0xFFFF` on any failure (bus error or short read), matching the
+  Arduino and CircuitPython ports. `temperature_k()` previously returned `0`.
+
+## [1.0.1] - 2026-11-18
+
+### Fixed
+
+- **`version()` against the multi-line banner.** The driver now parses the 112-byte
+  version banner for the dotted version token (a dotted version token verified), falling back
+  to the legacy bare string. Added `firmware_banner()` and `firmware_clock_hz()`.
+- **`format()` timing.** Now waits on a dedicated 300 s budget instead of the
+  15 s operation timeout.
+- **Allocation-free CircuitPython fast path.** Streams through the underlying
+  `busio.I2C` via reusable buffers when qwiic_i2c exposes `_i2cbus`, with a
+  portable fallback on other backends.
+
+### Changed
+
+- Standardized identifiers across the three host ports (`MICROSDEXP_*`,
+  `MicroSDExpError`, `MicroSDExpFile`, `microSDexp`).
+
+## [1.0.0] - 2026-11-16
+
+### Added
+
+- Full file/directory API, Qwiic discovery, expansion-pin and bit-bang API.
+- 256-byte read chunk and ACK-paced writes.

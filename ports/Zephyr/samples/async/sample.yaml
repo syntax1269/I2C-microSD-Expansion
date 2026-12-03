@@ -1,0 +1,5 @@
+sample:
+  name: async
+tests:
+  sample.async:
+    depends_on: i2c

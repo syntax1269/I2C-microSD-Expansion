@@ -1,0 +1,74 @@
+config MICROSDEXP
+	bool "I2C microSD Expansion support"
+	depends on I2C
+	default n
+	help
+	  Enable the native C driver for the I2C microSD Expansion module.
+	  The module is described by a devicetree child node with the
+	  syntax1269,i2c-microsd-expansion compatible.
+
+if MICROSDEXP
+
+config MICROSDEXP_THREAD_SAFE
+	bool "Per-instance mutex"
+	default y
+	help
+	  Serialize access to each driver instance with a mutex. Disable only
+	  for single-threaded applications that need the smallest footprint.
+
+config MICROSDEXP_ASYNC
+	bool "Submit/poll (non-blocking) API"
+	default y
+	help
+	  Include the begin*/pollOp/writeNow/readNow helpers.
+
+config MICROSDEXP_LOG_LEVEL
+	int "Driver log level"
+	default 3
+	range 0 4
+	help
+	  0=none, 1=error, 2=warning, 3=info, 4=debug.
+
+config MICROSDEXP_I2C_FREQUENCY
+	int "Fallback I2C bus frequency in Hz"
+	default 400000
+	help
+	  Used for timeout scaling when the devicetree bus node has no
+	  clock-frequency property.
+
+config MICROSDEXP_PATH_MAX
+	int "Maximum path length including NUL"
+	default 260
+	range 16 512
+
+config MICROSDEXP_SCRATCH_BYTES
+	int "Internal scratch buffer size"
+	default 128
+	range 32 256
+	help
+	  Must be at least 32 so a capability frame fits.
+
+config MICROSDEXP_WRITE_CHUNK
+	int "Bytes per write transaction"
+	default 128
+	range 1 256
+	help
+	  Default 128 matches the module's write block size; payload is
+	  not limited by scratch. One block is committed per transaction;
+	  bounded by free RX space reported in STATUS.
+
+config MICROSDEXP_READ_CHUNK
+	int "Default bytes per read drain"
+	default 128
+	range 1 256
+	help
+	  Default 128 matches the module's read block size; reads are
+	  clamped to STATUS tx_avail (up to 256 total) and
+	  MICROSDEXP_READ_CHUNK_MAX.
+
+config MICROSDEXP_BITBANG_MAX
+	int "Bytes per bit-bang workspace write"
+	default 120
+	range 1 256
+
+endif # MICROSDEXP

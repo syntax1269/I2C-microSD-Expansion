@@ -1,0 +1,10 @@
+description: I2C microSD Expansion module
+
+compatible: "syntax1269,i2c-microsd-expansion"
+
+include: i2c-device.yaml
+
+properties:
+  reg:
+    required: true
+    description: I2C address of the module (default 0x6E)

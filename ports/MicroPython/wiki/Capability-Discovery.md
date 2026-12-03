@@ -1,0 +1,138 @@
+# Capability Discovery
+
+`CAPABILITIES (0x45)` is a read-only command returning a fixed 32-byte frame.
+It is the authoritative way to learn what a module supports; no version-string
+parsing is needed. The driver exposes it through `capabilities()` and the
+`supports(bit)` helper.
+
+## Frame layout
+
+| Offset | Field | Description |
+|---|---|---|
+| 0 | `rev` | Protocol revision (2) |
+| 1–3 | firmware | major, minor, patch |
+| 4–7 | `features_a` | Feature bitmap A (LE) — commands |
+| 8–11 | `features_b` | Feature bitmap B (LE) — algorithms / modes |
+| 12–13 | `max_path` | Maximum full-path length (259) |
+| 14–15 | `rx_block_bytes` | Module RX block size (informational) |
+| 16–17 | `tx_block_bytes` | Module TX block size (informational) |
+| 18 | `expansion_pin_count` | Number of expansion pins |
+| 19 | `card_detect_present` | 1 if the board has card detect |
+| 20 | `max_open_files` | 1 when two-open-file support is absent, 2 when present |
+| 21 | `current_storage_mode` | 0 = file, 1 = raw block (raw block mode) |
+| 22 | `max_file_name` | Per-component limit for VFS `f_namemax` |
+| 23–29 | reserved | Zero |
+| 30–31 | `frameCrc16` | CRC-16/CCITT-FALSE over bytes 0–29 |
+
+Hosts parse bytes 0–29. The checksum bytes are validated, not stored in the
+`Capabilities` object.
+
+## Using it from the driver
+
+```python
+caps = microSDexp.capabilities()
+if caps is None:
+    print("unsupported:", microSDexp.last_error)
+else:
+    print(caps.fw_major, caps.fw_minor, caps.fw_patch)
+    print("features:", hex(caps.features_a), hex(caps.features_b))
+
+microSDexp.supports(1 << 11)    # bitmap A bit 11: CAPABILITIES
+microSDexp.supports(1 << 24)    # bitmap B bit 8:  exFAT
+```
+
+`supports(bit)` matches the other Python ports: values below `1 << 16` are
+tested against bitmap A; larger values are bitmap B with the bit index shifted
+down by 16. **That means bitmap A bits 16 and above are not reachable through
+the one-argument form.** `1 << 24`, for example, selects B8 (exFAT), not A24
+(`CARD_PRESENT`). To test a high A bit, inspect the frame directly:
+
+```python
+caps = microSDexp.capabilities()
+if caps is not None and caps.features_a & (1 << 24):
+    print("CARD_PRESENT is advertised")
+```
+
+`caps.features_a` and `caps.features_b` are raw integers, so any bit can be
+tested without ambiguity.
+
+## Bitmap A — commands
+
+The bit number is the same as the bit position in `caps.features_a`. The last
+column marks what this MicroPython port can actually call.
+
+| Bit | Name | Command | In this port |
+|---|---|---|---|
+| 0 | `RENAME` | `0x3A` | no |
+| 1 | `ATOMIC_REPLACE` | `0x3B` | no |
+| 2 | `SEEK` | `0x3C` | no |
+| 3 | `TELL` | `0x3D` | no |
+| 4 | `PKT_CRC_MODE` | `0x3E` | no |
+| 5 | `PKT_CRC_RESULT` | `0x3F` | no |
+| 6 | `TRUNCATE` | `0x40` | no |
+| 7 | `STAT` | `0x41` | no |
+| 8 | `COPY` | `0x42` | bit query only |
+| 9 | `LIST_DIR_PAGE` | `0x43` | no |
+| 10 | `FORMAT_PROGRESS` | `0x44` | no |
+| 11 | `CAPABILITIES` | `0x45` | **yes** — `capabilities()` / `supports()` |
+| 12 | `EVENT_CONFIG` | `0x46` | no |
+| 13 | `CARD_EVENT` | `0x47` | no |
+| 14 | `SET_VERIFY` | `0x48` | no |
+| 15 | `LOG_LINE` | `0x49` | no |
+| 16 | `ROTATE_CONFIG` | `0x4A` | no |
+| 17 | `ERROR_JOURNAL` | `0x4B` | no |
+| 18 | `BIST` | `0x4C` | no |
+| 19 | `BATCH_BEGIN` / `COMMIT` / `ABORT` | `0x4D`–`0x4F` | no |
+| 20 | `RAW_READ_SECTOR` | `0x50` | no |
+| 21 | `RAW_WRITE_SECTOR` | `0x51` | no |
+| 22 | `CARD_IDENTITY` | `0x52` | no |
+| 23 | `BLOCK_MODE` | `0x53` | no |
+| 24 | `CARD_PRESENT` | `0x39` | **yes** — `card_present()` |
+| 25 | `FILE_CRC32_BEGIN` | `0x54` | no |
+| 26 | `FILE_CRC32_RESULT` | `0x55` | no |
+| 27 | `COPY_PROGRESS` | `0x56` | no (progress read from `STATUS.result`) |
+| 28–31 | reserved | — | always 0; ignore |
+
+## Bitmap B — algorithms and modes
+
+| Bit | Name | Meaning | In this port |
+|---|---|---|---|
+| 0 | `PKT_CRC16` | In-flight packet CRC-16/CCITT-FALSE | no |
+| 1 | `FILE_CRC32` | Whole-file CRC-32/ISO-HDLC | no |
+| 2 | `VERIFY_CRC16` | Verified-commit mode 1 | no |
+| 3 | `VERIFY_BYTE_COMPARE` | Verified-commit mode 2 | no |
+| 4 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | no |
+| 5 | `BLOCK_ERASE_IOCTL` | Block erase ioctl | no |
+| 6 | `NEO_LOOP` | Bit-bang NeoPixel loop profile | no |
+| 7 | `TWO_OPEN_FILES` | Two simultaneous file handles | no (one handle here) |
+| 8 | `EXFAT` | exFAT filesystem support | transparent — module mounts the card |
+| 9–31 | reserved | — | always 0; ignore |
+
+## Capabilities this port uses
+
+| Capability | How the driver uses it | If absent |
+|---|---|---|
+| A11 `CAPABILITIES` | `capabilities()` / `supports()` | `None` + `UNSUPPORTED`; `begin()` still succeeds |
+| A24 `CARD_PRESENT` | `card_present()` | Command NACKs; check `card_detect_present` first |
+| B8 `EXFAT` | Module mounts the card; no host-side code | FAT16/FAT32 only; file API is unchanged |
+| `max_path`, `max_file_name` | Local path-length gate | Overlong paths rejected before I²C traffic |
+| `max_open_files` | Host-side handle model | Always 1 in this port regardless of the field |
+| `current_storage_mode` | Informational | This port speaks the file API only |
+
+A set bit never means the MicroPython library implements that feature — it
+means the **module** does. See the "In this port" columns above and the
+[Limitations](../README.md#limitations) section of the README.
+
+## Honesty rule
+
+A bit is set only when the command or feature is actually compiled into the
+shipping firmware, and the non-bitmap fields report the implemented values
+(for example, `max_open_files` agrees with B7). Reserved bits read zero so
+future firmware can add features without breaking old hosts. Do not use a
+capability bit to infer an unimplemented host API.
+
+## Older firmware
+
+A NACK on `0x45` means the module predates capability discovery. The driver returns `None` with
+`last_error == MICROSDEXP_UNSUPPORTED`; `begin()` still succeeds via the
+STATUS/version fallback. See `examples/ex8_error_handling.py`.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 I2C microSD Expansion contributors
+#
+# SPDX-License-Identifier: MIT
+
+# Read the Docs configuration file
+# See https://docs.readthedocs.io/en/stable/config-file/v2.html for details
+
+version: 2
+
+sphinx:
+  configuration: docs/conf.py
+
+build:
+  os: ubuntu-lts-latest
+  tools:
+    python: "3"
+
+python:
+  install:
+    - requirements: docs/requirements.txt

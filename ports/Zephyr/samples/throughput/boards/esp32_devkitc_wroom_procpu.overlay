@@ -1,0 +1,10 @@
+/* I2C0 on ESP32: SDA=GPIO21, SCL=GPIO22 (set by the board dts). */
+&i2c0 {
+	status = "okay";
+	clock-frequency = <1000000>;
+
+	microsdexp: microsd-expansion@6e {
+		compatible = "syntax1269,i2c-microsd-expansion";
+		reg = <0x6E>;
+	};
+};

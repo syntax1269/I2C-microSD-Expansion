@@ -1,0 +1,5 @@
+sample:
+  name: files
+tests:
+  sample.files:
+    depends_on: i2c

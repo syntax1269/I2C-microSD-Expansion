@@ -1,0 +1,5 @@
+sample:
+  name: bitbang
+tests:
+  sample.bitbang:
+    depends_on: i2c

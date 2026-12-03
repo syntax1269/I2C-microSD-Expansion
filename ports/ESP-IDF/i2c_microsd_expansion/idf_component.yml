@@ -1,0 +1,14 @@
+version: "0.1.0"
+description: >-
+  Native ESP-IDF host library for the I2C microSD Expansion module.
+  FAT storage, expansion pins, NeoPixel bit-bang and diagnostics over I2C,
+  with no Arduino framework dependency.
+url: https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF
+tags:
+  - i2c
+  - sdcard
+  - storage
+  - fat
+  - esp32
+dependencies:
+  idf: ">=5.2"

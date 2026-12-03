@@ -1,0 +1,857 @@
+# SPDX-FileCopyrightText: 2026 I2C microSD Expansion contributors
+# SPDX-License-Identifier: MIT
+
+"""Desktop tests for the qwiic_sd_expansion_py driver (no hardware required).
+
+Run from the library directory:
+
+    python -m unittest discover -s tests -v
+
+The suite drives the real driver against an in-memory module
+(``tests/mock_qwiic.py``), so it covers the wire protocol, the flow pacing, the
+Qwiic discovery metadata and the file/pin APIs.
+"""
+
+import random
+import unittest
+
+import mock_qwiic
+import qwiic_sd_expansion_py
+from qwiic_sd_expansion_py import QwiicSDExpansion
+
+
+def make_device(**kwargs):
+    bus = mock_qwiic.MockI2CDriver()
+    return QwiicSDExpansion(i2c_driver=bus, **kwargs), bus
+
+
+class TestQwiicContract(unittest.TestCase):
+    def test_discovery_metadata(self):
+        dev = QwiicSDExpansion
+        self.assertEqual(dev.device_name, "I2C microSD Expansion")
+        self.assertEqual(dev.available_addresses[0], 0x6E)
+        self.assertEqual(
+            sorted(dev.available_addresses), [0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F]
+        )
+        # Qwiic_Py derives the class name from the module name by title-casing
+        # the underscored parts; the alias must satisfy that lookup.
+        derived = "Qwiic" + "".join(
+            part.title() for part in "qwiic_sd_expansion_py".split("_")[1:]
+        )
+        self.assertEqual(derived, "QwiicSdExpansionPy")
+        self.assertTrue(hasattr(qwiic_sd_expansion_py, derived))
+        self.assertIs(getattr(qwiic_sd_expansion_py, derived), QwiicSDExpansion)
+
+    def test_constructor_signature_defaults(self):
+        microSDexp = QwiicSDExpansion(i2c_driver=mock_qwiic.MockI2CDriver())
+        self.assertEqual(microSDexp.address, 0x6E)
+        # A bogus address falls back to the default, like other Qwiic drivers
+        microSDexp = QwiicSDExpansion(address=0x6C, i2c_driver=mock_qwiic.MockI2CDriver())
+        self.assertEqual(microSDexp.address, 0x6C)
+
+    def test_connected_and_begin(self):
+        microSDexp, _bus = make_device()
+        self.assertTrue(microSDexp.is_connected())
+        self.assertTrue(microSDexp.connected)
+        self.assertTrue(microSDexp.begin())
+
+    def test_begin_scans_runtime_address_range(self):
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.device_address = 0x6B
+        microSDexp = QwiicSDExpansion(i2c_driver=bus)
+        self.assertFalse(microSDexp.is_connected())
+        self.assertTrue(microSDexp.begin())
+        self.assertEqual(microSDexp.address, 0x6B)
+
+    def test_sticky_error(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertEqual(dev.sticky_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertFalse(dev.bitbang_set_mode(7))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.version())       # later successful call
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(dev.sticky_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        dev.clear_error()
+        self.assertEqual(dev.sticky_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+
+    def test_no_module(self):
+        bus = mock_qwiic.MockI2CDriver(microSDexp=mock_qwiic.MockMicroSDExp(address=0x50))
+        microSDexp = QwiicSDExpansion(i2c_driver=bus)
+        self.assertFalse(microSDexp.is_connected())
+        self.assertFalse(microSDexp.begin())
+        self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE)
+        self.assertEqual(microSDexp.version(), "")
+
+    def test_failed_open_clears_phantom_file(self):
+        """poll_op() must undo the optimistic _file_open when OPEN fails."""
+        from qwiic_sd_expansion_py import (
+            AsyncOp, OP_OPEN_WRITE, OP_OPEN_READ, MICROSDEXP_ERR_OPEN,
+        )
+
+        class DoneWithError:
+            def __init__(self, done, err):
+                self.op_done, self.error, self.result = done, err, 0
+
+        for kind in (OP_OPEN_WRITE, OP_OPEN_READ):
+            microSDexp, _bus = make_device()
+            self.assertTrue(microSDexp.begin())
+            op = AsyncOp()
+            op.done_before = microSDexp.read_status().op_done
+            op.kind = kind
+            microSDexp._async_pending = True
+            microSDexp._file_open = True  # what the submit path sets
+            microSDexp._read_started = False
+
+            writes = []
+            microSDexp._write = lambda data: (writes.append(bytes(data)), True)[1]
+            microSDexp.read_status = lambda: DoneWithError(
+                (op.done_before + 1) & 0xFF, MICROSDEXP_ERR_OPEN
+            )
+
+            rc = microSDexp.poll_op(op)
+            self.assertEqual(rc, MICROSDEXP_ERR_OPEN)
+            self.assertFalse(microSDexp.file_open)
+            self.assertFalse(microSDexp._read_started)
+            self.assertEqual(writes, [])
+
+    def test_async_abandonment_recovers(self):
+        """Two busy polls, abandon, then reboot/begin must clear the op."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        microSDexp, _bus = make_device()
+        self.assertTrue(microSDexp.begin())
+
+        class Busy:
+            def __init__(self, done):
+                self.op_done, self.error, self.result = done, 0, 0
+
+        orig = microSDexp.read_status
+        op = AsyncOp()
+        self.assertTrue(microSDexp.begin_open_write("ABANDON.TXT", op))
+        microSDexp.read_status = lambda: Busy(op.done_before)  # never completes
+        self.assertEqual(microSDexp.poll_op(op), qwiic_sd_expansion_py.ASYNC_BUSY)
+        self.assertEqual(microSDexp.poll_op(op), qwiic_sd_expansion_py.ASYNC_BUSY)
+        self.assertTrue(microSDexp._async_pending and microSDexp.file_open)
+
+        # Synchronous calls while an op is pending are rejected, not interleaved.
+        self.assertEqual(microSDexp.write(b"x"), 0)
+        self.assertEqual(microSDexp.read(8), b"")
+        self.assertFalse(microSDexp.close())
+        self.assertFalse(microSDexp.sync())
+        self.assertFalse(microSDexp.format())
+        self.assertFalse(microSDexp.open_write("OTHER.TXT"))
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+
+        # reboot() wipes the module's RAM and must clear the abandoned op.
+        microSDexp.reboot()
+        self.assertFalse(microSDexp._async_pending)
+        self.assertFalse(microSDexp.file_open)
+        microSDexp.read_status = orig
+        op2 = AsyncOp()
+        self.assertTrue(microSDexp.begin_open_write("AFTER.TXT", op2))
+
+        # begin() (e.g. after a power cycle) also recovers without a reboot.
+        other, _bus2 = make_device()
+        self.assertTrue(other.begin())
+        op3 = AsyncOp()
+        self.assertTrue(other.begin_open_write("ABANDON2.TXT", op3))
+        other.read_status = lambda: Busy(op3.done_before)
+        self.assertEqual(other.poll_op(op3), qwiic_sd_expansion_py.ASYNC_BUSY)
+        self.assertTrue(other.begin())
+        self.assertFalse(other._async_pending)
+        self.assertFalse(other.file_open)
+
+    def test_single_handle_guardrails(self):
+        """Mutating housekeeping rejects while a file is open; switch auto-closes."""
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.mkdir("DIR"))
+
+        w = dev.open("B.TXT", "w")
+        self.assertEqual(w.write(b"BBBB"), 4)
+        self.assertTrue(w.close())
+
+        a = dev.open("A.TXT", "w")
+        self.assertEqual(a.write(b"PAYLOAD"), 7)  # left open on purpose
+
+        self.assertFalse(dev.mkdir("D2"))
+        self.assertFalse(dev.rmdir("DIR"))
+        self.assertFalse(dev.remove("B.TXT"))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        # Read-only queries are still allowed.
+        ok, present = dev.exists_checked("B.TXT")
+        self.assertTrue(ok and present)
+
+        r = dev.open("B.TXT", "r")
+        self.assertEqual(r.read(8), b"BBBB")
+        self.assertTrue(r.close())
+        chk = dev.open("A.TXT", "r")
+        self.assertEqual(chk.read(16), b"PAYLOAD")
+        chk.close()
+
+
+class TestClock(unittest.TestCase):
+    def test_default_clock_and_roundtrip(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        # Firmware boots at 2026-11-01 00:00:00.
+        self.assertEqual(dev.read_clock(), (2026, 11, 1, 0, 0, 0))
+        self.assertTrue(dev.last_ok)
+
+        self.assertTrue(dev.set_clock(2026, 11, 22, 13, 45, 7))
+        self.assertEqual(bus.microSDexp._clock, (26, 11, 22, 13, 45, 7))
+        self.assertEqual(dev.read_clock(), (2026, 11, 22, 13, 45, 7))
+        self.assertTrue(dev.last_ok)
+
+        # 2255 is the largest year the one-byte offset can represent.
+        self.assertTrue(dev.set_clock(2255, 12, 31, 23, 59, 59))
+        self.assertEqual(dev.read_clock(), (2255, 12, 31, 23, 59, 59))
+
+    def test_set_clock_validates_fields(self):
+        dev, bus = make_device()
+        invalid = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        before = bus.microSDexp.transactions
+        bad = [
+            (1999, 11, 1, 0, 0, 0), (2256, 1, 1, 0, 0, 0),
+            (2026, 0, 1, 0, 0, 0), (2026, 13, 1, 0, 0, 0),
+            (2026, 1, 0, 0, 0, 0), (2026, 1, 32, 0, 0, 0),
+            (2026, 1, 1, 24, 0, 0), (2026, 1, 1, 0, 60, 0),
+            (2026, 1, 1, 0, 0, 60), (None, 1, 1, 0, 0, 0),
+        ]
+        for args in bad:
+            self.assertFalse(dev.set_clock(*args), args)
+            self.assertEqual(dev.last_error, invalid, args)
+        # Rejected input must not touch the bus or the stored date/time.
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertEqual(bus.microSDexp._clock, (26, 11, 1, 0, 0, 0))
+
+    def test_read_clock_short_frame(self):
+        dev, bus = make_device()
+        bus.microSDexp._clock_read_len = 5
+        self.assertIsNone(dev.read_clock())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+        bus.microSDexp._clock_read_len = None
+        self.assertEqual(dev.read_clock(), (2026, 11, 1, 0, 0, 0))
+        self.assertTrue(dev.last_ok)
+
+    def test_read_clock_no_module(self):
+        dead = mock_qwiic.MockI2CDriver(
+            microSDexp=mock_qwiic.MockMicroSDExp(address=0x50)
+        )
+        dev = QwiicSDExpansion(i2c_driver=dead)
+        self.assertIsNone(dev.read_clock())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+        self.assertFalse(dev.set_clock(2026, 11, 1, 0, 0, 0))
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE
+        )
+
+    def test_diagnostics_zero_pads_clock(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.set_clock(2024, 1, 2, 3, 4, 5))
+        self.assertIn("Current Date/Time: 2024-01-02 03:04:05", dev.diagnostics())
+        bus.microSDexp._clock_read_len = 0
+        self.assertIn("Current Date/Time: n/a", dev.diagnostics())
+
+
+class TestFileApi(unittest.TestCase):
+    def test_write_read_roundtrip(self):
+        microSDexp, bus = make_device()
+        self.assertTrue(microSDexp.begin())
+
+        f = microSDexp.open("HELLO.TXT", "w")
+        self.assertIsNotNone(f)
+        self.assertEqual(f.write(b"HELLO-WORLD"), 11)
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("HELLO.TXT"), b"HELLO-WORLD")
+
+        r = microSDexp.open("HELLO.TXT", "r")
+        self.assertEqual(r.read(32), b"HELLO-WORLD")
+        self.assertEqual(r.read(8), b"")
+        r.close()
+
+    def test_large_write_is_chunked_within_block_limit(self):
+        microSDexp, bus = make_device()
+        payload = bytes(bytearray(range(200))) * 2  # 400 bytes
+        f = microSDexp.open("BIG.BIN", "w")
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("BIG.BIN"), payload)
+        self.assertLessEqual(bus.microSDexp.largest_write_payload, 32)
+
+    def test_write_chunk_is_configurable(self):
+        microSDexp, bus = make_device()
+        microSDexp.set_write_chunk_bytes(16)
+        self.assertEqual(microSDexp.write_chunk_bytes(), 16)
+        f = microSDexp.open("TUNE.BIN", "w")
+        f.write(bytes(50))
+        f.close()
+        self.assertEqual(len(bus.microSDexp.file_bytes("TUNE.BIN")), 50)
+        self.assertLessEqual(bus.microSDexp.largest_write_payload, 16)
+
+        microSDexp.set_write_chunk_bytes(999)
+        self.assertEqual(microSDexp.write_chunk_bytes(), 128)
+
+    def test_circuitpython_defaults_to_full_rx_block(self):
+        # busio.I2C has no SMBus 32 B ceiling, so on CircuitPython the driver
+        # starts at the firmware's 128 B RX block. Other backends stay at 32.
+        microSDexp, _bus = make_device()
+        self.assertEqual(microSDexp.write_chunk_bytes(), 32)
+
+        real_sys = qwiic_sd_expansion_py.sys
+
+        class _FakeCircuitPython(object):
+            class implementation(object):
+                name = "circuitpython"
+
+        qwiic_sd_expansion_py.sys = _FakeCircuitPython
+        try:
+            microSDexp, _bus = make_device()
+            self.assertEqual(microSDexp.write_chunk_bytes(), 128)
+        finally:
+            qwiic_sd_expansion_py.sys = real_sys
+
+    def test_write_polls_status_only_on_nack(self):
+        # The ACK path must not spend a STATUS turnaround per chunk: the
+        # firmware publishes one RX block per transaction, so a fresh push is
+        # always placeable.
+        microSDexp, bus = make_device()
+        f = microSDexp.open("PACE.BIN", "w")
+        bus.microSDexp.status_reads = 0
+        self.assertEqual(f.write(bytes(1024)), 1024)
+        self.assertEqual(bus.microSDexp.status_reads, 0)
+        self.assertTrue(f.close())
+        self.assertEqual(len(bus.microSDexp.file_bytes("PACE.BIN")), 1024)
+
+    def test_write_retries_after_nack(self):
+        microSDexp, bus = make_device()
+        microSDexp.set_flow_poll_ms(0)
+        payload = b"0123456789" * 10
+        f = microSDexp.open("RETRY.BIN", "w")
+        bus.microSDexp.nack_writes = 3
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RETRY.BIN"), payload)
+        self.assertGreaterEqual(bus.microSDexp.status_reads, 1)
+
+    def test_ack_paced_push_uses_full_chunk(self):
+        # ACK pacing should fill each transaction to the configured chunk
+        # instead of hesitating over a partly drained RX block.
+        microSDexp, bus = make_device()
+        microSDexp.set_write_chunk_bytes(16)
+        payload = bytes(bytearray(range(50)))
+        f = microSDexp.open("CHUNK.BIN", "w")
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("CHUNK.BIN"), payload)
+        self.assertEqual(bus.microSDexp.write_payload_sizes[:3], [16, 16, 16])
+
+    def test_flow_poll_is_configurable(self):
+        microSDexp, _bus = make_device()
+        self.assertEqual(microSDexp.flow_poll_ms(), 2)
+        microSDexp.set_flow_poll_ms(0)
+        self.assertEqual(microSDexp.flow_poll_ms(), 0)
+        microSDexp.set_flow_poll_ms(-5)
+        self.assertEqual(microSDexp.flow_poll_ms(), 0)
+        microSDexp.set_flow_poll_ms(4)
+        self.assertEqual(microSDexp.flow_poll_ms(), 4)
+
+    def test_portable_path_when_no_raw_bus(self):
+        microSDexp, _bus = make_device()
+        self.assertIsNone(microSDexp._raw_i2c)
+        self.assertIsNone(microSDexp._raw_read)
+
+    def test_raw_bus_write_and_read_roundtrip(self):
+        # CircuitPython exposes busio.I2C as `_i2cbus`; the driver should
+        # detect it and stream 128 B blocks through reusable buffers instead
+        # of rebuilding a boxed list per transaction.
+        bus = mock_qwiic.MockI2CDriver(raw=True)
+        microSDexp = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(microSDexp.begin())
+        self.assertIsNotNone(microSDexp._raw_i2c)
+        self.assertIsNotNone(microSDexp._raw_read)
+        microSDexp.set_write_chunk_bytes(128)
+
+        payload = bytes(bytearray((i * 7 + 3) & 0xFF for i in range(4096)))
+        f = microSDexp.open("RAW.BIN", "w")
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RAW.BIN"), payload)
+        self.assertEqual(bus.microSDexp.largest_write_payload, 128)
+        self.assertGreater(bus.raw.writes, 0)
+
+        r = microSDexp.open("RAW.BIN", "r")
+        self.assertEqual(r.read(len(payload)), payload)
+        self.assertTrue(r.close())
+        self.assertGreater(bus.raw.reads, 0)
+
+    def test_raw_write_retries_after_nack(self):
+        bus = mock_qwiic.MockI2CDriver(raw=True)
+        microSDexp = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(microSDexp.begin())
+        microSDexp.set_write_chunk_bytes(128)
+        payload = b"0123456789" * 10
+        f = microSDexp.open("RAW_NACK.BIN", "w")
+        bus.microSDexp.nack_writes = 2
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RAW_NACK.BIN"), payload)
+        self.assertGreaterEqual(bus.microSDexp.status_reads, 1)
+
+    def test_raw_read_error_sets_no_module(self):
+        bus = mock_qwiic.MockI2CDriver(raw=True)
+        microSDexp = QwiicSDExpansion(i2c_driver=bus)
+        self.assertIsNotNone(microSDexp._raw_read)
+
+        def boom(*args, **kwargs):
+            raise OSError(5, "bus error")
+
+        bus.raw.writeto_then_readfrom = boom
+        self.assertIsNone(
+            microSDexp._read(qwiic_sd_expansion_py.MICROSDEXP_CMD_STATUS, 12)
+        )
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE
+        )
+        # The failed attempt must not leave the bus locked.
+        self.assertTrue(bus.raw.try_lock())
+        bus.raw.unlock()
+
+    def test_append(self):
+        microSDexp, bus = make_device()
+        f = microSDexp.open("LOG.TXT", "a")
+        f.write(b"one\n")
+        f.write(b"two\n")
+        f.close()
+        self.assertEqual(bus.microSDexp.file_bytes("LOG.TXT"), b"one\ntwo\n")
+
+    def test_queries_and_listing(self):
+        microSDexp, bus = make_device()
+        bus.microSDexp.seed_file("DATA.BIN", b"12345")
+        bus.microSDexp.seed_file("SUB/IN.TXT", b"x")
+        bus.microSDexp._dirs.add("/SUB")
+
+        self.assertTrue(microSDexp.exists("DATA.BIN"))
+        self.assertFalse(microSDexp.exists("NOPE.BIN"))
+        self.assertEqual(microSDexp.file_size("DATA.BIN"), 5)
+        self.assertEqual(microSDexp.file_size("NOPE.BIN"), 0)
+        self.assertTrue(microSDexp.is_directory("SUB"))
+        self.assertFalse(microSDexp.is_directory("DATA.BIN"))
+
+        self.assertTrue(microSDexp.mkdir("NEWDIR"))
+        self.assertTrue(microSDexp.exists("NEWDIR"))
+        self.assertTrue(microSDexp.rmdir("NEWDIR"))
+        self.assertFalse(microSDexp.exists("NEWDIR"))
+
+        self.assertTrue(microSDexp.remove("DATA.BIN"))
+        self.assertFalse(microSDexp.exists("DATA.BIN"))
+
+        entries = microSDexp.list_dir("/")
+        self.assertEqual(
+            [(e.is_dir, e.name, e.size) for e in entries], [(False, "SUB/IN.TXT", 1)]
+        )
+
+    def test_invalid_paths_send_nothing(self):
+        microSDexp, bus = make_device()
+        before = bus.microSDexp.transactions
+        self.assertFalse(microSDexp.exists(""))
+        self.assertFalse(microSDexp.mkdir("X" * 300))
+        self.assertIsNone(microSDexp.open("", "r"))
+        self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertEqual(bus.microSDexp.transactions, before)
+
+    def test_card_info_and_version(self):
+        microSDexp, _bus = make_device()
+        # The module answers 0x0F with the whole 3-line banner (no clock);
+        # version() returns it verbatim, minus NUL padding and trailing space.
+        banner = (
+            "v0.0.0-mock\n"
+            "I2C microSD Expansion\n"
+            "Copyright (C) 2026 syntax1269@gmail.com"
+        )
+        self.assertEqual(microSDexp.version(), banner)
+        self.assertEqual(microSDexp.firmware_banner(), banner)
+        self.assertEqual(microSDexp.module_clock_hz(), 20000000)
+        self.assertEqual(microSDexp.firmware_clock_hz(), 20000000)
+        info = microSDexp.card_info()
+        self.assertEqual(info.mounted, 1)
+        self.assertEqual(info.fat_type, qwiic_sd_expansion_py.MICROSDEXP_FAT32)
+        self.assertEqual(info.sector_count, 8388608)
+        self.assertEqual(info.sck_hz, 5000000)
+
+    def test_version_legacy_short_form(self):
+        microSDexp, bus = make_device()
+        bus.microSDexp._version = b"1.2.3"
+        self.assertEqual(microSDexp.version(), "1.2.3")
+        self.assertEqual(microSDexp.firmware_banner(), "1.2.3")
+        # The clock no longer comes from the banner: both methods use 0x1B.
+        self.assertEqual(microSDexp.module_clock_hz(), 20000000)
+        self.assertEqual(microSDexp.firmware_clock_hz(), 20000000)
+
+    def test_module_clock_hz(self):
+        microSDexp, bus = make_device()
+        self.assertEqual(microSDexp.module_clock_hz(), 20000000)
+        self.assertTrue(microSDexp.last_ok)
+        bus.microSDexp._module_clock = 8000000
+        self.assertEqual(microSDexp.module_clock_hz(), 8000000)
+        # The deprecated alias reads the same command.
+        self.assertEqual(microSDexp.firmware_clock_hz(), 8000000)
+
+        dead = mock_qwiic.MockI2CDriver(microSDexp=mock_qwiic.MockMicroSDExp(address=0x50))
+        other = QwiicSDExpansion(i2c_driver=dead)
+        self.assertEqual(other.module_clock_hz(), 0)
+        self.assertEqual(other.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+    def test_pin_mode_and_pin_modes(self):
+        from qwiic_sd_expansion_py import (
+            MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
+            MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+        )
+
+        microSDexp, bus = make_device()
+        self.assertTrue(microSDexp.begin())
+
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA5), 0)
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PB2), 0)
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PB3), 0)
+        # PA0/PA1/PA4 are absent on this board variant.
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA0), 0xFF)
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA1), 0xFF)
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA4), 0xFF)
+        self.assertEqual(
+            microSDexp.pin_modes(),
+            {"PA5": 0, "PB2": 0, "PB3": 0, "PA0": None, "PA1": None, "PA4": None},
+        )
+        self.assertTrue(microSDexp.last_ok)
+
+        # One read per call, mapped by logical pin ID.
+        before = bus.microSDexp.transactions
+        microSDexp.pin_modes()
+        self.assertEqual(bus.microSDexp.transactions, before + 1)
+
+        self.assertTrue(microSDexp.set_pin_mode(MICROSDEXP_PIN_PA4, 4))
+        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA4), 4)
+        self.assertEqual(microSDexp.pin_modes()["PA4"], 4)
+        self.assertTrue(microSDexp.set_pin_mode(MICROSDEXP_PIN_PA0, 0))
+        self.assertEqual(microSDexp.pin_modes()["PA0"], 0)
+
+        self.assertEqual(microSDexp.pin_mode(99), 0xFF)
+        self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+    def test_volume_name(self):
+        microSDexp, bus = make_device()
+        self.assertEqual(microSDexp.volume_name(), "SDCARD")
+        self.assertTrue(microSDexp.last_ok)
+        bus.microSDexp._volume_name = b"MYLABEL"
+        self.assertEqual(microSDexp.volume_name(), "MYLABEL")
+        bus.microSDexp._volume_name = b""
+        self.assertEqual(microSDexp.volume_name(), "")
+        self.assertTrue(microSDexp.last_ok)
+
+    def test_diagnostics_layout(self):
+        from qwiic_sd_expansion_py import MicroSDExpError
+
+        microSDexp, _bus = make_device()
+        self.assertTrue(microSDexp.begin())
+        expected = "\n".join(
+            [
+                "I2C microSD Expansion",
+                "---------------------",
+                "Module detected:   yes",
+                "Current Date/Time: 2026-11-01 00:00:00",
+                "Protocol version:  2",
+                "Firmware version:  v0.0.0-mock",
+                "I2C microSD Expansion",
+                "Copyright (C) 2026 syntax1269@gmail.com",
+                "SD card detected:  yes",
+                "Filesystem:        FAT32",
+                "Volume Name:       SDCARD",
+                "Capacity:          4096.0 MiB / 4.00 GiB",
+                "Free space:        2048.0 MiB / 2.00 GiB",
+                "I2C address:       0x6E",
+                "I2C speed:         n/a (host bus)",
+                "Module Clock:      20000000 Hz",
+                "PIN PA5:           DIGITAL_OUTPUT",
+                "PIN PB2:           DIGITAL_OUTPUT",
+                "PIN PB3:           DIGITAL_OUTPUT",
+                "PIN PA0:           absent",
+                "PIN PA1:           absent",
+                "PIN PA4:           absent",
+                "Communication:     OK",
+            ]
+        )
+        self.assertEqual(microSDexp.diagnostics(), expected)
+
+        # The report is read-only from the caller's point of view.
+        self.assertEqual(microSDexp.last_error, MicroSDExpError.OK)
+        self.assertEqual(microSDexp.pin_mode(99), 0xFF)
+        self.assertEqual(microSDexp.last_error, MicroSDExpError.INVALID)
+        microSDexp.diagnostics()
+        self.assertEqual(microSDexp.last_error, MicroSDExpError.INVALID)
+
+    def test_op_completion_ignores_reboot(self):
+        microSDexp, bus = make_device()
+        self.assertTrue(microSDexp.begin())
+        bus.microSDexp._op_done = 41
+        # A module reset wraps opDone to 0 without completing anything.
+        bus.microSDexp._op_done = 0
+        bus.microSDexp._state = qwiic_sd_expansion_py.MICROSDEXP_ST_IDLE
+        self.assertEqual(microSDexp.wait_for_op_complete(41, timeout_ms=20), -1)
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.TIMEOUT
+        )
+        # A real completion is still reported.
+        self.assertTrue(microSDexp.mkdir("REALDIR"))
+        done = bus.microSDexp._op_done
+        self.assertEqual(microSDexp.wait_for_op_complete(done - 1), 0)
+
+    def test_format(self):
+        microSDexp, bus = make_device()
+        bus.microSDexp.seed_file("OLD.TXT", b"x")
+        self.assertTrue(microSDexp.format(0))
+        self.assertFalse(microSDexp.exists("OLD.TXT"))
+
+
+    def test_zero_length_and_chunk_boundaries(self):
+        """Zero-length calls are clean no-ops; boundary sizes round-trip."""
+        # The default desktop mock NACKs blocks over 32 B; widen it so the
+        # 64 B full-build chunk can be exercised here.
+        bus = mock_qwiic.MockI2CDriver(
+            microSDexp=mock_qwiic.MockMicroSDExp(max_block_write=128)
+        )
+        dev = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(dev.begin())
+        self.assertEqual(dev.write(b""), 0)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(dev.read(0), b"")
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+
+        for chunk in (64, 16):  # full build and tiny-build chunk sizes
+            dev.set_write_chunk_bytes(chunk)
+            for size in (1, 63, 64, 65, 255, 256):
+                payload = bytes(bytearray((i * 7 + 3) & 0xFF for i in range(size)))
+                f = dev.open("BOUND.BIN", "w")
+                self.assertEqual(f.write(payload), size, (chunk, size))
+                self.assertTrue(f.close())
+                r = dev.open("BOUND.BIN", "r")
+                got = b""
+                while len(got) < size:
+                    part = r.read(min(128, size - len(got)))
+                    if not part:
+                        break
+                    got += part
+                self.assertEqual(got, payload, (chunk, size, len(got)))
+                r.close()
+
+
+    def test_chaotic_sequence(self):
+        """500 seeded calls in random order: no exceptions, consistent errors.
+
+        Host-side state-machine fuzz only.
+        """
+        from qwiic_sd_expansion_py import MICROSDEXP_PIN_PA5
+
+        random.seed(42)
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+
+        old_op = qwiic_sd_expansion_py.OP_TIMEOUT_MS
+        old_commit = qwiic_sd_expansion_py.COMMIT_TIMEOUT_MS
+        qwiic_sd_expansion_py.OP_TIMEOUT_MS = 5
+        qwiic_sd_expansion_py.COMMIT_TIMEOUT_MS = 5
+        # Default-argument timeouts are bound at definition time, so patch the
+        # instance methods too; otherwise chaotic write()/close() would spend
+        # seconds in the driver's deliberate flow-control retry loops.
+        orig_woc = dev.wait_for_op_complete
+        orig_wfc = dev.wait_for_committed
+        dev.wait_for_op_complete = lambda db, timeout_ms=5: orig_woc(db, 5)
+        dev.wait_for_committed = lambda target, timeout_ms=5: orig_wfc(target, 5)
+        dev._flow_poll_ms = 0
+        payload = bytes(bytearray((i * 7 + 3) & 0xFF for i in range(64)))
+        calls = [
+            lambda: dev.open_write("FUZZ.TXT"),
+            lambda: dev.write(payload),
+            lambda: dev.sync(),
+            lambda: dev.close(),
+            lambda: dev.open_read("FUZZ.TXT"),
+            lambda: dev.read(16),
+            lambda: dev.exists("FUZZ.TXT"),
+            lambda: dev.list_dir("/"),
+            lambda: dev.adc_pa5(),
+            lambda: dev.show_neopixels(MICROSDEXP_PIN_PA5, bytes(12), 4),
+        ]
+        try:
+            for i in range(500):
+                try:
+                    calls[random.randrange(len(calls))]()
+                except (OSError, ValueError, IndexError, TypeError) as exc:
+                    self.fail(f"iteration {i}: unexpected {exc!r}")
+                self.assertEqual(dev.last_ok, dev.last_error == qwiic_sd_expansion_py.MicroSDExpError.OK, i)
+                self.assertEqual(dev.file_open, dev._file_open, i)
+        finally:
+            qwiic_sd_expansion_py.OP_TIMEOUT_MS = old_op
+            qwiic_sd_expansion_py.COMMIT_TIMEOUT_MS = old_commit
+            dev.wait_for_op_complete = orig_woc
+            dev.wait_for_committed = orig_wfc
+            dev._flow_poll_ms = 10
+
+        # Iteration 501: a clean valid round trip must still work completely.
+        original = bytes(bytearray((i * 11 + 5) & 0xFF for i in range(256)))
+        f = dev.open("FUZZ_FINAL.BIN", "w")
+        self.assertIsNotNone(f)
+        self.assertEqual(f.write(original), len(original))
+        self.assertTrue(f.close())
+        r = dev.open("FUZZ_FINAL.BIN", "r")
+        got = b""
+        while len(got) < len(original):
+            part = r.read(min(64, len(original) - len(got)))
+            if not part:
+                break
+            got += part
+        r.close()
+        self.assertEqual(got, original, (len(got), len(original)))
+
+        def crc(data):
+            c = 0xFFFFFFFF
+            for byte in data:
+                c ^= byte
+                for _ in range(8):
+                    c = ((c >> 1) ^ 0xEDB88320) if (c & 1) else (c >> 1)
+            return c ^ 0xFFFFFFFF
+
+        self.assertEqual(crc(got), crc(original))
+
+
+    def test_extra_user_pins(self):
+        """PA0/PA1/PA4 are addressable through the generic pin API."""
+        from qwiic_sd_expansion_py import (
+            MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
+            MICROSDEXP_PIN_PA5,
+        )
+
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+
+        # PA0: digital only.
+        self.assertTrue(dev.set_pin_mode(MICROSDEXP_PIN_PA0, 0))
+        self.assertFalse(dev.set_pin_mode(MICROSDEXP_PIN_PA0, 1))  # no PWM
+        self.assertFalse(dev.pwm_write(MICROSDEXP_PIN_PA0, 128))
+        self.assertTrue(dev.write_pin(MICROSDEXP_PIN_PA0, 1))
+
+        # PA1: digital + PWM. The duty byte must reach the wire unchanged.
+        self.assertTrue(dev.set_pin_mode(MICROSDEXP_PIN_PA1, 1))
+        self.assertTrue(dev.pwm_write(MICROSDEXP_PIN_PA1, 128))
+        self.assertEqual(
+            _bus.microSDexp.control_values[
+                mock_qwiic.protocol.MICROSDEXP_CMD_PA1_CONTROL], 128)
+        self.assertTrue(dev.write_pin(MICROSDEXP_PIN_PA1, 200))
+        self.assertEqual(
+            _bus.microSDexp.control_values[
+                mock_qwiic.protocol.MICROSDEXP_CMD_PA1_CONTROL], 200)
+
+        # PA4: digital + PWM + ADC (AIN24).
+        self.assertTrue(dev.set_pin_mode(MICROSDEXP_PIN_PA4, 4))
+        self.assertEqual(dev.adc_pin(MICROSDEXP_PIN_PA4), 0x5678)
+
+        self.assertEqual(dev.adc_pa5(), 0x1234)
+        self.assertEqual(dev.adc_pin(MICROSDEXP_PIN_PA1), 0xFFFF)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.card_present())
+        self.assertTrue(dev.last_ok)
+        _bus.microSDexp._card_present = False
+        self.assertFalse(dev.card_present())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_CARD)
+
+
+    def test_one_shot_file_helpers(self):
+        """write_*/append_* commit and leave no open file behind."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+
+        self.assertTrue(dev.write_text("T.TXT", "hello"))
+        self.assertFalse(dev._file_open)
+        self.assertIn(5, bus.microSDexp.write_payload_sizes)
+        self.assertTrue(dev.append_text("T.TXT", " more"))
+        self.assertFalse(dev._file_open)
+        self.assertTrue(dev.write_file("B.BIN", bytes([1, 2, 3])))
+        self.assertIn(3, bus.microSDexp.write_payload_sizes)
+        self.assertTrue(dev.append_file("B.BIN", bytes([4, 5])))
+        self.assertFalse(dev._file_open)
+
+
+class TestPinsAndBitBang(unittest.TestCase):
+    def test_pin_mode_dedup_and_save(self):
+        microSDexp, bus = make_device()
+        self.assertTrue(microSDexp.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 0))
+        after_first = bus.microSDexp.transactions
+        self.assertTrue(microSDexp.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 0))
+        self.assertEqual(bus.microSDexp.transactions, after_first)
+        self.assertTrue(microSDexp.write_pin(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 1))
+
+        self.assertFalse(bus.microSDexp._eeprom_saved)
+        self.assertTrue(microSDexp.save_pin_mode())
+        self.assertTrue(bus.microSDexp._eeprom_saved)
+
+        self.assertFalse(microSDexp.set_pin_mode(99, 0))
+        self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+    def test_neopixel_frame_limits_and_chunking(self):
+        microSDexp, bus = make_device()
+        self.assertTrue(microSDexp.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, 0))
+
+        frame = bytes(bytearray(range(255)))
+        self.assertTrue(microSDexp.show_neopixels(qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, frame))
+        self.assertEqual(bus.microSDexp._bb_pin, qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2)
+        self.assertEqual(bytes(bus.microSDexp._bb_ws[:255]), frame)
+        self.assertEqual(bus.microSDexp._bb_len, 255)
+        self.assertEqual(
+            bus.microSDexp._bb_profile, qwiic_sd_expansion_py.MICROSDEXP_BITBANG_PROFILE_NEOPIXEL
+        )
+        self.assertLessEqual(bus.microSDexp.largest_write_payload, 32)
+
+        # 86 pixels = 258 bytes does not fit the 256 B workspace
+        self.assertFalse(
+            microSDexp.show_neopixels(qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, bytes(258))
+        )
+        self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+    def test_bitbang_clear(self):
+        microSDexp, bus = make_device()
+        microSDexp.bitbang_buffer(0, b"\xaa" * 40)
+        self.assertTrue(microSDexp.bitbang_clear())
+        self.assertEqual(bus.microSDexp._bb_len, 0)
+        self.assertEqual(bytes(bus.microSDexp._bb_ws), bytes(256))
+
+    def test_bitbang_workspace_bounds(self):
+        microSDexp, bus = make_device()
+        invalid = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+
+        # Filling the workspace to the last byte is legal.
+        self.assertTrue(microSDexp.bitbang_buffer(240, bytes(16)))
+        self.assertEqual(bus.microSDexp._bb_len, 256)
+        self.assertTrue(microSDexp.bitbang_buffer(255, bytes(1)))
+
+        # A request that would cross the 256 B end is refused, not clipped.
+        self.assertFalse(microSDexp.bitbang_buffer(240, bytes(17)))
+        self.assertEqual(microSDexp.last_error, invalid)
+        self.assertFalse(microSDexp.bitbang_buffer(255, bytes(2)))
+        self.assertFalse(microSDexp.bitbang_buffer(256, bytes(1)))
+        self.assertFalse(microSDexp.bitbang_buffer(-1, bytes(1)))
+        self.assertFalse(microSDexp.bitbang_buffer(0, b""))
+
+        # The whole workspace in one call (split into transactions).
+        self.assertTrue(microSDexp.bitbang_buffer(0, bytes(256)))
+        self.assertEqual(bus.microSDexp._bb_len, 256)
+        self.assertLessEqual(bus.microSDexp.largest_write_payload, 32)
+
+
+if __name__ == "__main__":
+    unittest.main()

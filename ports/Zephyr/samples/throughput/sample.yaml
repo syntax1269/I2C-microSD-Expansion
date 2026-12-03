@@ -1,0 +1,5 @@
+sample:
+  name: throughput
+tests:
+  sample.throughput:
+    depends_on: i2c

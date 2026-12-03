@@ -1,0 +1,10 @@
+# Normalize every text file to LF so the repository, the PyPI sdist and the
+# Read the Docs build all see the same bytes.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.zip binary

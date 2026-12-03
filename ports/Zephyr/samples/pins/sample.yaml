@@ -1,0 +1,5 @@
+sample:
+  name: pins
+tests:
+  sample.pins:
+    depends_on: i2c

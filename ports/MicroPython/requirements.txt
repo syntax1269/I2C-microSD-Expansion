@@ -1,0 +1,6 @@
+# Runtime: MicroPython standard library only (machine, time).
+# These are for local documentation builds and host-side tests.
+sphinx>=5
+sphinx_rtd_theme
+sphinxcontrib-jquery
+myst-parser

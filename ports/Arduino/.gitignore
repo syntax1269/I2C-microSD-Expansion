@@ -1,0 +1,17 @@
+# PlatformIO build output
+.pio/
+.pioenvs/
+.piolibdeps/
+libdeps/
+
+# Local Python / Sphinx artifacts
+__pycache__/
+*.pyc
+docs/_build/
+_build/
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

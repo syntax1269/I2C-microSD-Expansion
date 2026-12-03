@@ -1,0 +1,15 @@
+menu "I2C microSD Expansion web demo"
+
+config MICROSDEXP_WIFI_SSID
+    string "WiFi SSID to connect to"
+    default ""
+    help
+        Station-mode SSID. Leave empty to fall back to an access point.
+
+config MICROSDEXP_WIFI_PASSWORD
+    string "WiFi password"
+    default ""
+    help
+        Station-mode password (WPA2).
+
+endmenu

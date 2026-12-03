@@ -1,0 +1,5 @@
+sample:
+  name: clock
+tests:
+  sample.clock:
+    depends_on: i2c
