@@ -278,6 +278,43 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(r.read(8), b"")
         r.close()
 
+    def test_non_ascii_path_roundtrip(self):
+        # Protocol 9.1: non-ASCII names are UTF-8 on the wire, never rejected.
+        microSDexp, bus = make_device()
+        name = "di\u00e1-with-acute.txt"
+        payload = b"utf-8 name\n"
+
+        f = microSDexp.open(name, "w")
+        self.assertIsNotNone(f, microSDexp.last_error)
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertTrue(microSDexp.exists(name))
+        self.assertEqual(microSDexp.file_size(name), len(payload))
+        self.assertEqual(bus.microSDexp.file_bytes(name), payload)
+
+        r = microSDexp.open(name, "r")
+        self.assertIsNotNone(r, microSDexp.last_error)
+        self.assertEqual(r.read(len(payload)), payload)
+        r.close()
+
+        self.assertEqual(
+            [(e.name, e.size) for e in microSDexp.list_dir("/")],
+            [(name, len(payload))],
+        )
+        self.assertTrue(microSDexp.remove(name))
+        self.assertFalse(microSDexp.exists(name))
+
+        # max_path counts encoded bytes: 200 x 'e-acute' is 400 bytes > 259.
+        # valid_path() must reject what the senders reject, on the same measure.
+        self.assertFalse(microSDexp.valid_path("/" + "\u00e9" * 200))
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+        self.assertFalse(microSDexp.exists("/" + "\u00e9" * 200))
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+
     def test_large_write_is_chunked_within_block_limit(self):
         microSDexp, bus = make_device()
         payload = bytes(bytearray(range(200))) * 2  # 400 bytes

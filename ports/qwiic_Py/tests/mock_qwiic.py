@@ -150,7 +150,7 @@ class MockMicroSDExp(object):
         out = bytearray()
         for name in sorted(self._files):
             out.append(0x46)  # 'F'
-            out.extend(name.encode("ascii"))
+            out.extend(name.encode("utf-8"))
             out.append(0x00)
             sz = len(self._files[name])
             out.extend(
@@ -175,7 +175,7 @@ class MockMicroSDExp(object):
         if cmd == protocol.MICROSDEXP_CMD_FILENAME:
             if len(data) > 259:
                 raise OSError(3, "NACK filename overflow")
-            self._filename = data.split(b"\x00")[0].decode("ascii", "replace")
+            self._filename = data.split(b"\x00")[0].decode("utf-8", "replace")
             return
         if cmd == protocol.MICROSDEXP_CMD_PA5_SET_MODE:
             if data and data[0] > 4:
@@ -236,7 +236,7 @@ class MockMicroSDExp(object):
             self._eeprom_saved = True
             return
         if cmd == protocol.MICROSDEXP_CMD_OPEN_WRITE:
-            path = self._norm(data.split(b"\x00")[0].decode("ascii", "replace"))
+            path = self._norm(data.split(b"\x00")[0].decode("utf-8", "replace"))
             self._files[path] = bytearray()
             self._open_path = path
             self._open_mode = "w"
@@ -245,7 +245,7 @@ class MockMicroSDExp(object):
             self._bump(0)
             return
         if cmd == protocol.MICROSDEXP_CMD_OPEN_READ:
-            n = self._norm(data.split(b"\x00")[0].decode("ascii", "replace"))
+            n = self._norm(data.split(b"\x00")[0].decode("utf-8", "replace"))
             if n not in self._files:
                 self._state = protocol.MICROSDEXP_ST_ERROR
                 self._bump(0)

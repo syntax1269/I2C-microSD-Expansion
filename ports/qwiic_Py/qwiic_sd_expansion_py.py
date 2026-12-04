@@ -579,12 +579,6 @@ class QwiicSDExpansion(object):
         self._read_chunk = READ_CHUNK_BYTES
         self._caps = None
         self._caps_ok = False
-        # CircuitPython's qwiic_i2c backend exposes the underlying busio.I2C
-        # object. Its writeBlock()/writeReadBlock() rebuild boxed lists per
-        # call (bytes([cmd] + value) and list(buffer)), which costs more than
-        # the wire time of a 128 B block; the raw bus takes reusable buffers
-        # instead. Detect it once and use it for WRITE pushes and repeated-
-        # START reads, falling back to the portable paths everywhere else.
         self._raw_i2c = None
         self._raw_read = None
         self._txbuf = None
@@ -593,6 +587,13 @@ class QwiicSDExpansion(object):
         self._rxmv = None
         self._cmdbuf = None
         self._cmdmv = None
+        # CircuitPython's qwiic_i2c backend exposes the underlying busio.I2C
+        # object as ``_i2cbus`` on the driver. Its writeBlock()/writeReadBlock()
+        # rebuild boxed lists per call (bytes([cmd] + value) and list(buffer)),
+        # which costs more than the wire time of a 128 B block; the raw bus
+        # takes reusable buffers instead. Detect it once and use it for WRITE
+        # pushes and repeated-START reads, falling back to the portable paths
+        # everywhere else.
         raw = getattr(i2c_driver, "_i2cbus", None)
         if (
             raw is not None
@@ -1142,14 +1143,21 @@ class QwiicSDExpansion(object):
         """
         Length-gate a path (the module handles the FAT path semantics).
 
-        Invalid: None/empty/overlong -- no I2C is sent.
+        Invalid: None, empty, non-string, or a path whose UTF-8 encoding
+        exceeds ``PATH_MAX`` bytes (NUL not counted) -- no I2C is sent. It
+        accepts exactly what the senders accept.
 
         :param path: The path to check
         :type path: str
         :return: `True` if the path can be submitted
         :rtype: bool
         """
-        if not path or len(path) == 0 or len(path) >= PATH_MAX:
+        try:
+            encoded = path.encode("utf-8")
+        except (UnicodeEncodeError, AttributeError):
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if not encoded or len(encoded) >= PATH_MAX:
             self._last_error = MicroSDExpError.INVALID
             return False
         return True
@@ -1158,7 +1166,7 @@ class QwiicSDExpansion(object):
         if not self.valid_path(path):
             return False
         try:
-            data = path.encode("ascii") + b"\x00"
+            data = path.encode("utf-8") + b"\x00"
         except (UnicodeEncodeError, AttributeError):
             self._last_error = MicroSDExpError.INVALID
             return False
@@ -1570,8 +1578,11 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.NO_MODULE
             return False
         try:
-            raw = path.encode("ascii") + b"\x00"
+            raw = path.encode("utf-8") + b"\x00"
         except (UnicodeEncodeError, AttributeError):
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if len(raw) > PATH_MAX:  # max_path counts encoded bytes
             self._last_error = MicroSDExpError.INVALID
             return False
         if not self._write(bytes([cmd]) + raw):
@@ -1824,7 +1835,7 @@ class QwiicSDExpansion(object):
                                 entries.append(
                                     DirEntry(
                                         is_dir=is_dir,
-                                        name=bytes(name).decode("ascii", "replace"),
+                                        name=bytes(name).decode("utf-8", "replace"),
                                         size=0 if is_dir else sz_acc,
                                     )
                                 )
@@ -1890,8 +1901,11 @@ class QwiicSDExpansion(object):
             return False
         self._append_mode = False
         try:
-            raw = path.encode("ascii") + b"\x00"
+            raw = path.encode("utf-8") + b"\x00"
         except (UnicodeEncodeError, AttributeError):
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if len(raw) > PATH_MAX:  # max_path counts encoded bytes
             self._last_error = MicroSDExpError.INVALID
             return False
         for _attempt in range(6):
