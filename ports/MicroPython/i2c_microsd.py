@@ -19,7 +19,7 @@ Usage::
 from machine import I2C  # noqa: F401 - re-exported for convenience
 import time
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -450,20 +450,35 @@ class I2CmicroSD:
         self._file_open = False
         self._read_started = False
 
-    @staticmethod
-    def _path_bytes(path):
-        p = path.encode("utf-8") if isinstance(path, str) else bytes(path)
-        if len(p) > PATH_MAX - 1:
-            p = p[:PATH_MAX - 1]
+    def _path_bytes(self, path):
+        """Encode a path for the wire, or return None if it cannot be sent.
+
+        An empty path, a non-string object and anything longer than ``PATH_MAX``
+        bytes (NUL not counted) are rejected here, before any I2C traffic, so an
+        overlong path is an error rather than a silent truncation.
+        """
+        if isinstance(path, str):
+            p = path.encode("utf-8")
+        elif isinstance(path, (bytes, bytearray)):
+            p = bytes(path)
+        else:
+            self.last_error = MicroSDExpError.INVALID
+            return None
+        if not p or len(p) > PATH_MAX:
+            self.last_error = MicroSDExpError.INVALID
+            return None
         return p + b"\x00"
 
     # ---- streaming file API ------------------------------------------------
     def open_write(self, path):
         self._file_open = False
+        payload = self._path_bytes(path)
+        if payload is None:
+            return False
         before = self.read_status()
         if before is None:
             return False
-        if not self._write(CMD_OPEN_WRITE, self._path_bytes(path), True):
+        if not self._write(CMD_OPEN_WRITE, payload, True):
             return False
         if self._wait_op(before.op_done) != 0:
             self.last_error = MicroSDExpError.OPEN_FAIL
@@ -476,10 +491,13 @@ class I2CmicroSD:
 
     def open_read(self, path):
         self._file_open = False
+        payload = self._path_bytes(path)
+        if payload is None:
+            return False
         before = self.read_status()
         if before is None:
             return False
-        if not self._write(CMD_OPEN_READ, self._path_bytes(path), True):
+        if not self._write(CMD_OPEN_READ, payload, True):
             return False
         if self._wait_op(before.op_done) != 0:
             self.last_error = MicroSDExpError.OPEN_FAIL
@@ -670,17 +688,21 @@ class I2CmicroSD:
 
     # ---- paths -----------------------------------------------------------------
     def valid_path(self, path):
-        """Length-gate only (the module handles LFN semantics)."""
-        if not path or len(path) == 0 or len(path) >= PATH_MAX:
-            self.last_error = MicroSDExpError.INVALID
-            return False
-        return True
+        """Length-gate only (the module handles LFN semantics).
+
+        Invalid: None, empty, non-string or overlong (> ``PATH_MAX`` bytes).
+        Rejected before any I2C traffic, never truncated.
+        """
+        return self._path_bytes(path) is not None
 
     def _legacy_op(self, cmd, path, want_result=False):
         """Legacy op: FILENAME write, cmd write, poll until opDone advances."""
+        payload = self._path_bytes(path)
+        if payload is None:
+            return (100, 0)
         before = self.read_status()
         done_before = before.op_done if before is not None else 0
-        if not self._write(CMD_FILENAME, self._path_bytes(path)):
+        if not self._write(CMD_FILENAME, payload):
             return (100, 0)
         if not self._write(cmd):
             return (101, 0)
@@ -754,11 +776,12 @@ class I2CmicroSD:
 
         Stream: 'F'/'D' + NUL basename + 4 B size LE; 0xFF terminates.
         Returns a list of DirEntry (capped at max_entries)."""
-        if not self.valid_path(path) or max_entries == 0:
+        payload = self._path_bytes(path)
+        if payload is None or max_entries == 0:
             return []
         before = self.read_status()
         done_before = before.op_done if before is not None else 0
-        if not self._write(CMD_FILENAME, self._path_bytes(path)):
+        if not self._write(CMD_FILENAME, payload):
             return []
         if not self._write(CMD_LIST_DIR):
             return []

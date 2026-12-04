@@ -33,7 +33,7 @@ from i2c_microsd import (  # noqa: E402
     CMD_STATUS, CMD_VERSION, Capabilities, CardInfo, DirEntry,
     I2CmicroSD, MicroSDExpError, MicroSDExpFile, PIN_PA5, PIN_PA0, PIN_PA1,
     PIN_MODE_PWM_OUTPUT,
-    AsyncOp, open_file, _caps_crc16, _le32,
+    PATH_MAX, AsyncOp, open_file, _caps_crc16, _le32,
 )
 
 
@@ -321,3 +321,34 @@ def test_open_file_helper():
     f = sd.open("/X.TXT", "r")
     assert f is not None and f.is_open and f.microSDexp is sd
     assert sd.open("nope", "z") is None  # invalid mode
+
+
+def test_overlong_path_is_rejected_before_i2c():
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    overlong = "/" + "a" * PATH_MAX
+    bus.writes.clear()
+
+    assert sd.open_write(overlong) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.open_read(overlong) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.exists(overlong) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.list_dir(overlong) == []
+    assert sd.last_error == MicroSDExpError.INVALID
+
+    # Nothing reached the bus: no truncated OPEN, no STATUS poll.
+    assert bus.writes == []
+
+
+def test_path_length_boundary():
+    sd = I2CmicroSD(_FakeBus())
+    longest = "/" + "a" * (PATH_MAX - 1)
+    assert len(longest.encode("utf-8")) == PATH_MAX
+    assert sd._path_bytes(longest) == longest.encode("utf-8") + b"\x00"
+    assert sd.last_error == MicroSDExpError.OK
+    assert sd._path_bytes(longest + "a") is None
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd._path_bytes("") is None
+    assert sd.last_error == MicroSDExpError.INVALID

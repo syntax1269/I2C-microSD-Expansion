@@ -2,6 +2,23 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.1] - 2026-12-04
+
+### Fixed
+
+- **An overlong path is rejected, not truncated.** `_path_bytes()` silently cut
+  anything past 258 bytes, so `open_write()` / `open_read()` on a 300-character
+  path quietly addressed a file under a shortened name. Every path-taking call
+  (`open_write`, `open_read`, the one-shot helpers, `mkdir`/`rmdir`/`remove`,
+  `exists`, `file_size`, `is_directory`, `list_dir`) now validates the encoded
+  length against `PATH_MAX` — 259 bytes, NUL not counted — returns `False` (or
+  an empty list) with `last_error == MicroSDExpError.INVALID`, and sends no I²C
+  traffic. This matches the other five ports and §9 of the protocol reference.
+- A path of exactly 259 bytes is now accepted; the previous gate rejected
+  anything from 259 characters up, including paths the module itself allows.
+- `valid_path()` now rejects the same inputs as the calls that use it, so it no
+  longer disagrees with what `open_write()` / `open_read()` accept.
+
 ## [1.0.0] - 2026-11-23
 
 ### Added

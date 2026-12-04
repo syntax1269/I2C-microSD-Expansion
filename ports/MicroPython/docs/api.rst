@@ -317,7 +317,8 @@ Module constants
    * - ``DEFAULT_ADDRESS``
      - ``0x6E`` (valid module range ``0x6A``–``0x6F``).
    * - ``PATH_MAX``
-     - ``259`` bytes; paths are gated locally.
+     - ``259`` bytes, NUL not counted; a longer path is rejected with
+       ``INVALID`` before any I²C traffic rather than truncated.
    * - ``CHUNK``
      - ``64`` bytes per WRITE payload.
    * - ``OP_TIMEOUT_MS`` / ``COMMIT_TIMEOUT_MS`` / ``FORMAT_TIMEOUT_MS``
