@@ -163,7 +163,12 @@ jobs:
             if [ -d tests ]; then
               rm -rf "$RUNNER_TEMP/tests"
               cp -r tests "$RUNNER_TEMP/tests"
-              (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -q)
+              if [ -f "$RUNNER_TEMP/tests/test_local.py" ]; then
+                # Script-style tests from the port's own documented command.
+                (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/venv/bin/python" tests/test_local.py)
+              else
+                (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -q)
+              fi
             fi
             rm -rf "$RUNNER_TEMP/venv"
           done
