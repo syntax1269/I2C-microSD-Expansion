@@ -42,7 +42,7 @@ The public host API covers:
 - module status, diagnostics and protocol error reporting.
 
 The exact command set, STATUS layout, error codes and timing rules are in the
-[protocol reference](../protocol/Protocol-Reference.md).
+[protocol reference](Protocol-Reference.md).
 
 ## Electrical and bus model
 

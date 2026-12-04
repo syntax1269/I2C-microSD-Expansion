@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 I2C microSD Expansion contributors
+#
+# SPDX-License-Identifier: MIT
+
+sphinx
+myst-parser
+sphinxcontrib-jquery
+sphinx-rtd-theme

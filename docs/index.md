@@ -1,0 +1,91 @@
+# I²C microSD Expansion
+
+**Dedicated microSD storage and peripheral expansion over a plain I²C bus.**
+
+The I²C microSD Expansion is a storage and I/O module for microcontrollers and
+single-board computers. Two signal wires carry everything: FAT file storage, up
+to six extra pins and a module-side bit-bang engine. The module owns the SD card,
+the filesystem, the SPI timing and the LED-strip timing, so the host firmware
+carries none of it.
+
+**One hardware platform. One I²C protocol. Six software implementations.**
+
+Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF and Zephyr each have a
+library written for that ecosystem's conventions. All six speak the same wire
+protocol, revision 2, to the same module.
+
+## What the module gives you
+
+**microSD storage.** Create, open, read, write, append and close files; create,
+remove and traverse directories; list entries, query file size and free space;
+reformat an unformatted or exFAT card in place, with no PC involved. FAT16 and
+FAT32, buffered transfers with flow control, and committed-data semantics on
+`close()` and `sync()`.
+
+**Expansion I/O.** Six module pins addressable as digital I/O, PWM, NeoPixel and
+a plain I²C passthrough, driven from the host over the same two wires. They do
+not consume host GPIOs.
+
+**Diagnostics.** Status frames, protocol error codes, a signed diagnostics block
+and a firmware version banner make the module observable from the host side
+without a logic analyzer.
+
+## Documentation map
+
+```{toctree}
+:caption: Guide
+:maxdepth: 2
+
+architecture
+compatibility
+```
+
+```{toctree}
+:caption: Protocol
+:maxdepth: 2
+
+Protocol-Reference
+conformance
+```
+
+## Host libraries
+
+Each library is the public programming surface for one ecosystem. Versions move
+independently; the protocol revision is what they share.
+
+| Library | Language | Version | Documentation | Repository |
+|---|---|---|---|---|
+| Arduino | C++ | 0.1.52 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
+| CircuitPython | Python | 1.0.11 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
+| Qwiic Python | Python | 1.0.9 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
+| MicroPython | Python | 1.0.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
+| ESP-IDF | C++ | 0.1.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
+| Zephyr | C | 1.0.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
+
+Install the current version of the library for your host from its package
+channel; the [compatibility matrix](compatibility.md) records the channels and
+the shared bus properties.
+
+## Source repository
+
+The [I2C-microSD-Expansion repository](https://github.com/syntax1269/I2C-microSD-Expansion)
+holds the module documentation, the wire protocol reference and the source of all
+six host libraries. The standalone library repositories are distribution targets
+built from it.
+
+- [Wire protocol reference](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/Protocol-Reference.md)
+- [Conformance requirements](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md)
+- [Product architecture](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/architecture.md)
+- [License (MIT)](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/LICENSE)
+
+## Building these docs locally
+
+From the repository root:
+
+```console
+pip install -r docs/requirements.txt
+python -m sphinx -b html docs docs/_build/html
+```
+
+Then open `docs/_build/html/index.html`. The protocol pages include the files
+under `protocol/`, so a local build always shows the same text as the repository.

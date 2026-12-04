@@ -13,6 +13,9 @@ Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF and Zephyr each get a
 library written for that ecosystem's conventions, talking to the same module and
 the same wire protocol.
 
+**[Documentation](https://i2c-microsd-expansion.readthedocs.io/)** — the pages
+below, built with Sphinx and published on Read the Docs.
+
 ## Why it exists
 
 Adding an SD card to a small MCU normally means a second bus, four to six extra
@@ -300,6 +303,8 @@ revision until a library opts in.
 
 ## Documentation
 
+- [Documentation site](https://i2c-microsd-expansion.readthedocs.io/) — all of
+  the pages below, rendered as one browsable site.
 - [Product architecture](docs/architecture.md)
 - [Compatibility matrix](docs/compatibility.md)
 - [Wire protocol reference](protocol/Protocol-Reference.md)

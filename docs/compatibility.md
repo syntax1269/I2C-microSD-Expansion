@@ -24,7 +24,7 @@ only in host language, package layout and API naming.
 
 The module and every library use the same command set, STATUS frame, error codes,
 path rules and timeout scaling. See the
-[protocol reference](../protocol/Protocol-Reference.md).
+[protocol reference](Protocol-Reference.md).
 
 ## API naming
 
