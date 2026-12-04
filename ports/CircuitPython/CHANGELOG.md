@@ -27,8 +27,10 @@ All notable changes to the CircuitPython host library are documented here.
 
 - PyPI-ready metadata: author and maintainer `syntax1269`, project URLs for
   source, documentation, changelog and the umbrella repo, `requires-python
-  >=3.8`, and the MIT / production-stable classifiers. `MANIFEST.in` now ships
-  the docs, examples and tests in the source distribution.
+  >=3.9` (the SPDX license metadata needs setuptools 77, which requires 3.9),
+  and the production-stable classifier. `MANIFEST.in` ships the docs, examples
+  and tests in the source distribution and keeps repo-only files such as
+  `wiki/` and `.github/` out of it.
 
 ### Added
 

@@ -3,9 +3,8 @@
 
 [build-system]
 requires = [
-    "setuptools",
+    "setuptools>=77",
     "wheel",
-    "setuptools-scm",
 ]
 
 [project]
@@ -13,7 +12,7 @@ name = "i2c-microsd-expansion-circuitpython"
 description = "CircuitPython host library for the I²C microSD Expansion."
 version = "1.0.12"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 authors = [
     {name = "syntax1269", email = "syntax1269@gmail.com"}
 ]
