@@ -2,6 +2,25 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.2] - 2026-12-04
+
+### Fixed
+
+- **`list_dir()` works on MicroPython.** The drain loop measured its 30-second
+  deadline with `time.monotonic()`, which the MicroPython `time` module does not
+  provide, so every directory listing raised `AttributeError` before parsing a
+  single entry on real hardware. It now uses `ticks_ms()` / `ticks_diff()` like
+  the rest of the driver, so the deadline is also wrap-safe.
+
+### Tests
+
+- `tests/test_driver.py` runs without pytest: `PYTHONPATH=. python
+  tests/test_driver.py` discovers and executes every test and exits non-zero on
+  failure, instead of exiting 0 without running any test.
+- New regression tests drive `list_dir()` against a stub carrying MicroPython's
+  real `time` surface (no `monotonic`), so a desktop-only timer call fails in
+  the suite instead of on a board.
+
 ## [1.0.1] - 2026-12-04
 
 ### Fixed

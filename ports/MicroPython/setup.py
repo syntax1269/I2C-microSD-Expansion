@@ -14,7 +14,7 @@ with io.open(path.join(here, "DESCRIPTION.rst"), encoding="utf-8") as fh:
 
 setup(
     name="i2c_microsd_expansion_micropython",
-    version="1.0.1",
+    version="1.0.2",
     description="MicroPython driver for the I2C microSD Expansion",
     long_description=long_description,
     long_description_content_type="text/x-rst",

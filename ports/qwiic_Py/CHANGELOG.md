@@ -2,6 +2,27 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.15] - 2026-12-04
+
+### Fixed
+
+- **Non-ASCII paths are accepted.** The path-submission sites encoded with ASCII
+  and returned `INVALID` on anything outside it, so a file created as
+  `diá-with-acute.txt` through another host could not be opened, sized, listed
+  or removed here — the call failed before any bus traffic. Paths are UTF-8 on
+  the wire (protocol reference §9.1), and the local length gate counts encoded
+  bytes in both `valid_path()` and the senders, so an overlong path is still
+  rejected locally.
+- **`list_dir()` returns usable names for those files.** Stream names are
+  decoded as UTF-8 instead of ASCII-with-replacement, so a listed non-ASCII name
+  can be passed straight back to `open()`.
+- **The raw-bus fast path runs on the documented construction call.** The
+  CircuitPython bus was detected on the `i2c_driver` argument, which is `None`
+  when the driver is loaded for you, so `QwiicSDExpansion()` never used the
+  allocation-free buffers and stayed on the portable path. Detection now reads
+  the driver the constructor loaded; backends without a raw bus still take the
+  portable path.
+
 ## [1.0.14] - 2026-12-04
 
 ### Release
