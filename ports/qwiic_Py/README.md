@@ -1,4 +1,4 @@
-# I²C microSD Expansion — SparkFun Qwiic Python Driver
+# I²C microSD Expansion — Qwiic Python Driver
 
 **Add FAT file storage to any Python host with just two wires — as a Qwiic driver.**
 
@@ -8,11 +8,12 @@ list directories, stream data — with no FAT stack or SD driver in your code. T
 module also exposes six expansion pins and a bit-bang engine that drives
 WS2812B strips or plays timed pin scripts on its own.
 
-`qwiic_sd_expansion_py` is the **SparkFun Qwiic Python (Qwiic_Py)** driver for that
-module. It follows the Qwiic driver contract: a single importable module named
-after the device, `device_name` and `available_addresses` class attributes, and
-`is_connected()` / `connected` / `begin()` — so the `qwiic` package can discover
-and construct it like any other Qwiic board.
+`qwiic_sd_expansion_py` is an independent **Qwiic Python (Qwiic_Py)** driver for
+that module — not a SparkFun product. It follows the Qwiic driver contract: a
+single importable module named after the device, `device_name` and
+`available_addresses` class attributes, and `is_connected()` / `connected` /
+`begin()` — so the `qwiic` package can discover and construct it like any other
+Qwiic board.
 
 The same API and the same `microSDexp` instance name are available in the
 [Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino)

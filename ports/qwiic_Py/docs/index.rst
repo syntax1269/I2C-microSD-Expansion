@@ -1,7 +1,7 @@
 Qwiic Python — I²C microSD Expansion
 ====================================
 
-``qwiic_sd_expansion_py`` is the SparkFun Qwiic Python driver for the I²C
+``qwiic_sd_expansion_py`` is an independent Qwiic Python driver for the I²C
 microSD Expansion module. It is dynamically discoverable by the Qwiic Python
 package and works on any platform supported by ``qwiic_i2c``: a Raspberry Pi,
 another Linux single-board computer, or desktop CPython with an I²C adapter.
@@ -47,9 +47,11 @@ Installation
 
 .. code-block:: sh
 
-   pip install sparkfun_qwiic_sd_expansion_py
+   pip install .
 
-Or clone the repository and run ``pip install .`` from its root.
+Run that from a checkout of this repository. The distribution name is
+``qwiic_sd_expansion_py``; install the ``sparkfun_qwiic_i2c`` transport as well
+when you want the ``qwiic`` package to discover the driver.
 
 Working with files
 ------------------
@@ -193,7 +195,6 @@ before ``begin()`` (unreadable fields show as ``n/a``) and does not change
     Qwiic Python (transport) <https://github.com/sparkfun/Qwiic_I2C_Py>
     Arduino port <https://i2c-microsd-expansion.readthedocs.io/>
     CircuitPython port <https://i2c-microsd-expansion-circuitpython.readthedocs.io/>
-    PyPI package <https://pypi.org/project/sparkfun-qwiic-sd-expansion-py/>
 
 Indices and tables
 ------------------

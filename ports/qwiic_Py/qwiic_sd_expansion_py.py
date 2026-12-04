@@ -6,11 +6,11 @@
 #
 # Python library for the I2C microSD Expansion module.
 #
-# This python library supports the SparkFun Qwiic ecosystem
+# This is an independent driver for the Qwiic ecosystem: it uses the
+# sparkfun_qwiic_i2c transport and follows the Qwiic driver conventions.
+# It is not authored, published or endorsed by SparkFun Electronics.
 #
 # More information on Qwiic is at https://www.sparkfun.com/qwiic
-#
-# Do you like this library? Help support SparkFun. Buy a board!
 #===============================================================================
 # Copyright (c) 2026 I2C microSD Expansion contributors
 #
@@ -47,11 +47,15 @@ The module also exposes six expansion pins: digital I/O on all six, PWM on five
 of them, and ADC input on PA5/PA4. A module-side bit-bang engine drives a
 WS2812B strip or plays a timed token script with no host involvement at all.
 
-This package can be used with the overall `SparkFun Qwiic Python Package
-<https://github.com/sparkfun/Qwiic_Py>`_
+This package plugs into the Qwiic Python ecosystem (`Qwiic_Py
+<https://github.com/sparkfun/Qwiic_Py>`_) through the ``sparkfun_qwiic_i2c``
+transport, and can be used with or without the ``qwiic`` package.
 
-New to Qwiic? Take a look at the entire `SparkFun Qwiic ecosystem
-<https://www.sparkfun.com/qwiic>`_
+New to Qwiic? Take a look at the Qwiic ecosystem
+<https://www.sparkfun.com/qwiic>
+
+This is an independent driver: not authored, published or endorsed by SparkFun
+Electronics.
 
 Uses protocol revision 2 for the file API, pin/bit-bang and buffered-frame
 NeoPixel output. ``version()`` reports what the
@@ -67,7 +71,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.9"
+__version__ = "1.0.10"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -512,7 +516,7 @@ def _diag_bytes(n):
 #===============================================================================
 class QwiicSDExpansion(object):
     """
-    SparkFun I2C microSD Expansion
+    I²C microSD Expansion module
 
     Initialise the module at ``address`` with ``i2c_driver``.
 

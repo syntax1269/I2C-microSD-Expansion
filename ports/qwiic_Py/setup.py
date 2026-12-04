@@ -1,13 +1,14 @@
 #------------------------------------------------------------------------
 #
-# This is a python install script written for the qwiic python package.
+# Install script for qwiic_sd_expansion_py, an independent driver for the
+# I2C microSD Expansion module in the Qwiic ecosystem.
 #
-# This python library supports the SparkFun Electronics qwiic
-# ecosystem, providing a platform independent interface to the I2C bus.
+# It uses the sparkfun_qwiic_i2c transport for platform-independent I2C
+# access and follows the Qwiic driver conventions, so the qwiic package can
+# discover it. It is not authored, published or endorsed by SparkFun
+# Electronics.
 #
 # More information on qwiic is at https://www.sparkfun.com/qwiic
-#
-# Do you like this library? Help support SparkFun. Buy a board!
 #
 #==================================================================================
 # Copyright (c) 2026 I2C microSD Expansion contributors
@@ -43,14 +44,14 @@ with io.open(path.join(here, "DESCRIPTION.rst"), encoding="utf-8") as f:
 
 setup(
 
-    name='sparkfun_qwiic_sd_expansion_py',
+    name='qwiic_sd_expansion_py',
 
     # Versions should comply with PEP440.  For a discussion on single-sourcing
     # the version across setup.py and the project code, see
     # http://packaging.python.org/en/latest/tutorial.html#version
-    version='1.0.9',
+    version='1.0.10',
 
-    description='SparkFun Qwiic I2C microSD Expansion',
+    description='Qwiic Python driver for the I2C microSD Expansion module',
     long_description_content_type='text/x-rst',
     long_description=long_description,
 
@@ -58,8 +59,10 @@ setup(
     url='https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py',
 
     # Author details
-    author='I2C microSD Expansion contributors',
-    author_email='info@sparkfun.com',
+    author='syntax1269',
+    author_email='syntax1269@gmail.com',
+    maintainer='syntax1269',
+    maintainer_email='syntax1269@gmail.com',
 
     install_requires=['sparkfun_qwiic_i2c'],
 
@@ -71,8 +74,8 @@ setup(
         # How mature is this project? Common values are
         #   3 - Alpha
         #   4 - Beta
-        #   5 - Production/Stable
-        'Development Status :: 5 - Production/Stable',
+        #   4 - Beta
+        'Development Status :: 4 - Beta',
 
         # Indicate who your project is intended for
         'Intended Audience :: Developers',

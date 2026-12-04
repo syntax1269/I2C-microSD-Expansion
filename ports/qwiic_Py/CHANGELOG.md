@@ -2,6 +2,24 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.10] - 2026-12-04
+
+### Changed
+
+- **The package metadata no longer claims SparkFun authorship.** Author and
+  maintainer are now `syntax1269 <syntax1269@gmail.com>`; the previous
+  `info@sparkfun.com` contact came from SparkFun's own driver template, not from
+  this project.
+- **Distribution name is `qwiic_sd_expansion_py`** (was
+  `sparkfun_qwiic_sd_expansion_py`). The module that is imported was already
+  `qwiic_sd_expansion_py`, so no code changes: imports, examples and the Qwiic
+  discovery contract are unaffected.
+- **Development status is `4 - Beta`** instead of `5 - Production/Stable`, which
+  describes an independent driver rather than a SparkFun-vetted release.
+- Headers, `README.md`, `DESCRIPTION.rst` and the documentation now state that
+  this is an independent driver, not a SparkFun product, while keeping the
+  factual references to the `sparkfun_qwiic_i2c` transport it depends on.
+
 ## [1.0.9] - 2026-11-23
 
 ### Added
