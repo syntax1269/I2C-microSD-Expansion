@@ -1,0 +1,320 @@
+name: Publish port
+
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: Manifest key from ports.json
+        required: true
+        type: choice
+        options:
+          - arduino
+          - circuitpython
+          - qwiic_py
+          - micropython
+          - esp_idf
+          - zephyr
+      version:
+        description: Version to publish; must match ports.json
+        required: true
+        type: string
+      dry_run:
+        description: Export and validate without pushing
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.port }}
+  cancel-in-progress: false
+
+env:
+  PORT: ${{ inputs.port }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  export:
+    name: Sync and export
+    runs-on: ubuntu-latest
+    outputs:
+      directory: ${{ steps.meta.outputs.directory }}
+      repository: ${{ steps.meta.outputs.repository }}
+      name: ${{ steps.meta.outputs.name }}
+      branch: ${{ steps.meta.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check protocol synchronization
+        run: python scripts/sync_protocol.py --check
+
+      - name: Verify version and resolve repository
+        id: meta
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          manifest = json.load(open("ports.json", encoding="utf-8"))
+          port = manifest["ports"].get(os.environ["PORT"])
+          if port is None:
+              sys.exit(f"unknown port: {os.environ['PORT']}")
+          if port["version"] != os.environ["VERSION"]:
+              sys.exit(
+                  f"version mismatch: ports.json has {port['version']}, "
+                  f"workflow requested {os.environ['VERSION']}"
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"directory={port['directory']}\n")
+              out.write(f"repository={port['repository']}\n")
+              out.write(f"name={port['repository'].split('/', 1)[1]}\n")
+              out.write(f"branch={manifest.get('default_branch', 'main')}\n")
+          PY
+
+      - name: Verify publish token
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          REPOSITORY: ${{ steps.meta.outputs.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "::error::PUBLISH_TOKEN secret is not set" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          token, repository = os.environ["TOKEN"], os.environ["REPOSITORY"]
+          def call(path):
+              req = urllib.request.Request(
+                  "https://api.github.com" + path,
+                  headers={"Authorization": f"Bearer {token}",
+                           "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      return resp.status, json.loads(resp.read().decode())
+              except urllib.error.HTTPError as exc:
+                  return exc.code, json.loads(exc.read().decode() or "{}")
+          status, user = call("/user")
+          print(f"token identity: HTTP {status} login={user.get('login')}")
+          status, repo = call(f"/repos/{repository}")
+          if status != 200:
+              raise SystemExit(
+                  f"::error::cannot read {repository}: HTTP {status} {repo.get('message')}")
+          print(f"repository: {repo['full_name']} private={repo['private']} "
+                f"permissions={repo.get('permissions')}")
+          if not repo.get("permissions", {}).get("push"):
+              raise SystemExit(
+                  f"::error::PUBLISH_TOKEN cannot write to {repository}; "
+                  "grant Contents: read and write on this repository")
+          print(f"PUBLISH_TOKEN can read and push to {repository}")
+          PY
+
+      - name: Export clean distribution tree
+        run: python scripts/export_port.py "$PORT" --out dist --force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ steps.meta.outputs.name }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  validate-arduino:
+    name: Validate Arduino
+    needs: export
+    if: inputs.port == 'arduino'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: pio ci "dist/${{ needs.export.outputs.name }}/examples/QuickStart/QuickStart.ino" --lib="dist/${{ needs.export.outputs.name }}" --board=esp32dev
+
+  validate-circuitpython:
+    name: Validate CircuitPython
+    needs: export
+    if: inputs.port == 'circuitpython'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/test_local.py
+        working-directory: dist/${{ needs.export.outputs.name }}
+
+  validate-qwiic:
+    name: Validate Qwiic Python
+    needs: export
+    if: inputs.port == 'qwiic_py'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/test_qwiic_sd_expansion_py.py
+        working-directory: dist/${{ needs.export.outputs.name }}
+
+  validate-micropython:
+    name: Validate MicroPython
+    needs: export
+    if: inputs.port == 'micropython'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: PYTHONPATH=. python tests/test_driver.py
+        working-directory: dist/${{ needs.export.outputs.name }}
+
+  validate-esp-idf:
+    name: Validate ESP-IDF
+    needs: export
+    if: inputs.port == 'esp_idf'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - name: Build the basic example
+        run: |
+          docker run --rm \
+            -v "$PWD/dist/${{ needs.export.outputs.name }}:/project" \
+            -w /project/examples/basic \
+            espressif/idf:v5.2 \
+            bash -lc 'idf.py set-target esp32 && idf.py build'
+
+  validate-zephyr:
+    name: Validate Zephyr
+    needs: export
+    if: inputs.port == 'zephyr'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Build the quickstart sample
+        run: |
+          docker run --rm \
+            -v "$PWD/dist/${{ needs.export.outputs.name }}:/module" \
+            -w /tmp \
+            ghcr.io/zephyrproject-rtos/ci:v0.27.4 \
+            bash -lc '
+              west init -m https://github.com/zephyrproject-rtos/zephyr --mr v3.7.0 /tmp/zephyr &&
+              cd /tmp/zephyr &&
+              west update &&
+              west build -p always -b nucleo_f103rb /module/samples/quickstart -- -DZEPHYR_EXTRA_MODULES=/module
+            '
+
+  publish:
+    name: Publish distribution repository
+    needs:
+      - export
+      - validate-arduino
+      - validate-circuitpython
+      - validate-qwiic
+      - validate-micropython
+      - validate-esp-idf
+      - validate-zephyr
+    if: always() && !inputs.dry_run && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+
+      - name: Push exported tree
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          REPOSITORY: ${{ needs.export.outputs.repository }}
+          NAME: ${{ needs.export.outputs.name }}
+          BRANCH: ${{ needs.export.outputs.branch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN}" ]; then
+            echo "missing PUBLISH_TOKEN secret: add a token with contents:write on the six distribution repositories" >&2
+            exit 1
+          fi
+          git clone "https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git" target
+          rsync -a --delete --exclude='.git' "dist/${NAME}/" target/
+          cd target
+          git config user.name "syntax1269"
+          git config user.email "syntax1269@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no content change for ${REPOSITORY}; nothing to publish"
+            exit 0
+          fi
+          git commit -m "Release ${VERSION}"
+          git tag -a "v${VERSION}" -m "v${VERSION}"
+          git push origin "HEAD:${BRANCH}"
+          git push origin "v${VERSION}"
+
+      - name: Create GitHub release
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          REPOSITORY: ${{ needs.export.outputs.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          repository, version = os.environ["REPOSITORY"], os.environ["VERSION"]
+          body = (
+              f"Release {version} of the I2C microSD Expansion host library.\n\n"
+              f"See the repository README for installation and API details: "
+              f"https://github.com/{repository}#readme\n\n"
+              "Wire protocol revision 2, I2C address 0x6E (0x6A-0x6F), 3.3 V or 5 V bus, "
+              "100 kHz to 1 MHz.\n\n"
+              "Documentation: https://github.com/syntax1269/I2C-microSD-Expansion\n"
+          )
+          data = json.dumps({
+              "tag_name": f"v{version}", "name": f"v{version}", "body": body,
+              "draft": False, "prerelease": False,
+          }).encode()
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repository}/releases", data=data, method="POST",
+              headers={"Authorization": f"Bearer {os.environ['TOKEN']}",
+                       "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"})
+          try:
+              with urllib.request.urlopen(req) as resp:
+                  print("release created:", resp.status)
+          except urllib.error.HTTPError as exc:
+              if exc.code == 422:
+                  print("release already exists for this tag")
+              else:
+                  raise
+          PY

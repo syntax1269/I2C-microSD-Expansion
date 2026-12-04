@@ -144,6 +144,22 @@ the layout its ecosystem expects, with its own tags and releases.
   [protocol reference](protocol/Protocol-Reference.md), and copied into each
   port's documentation.
 
+Publishing is reproducible from this repository:
+
+- [`ports.json`](ports.json) — each port's source directory, distribution
+  repository and current version.
+- [`scripts/export_port.py`](scripts/export_port.py) — writes a clean standalone
+  tree for one port or all six, with the license and the authoritative protocol
+  page.
+- [`scripts/sync_protocol.py`](scripts/sync_protocol.py) — checks that every
+  port's protocol copy still matches the canonical one.
+- [`.github/workflows/publish-port.yml`](.github/workflows/publish-port.yml) —
+  manual workflow that exports the port, builds and tests it for its ecosystem,
+  then pushes the tree with a `v<version>` tag and release.
+
+The workflow runs on demand (`workflow_dispatch`) and needs a `PUBLISH_TOKEN`
+repository secret with write access to the six distribution repositories.
+
 ## Hardware requirements
 
 Four wires connect the host to the module:
