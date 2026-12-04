@@ -122,7 +122,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Upload to ${{ inputs.target }}
+    name: Upload to the package index
     needs: build
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
