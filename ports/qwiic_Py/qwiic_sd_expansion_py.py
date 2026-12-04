@@ -594,7 +594,8 @@ class QwiicSDExpansion(object):
         # takes reusable buffers instead. Detect it once and use it for WRITE
         # pushes and repeated-START reads, falling back to the portable paths
         # everywhere else.
-        raw = getattr(i2c_driver, "_i2cbus", None)
+        # Read from the loaded driver: the documented call passes none.
+        raw = getattr(self._i2c, "_i2cbus", None)
         if (
             raw is not None
             and hasattr(raw, "writeto")

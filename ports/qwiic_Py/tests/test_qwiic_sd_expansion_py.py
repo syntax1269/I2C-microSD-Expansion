@@ -14,6 +14,7 @@ Qwiic discovery metadata and the file/pin APIs.
 
 import random
 import unittest
+from unittest import mock
 
 import mock_qwiic
 import qwiic_sd_expansion_py
@@ -405,6 +406,29 @@ class TestFileApi(unittest.TestCase):
         microSDexp, _bus = make_device()
         self.assertIsNone(microSDexp._raw_i2c)
         self.assertIsNone(microSDexp._raw_read)
+
+    def test_raw_bus_detected_on_default_driver_path(self):
+        # Documented usage is QwiicSDExpansion() with no driver argument. The
+        # detection must look at the driver the constructor loaded into
+        # self._i2c, not at the (None) argument, or CircuitPython users never
+        # get the fast path the class advertises.
+        bus = mock_qwiic.MockI2CDriver(raw=True)
+        with mock.patch.object(
+            qwiic_sd_expansion_py.qwiic_i2c, "getI2CDriver", return_value=bus
+        ):
+            microSDexp = QwiicSDExpansion()
+        self.assertIs(microSDexp._i2c, bus)
+        self.assertIs(microSDexp._raw_i2c, bus.raw)
+        self.assertIs(microSDexp._raw_read, bus.raw)
+
+        # The raw path carries a multi-block file end to end.
+        self.assertTrue(microSDexp.begin())
+        payload = bytes(bytearray((i * 11 + 5) & 0xFF for i in range(1024)))
+        f = microSDexp.open("DEFAULT.BIN", "w")
+        self.assertEqual(f.write(payload), len(payload))
+        self.assertTrue(f.close())
+        self.assertEqual(bus.microSDexp.file_bytes("DEFAULT.BIN"), payload)
+        self.assertGreater(bus.raw.writes, 0)
 
     def test_raw_bus_write_and_read_roundtrip(self):
         # CircuitPython exposes busio.I2C as `_i2cbus`; the driver should
