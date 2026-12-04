@@ -1,38 +1,71 @@
 # I²C microSD Expansion
 
-One module, one wire protocol, six native host libraries.
+### Dedicated microSD storage and peripheral expansion over a plain I²C bus.
 
-The I²C microSD Expansion adds FAT file storage, expansion pins and a bit-bang
-engine to a host over a two-wire I²C bus. The module owns the SD card and the
-filesystem; each host library provides the same file, directory, pin and
-diagnostics operations in its own language and package layout.
+The I²C microSD Expansion is a storage and I/O module for microcontrollers and
+single-board computers. It gives the host FAT file storage, up to six extra pins
+and a module-side bit-bang engine through two signal wires — no SD card wiring, no SPI
+bus, no filesystem stack in the host firmware at all.
 
-## What it does
+**One hardware platform. One I²C protocol. Six software implementations.**
 
-- Read, write, append, list and remove files on a FAT-formatted SD card.
-- Create and traverse directories and query card and file metadata.
-- Use the module's expansion pins and bit-bang engine from the host.
-- Read diagnostics, status frames and protocol error codes.
-- Share one wire protocol across Arduino, CircuitPython, Qwiic Python,
-  MicroPython, ESP-IDF and Zephyr.
+Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF and Zephyr each get a
+library written for that ecosystem's conventions, talking to the same module and
+the same wire protocol.
 
-The module firmware and card handling stay on the module. A host library never
-accesses the SD card directly; it sends commands over I²C.
+## Why it exists
 
-## Host libraries, not module firmware
+Adding an SD card to a small MCU normally means a second bus, four to six extra
+pins, a level shifter, a card-detect line and a FAT implementation that has to
+share RAM and flash with the actual application. On an ATtiny, an ESP8266 or a
+board with every pin spoken for, that is often the largest single component of
+the firmware.
 
-Everything in this repository and in the six library repositories is
-**host-side code**. The module's firmware — SD card access, the FAT filesystem,
-the expansion pins, the bit-bang engine and the command/status handling — runs
-on the module itself and is not part of these repositories.
+This module moves all of it off the host. The host sends a command over I²C and
+gets bytes back; the module owns the card, the filesystem, the SPI timing, the
+expansion pins and the LED-strip bit-banging.
 
-- A host library never mounts the card, drives SPI or parses FAT. It sends
-  protocol commands over I²C and reads the responses.
-- Installing or upgrading a host library does not change the module firmware,
-  and publishing a library release never reflashes a module.
-- The compatibility contract is the wire protocol revision (currently **2**),
-  not a matched pair of releases. Each release states the revision it targets,
-  and `version()` prints the firmware banner of the module you are talking to.
+## Core capabilities
+
+### microSD storage
+
+- Create, open, read, write, append and close files, with one-shot helpers for
+  the common "write this whole string" and "append this log line" cases.
+- Create, remove and traverse directories; query file size, existence and type.
+- List directories and read card metadata, including free space and the card's
+  negotiated SPI clock.
+- FAT16 and FAT32, with module-side formatting: an unformatted or exFAT card can
+  be rebuilt in place with no PC involved.
+- Buffered transfers with flow control, so a large write is chunked and
+  acknowledged rather than guessed at.
+
+### Expansion I/O
+
+Up to six pins — **PA5, PB2, PB3, PA0, PA1, PA4** — depending on board variant:
+
+| Function | Pins |
+|---|---|
+| Digital output / input | PA5, PB2, PB3, PA0, PA1, PA4 |
+| True PWM | PA5, PB2, PA1, PA4 (PB3 is threshold-only) |
+| 12-bit ADC | PA5, and PA4 on the extended board |
+| WS2812B / NeoPixel data | any digital pin, PA5 by default |
+
+- Drive WS2812B strips from the module: push a frame of raw GRB bytes, the
+  module clocks it out with its own timing.
+- Play timed pin scripts (edges, delays, loops) that run on the module while the
+  host does something else.
+- Save pin modes and the I²C address to EEPROM so they survive a power cycle.
+
+### Diagnostics and management
+
+- Three-line identification banner: firmware version, product name and module
+details.
+- Protocol revision and capability discovery, so a library can refuse a module
+  that speaks a revision it does not implement.
+- Card presence, filesystem type, capacity and free-space reporting.
+- Module die temperature in whole kelvin.
+- Pin-state readback, last-error codes and a STATUS frame with operation
+  progress.
 
 ## Before and after
 
@@ -46,28 +79,114 @@ on the module itself and is not part of these repositories.
 | Drive a WS2812B strip | Timing-critical host code or a second MCU | module-side frame or timed pin script |
 | Add a second card | Another SPI bus and another chip-select pin | Second module at another address on the same bus |
 
-## Host libraries
+## Architecture
 
-| Library | Language | Distributes as | Documentation |
+```text
+ host application
+       |
+       v
+ Arduino / CircuitPython / Qwiic Python / MicroPython / ESP-IDF / Zephyr
+       |
+       |  I²C wire protocol, revision 2
+       v
+ I²C microSD Expansion module
+       |
+       v
+ SD card and FAT filesystem
+```
+
+**The module** owns the SD card, the FAT filesystem, the SPI interface, the
+expansion pins, the bit-bang engine and command/status handling.
+
+**The host library** presents file, directory, pin and diagnostics operations in
+its platform's idiom, translates them into protocol requests, and handles
+responses and timeouts.
+
+The host never mounts the card, drives SPI or parses FAT. That is why the same
+module works across six ecosystems without any platform-specific changes to the
+storage layer — and why a library upgrade cannot break a card or a filesystem.
+
+## Supported platforms
+
+| Platform | Implementation | Language | Installs through |
 |---|---|---|---|
-| Arduino | C++ | Arduino library, PlatformIO | [Arduino guide](ports/Arduino/README.md) |
-| CircuitPython | Python | `lib/` package, PyPI | [CircuitPython guide](ports/CircuitPython/README.md) |
-| Qwiic Python | Python | Qwiic driver (Qwiic_Py) | [Qwiic Python guide](ports/qwiic_Py/README.md) |
-| MicroPython | Python | Single-file driver | [MicroPython guide](ports/MicroPython/README.md) |
-| ESP-IDF | C++ | ESP-IDF component | [ESP-IDF guide](ports/ESP-IDF/README.md) |
-| Zephyr | C | Zephyr module | [Zephyr guide](ports/Zephyr/README.md) |
+| **Arduino**<br>[`I2C-microSD-Expansion_Arduino`](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) | Arduino library | C++ | Arduino Library Manager, PlatformIO |
+| **CircuitPython**<br>[`I2C_microSD_Expansion_CircuitPython`](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) | CircuitPython driver | Python | `lib/` on `CIRCUITPY`, PyPI |
+| **Qwiic Python**<br>[`I2C_microSD_Expansion_Qwiic_Py`](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) | Qwiic driver | Python | Qwiic package install |
+| **MicroPython**<br>[`I2C_microSD_Expansion_MicroPython`](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) | MicroPython driver | Python | `mpremote`, `mip` |
+| **ESP-IDF**<br>[`I2C_microSD_Expansion_ESP-IDF`](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) | ESP-IDF component | C++ | ESP Component Registry |
+| **Zephyr**<br>[`I2C_microSD_Expansion_Zephyr`](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) | Zephyr module | C | West manifest / extra module |
 
-Each library is published from its own repository, with its own releases and
-version:
+Each implementation follows its own ecosystem's naming, packaging, examples and
+release cadence. Current versions are listed in the
+[compatibility matrix](docs/compatibility.md); per-port guides live under
+[`ports/`](ports).
 
-- [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) — v0.1.52
-- [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) — v1.0.11
-- [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) — v1.0.9
-- [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) — v1.0.0
-- [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) — v0.1.0
-- [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) — v1.0.0
+## Source of truth
 
-## Install
+This repository is the authoritative source for all six implementations: their
+source, examples, documentation and the protocol reference. The standalone
+repositories above are distribution targets — each one carries a single
+implementation in the layout its ecosystem expects, with its own tags and
+releases.
+
+- Changes originate here, so the six ports stay on one protocol and one set of
+  behaviours.
+- Each standalone repository is packaged for its own toolchain and released
+  independently.
+- The protocol is defined once, in the
+  [protocol reference](protocol/Protocol-Reference.md), and copied into each
+  port's documentation.
+
+## Hardware requirements
+
+Four wires connect the host to the module:
+
+| Host | Module | Notes |
+|---|---|---|
+| SDA | SDA | Any I²C-capable pin |
+| SCL | SCL | Any I²C-capable pin |
+| GND | GND | Common ground is required |
+| 3.3 V **or** 5 V | Power | Choose one — never connect both |
+
+- **Logic levels:** the module handles 3.3 V and 5 V bus logic, so no external
+  level shifter is needed on SDA/SCL. The expansion pins are 3.3 V logic; a 5 V
+  WS2812B strip needs a level shifter on its data input.
+- **Pull-ups:** 3.3 kΩ are fitted on the module. If your host already supplies
+  pull-ups, remove the module's via the underside trace cut (CT1/CT2).
+- **Power:** one supply only. The card draws short current peaks during writes,
+  so keep the lead short and decoupled.
+- **Address:** `0x6E` by default, re-addressable to `0x6A`–`0x6F`; the setting
+  can be saved to EEPROM.
+- **Bus speed:** 100 kHz, 400 kHz or 1 MHz. The clock belongs to the host's I²C
+  peripheral and the library never changes it.
+- **Raspberry Pi 1–4 / CM1–CM4:** the Broadcom BSC peripheral has a clock
+  stretching bug; add `dtoverlay=i2c-gpio` to `/boot/config.txt`
+  (`/boot/firmware/config.txt` on Bookworm) and reboot. Pi 5 and CM5 are
+  unaffected.
+
+
+### Platform coverage
+
+| Library | Reference targets and examples | Also works on |
+|---|---|---|
+| Arduino | Uno, Nano (ATmega328P), Mega, ESP32, ESP32‑S3, ESP8266, RP2040, SAMD, ATtiny85/84 | Any board with a Wire-compatible I²C peripheral |
+| CircuitPython | RP2040, ESP32‑S3, SAMD | Any CircuitPython board with `busio.I2C` |
+| Qwiic Python | Raspberry Pi 3/4/5, Pi Zero | Any CPython host with Blinka |
+| MicroPython | ESP32, RP2040, Pyboard | Any board with `machine.I2C` or `machine.SoftI2C` |
+| ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 | Other ESP32-family targets on ESP-IDF 5.2+ |
+| Zephyr | `nucleo_f103rb` quickstart | Any board with an I²C controller (`CONFIG_I2C=y`) |
+
+The left column lists the configurations the examples and samples are written
+for. The right column is the compatibility class, not a claim that every board
+in it has been individually validated — start with the example for your family.
+Every port also ships a throughput example, because sustained rate depends on
+both your I²C clock and the card's negotiated SPI clock (`sck_hz` in card info),
+not on the library.
+
+## Installation
+
+Detailed wiring, API and examples are in each port guide. The short version:
 
 **Arduino** — Library Manager: *Sketch → Include Library → Manage Libraries*,
 search `I2C_microSD_Expansion`, Install. PlatformIO:
@@ -122,41 +241,79 @@ CONFIG_LOG=y
 CONFIG_MICROSDEXP=y
 ```
 
-Each port guide covers wiring, the host API and runnable examples for that
-ecosystem.
+Port guides: [Arduino](ports/Arduino/README.md) ·
+[CircuitPython](ports/CircuitPython/README.md) ·
+[Qwiic Python](ports/qwiic_Py/README.md) ·
+[MicroPython](ports/MicroPython/README.md) ·
+[ESP-IDF](ports/ESP-IDF/README.md) · [Zephyr](ports/Zephyr/README.md)
 
-## Supported boards
+## Quick start
 
-| Library | Boards and hosts | Notes |
+Arduino, on a board where `Wire` already uses the pins you wired:
+
+```cpp
+#include <Wire.h>
+#include <I2C_microSD_Expansion.h>
+
+I2CmicroSD sd;
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin();                       // or Wire.begin(sda, scl)
+
+  if (!sd.begin(0x6E, 400000)) {
+    Serial.println(F("module not found"));
+    return;
+  }
+
+  char banner[96];
+  sd.version(banner, sizeof(banner)); // firmware banner
+  Serial.println(banner);
+
+  sd.writeText("HELLO.TXT", "HELLO-WORLD");
+  Serial.println(sd.fileSize("HELLO.TXT"));
+}
+```
+
+The equivalent for your platform is the quick-start section of its port guide.
+
+## Compatibility
+
+Three version numbers are independent, and only one of them is a contract:
+
+| Number | Where it comes from | What it means |
 |---|---|---|
-| Arduino | Uno, Nano (ATmega328P), Mega, ESP32, ESP32‑S3, ESP8266, RP2040, SAMD, ATtiny85/84 | ATtiny needs TinyWireM and 8.3 filenames; on ESP32 call `Wire.begin(sda, scl)` with your pins |
-| CircuitPython | Any board with `busio.I2C` — RP2040, ESP32‑S3, SAMD and others | `adafruit_bus_device` is bundled from CircuitPython 6.3 |
-| Qwiic Python | Raspberry Pi 3/4/5, Pi Zero, and any CPython host with Blinka | Pi 1–4 need `dtoverlay=i2c-gpio` for the BSC clock-stretching bug; Pi 5 is unaffected |
-| MicroPython | Any board with `machine.I2C` or `machine.SoftI2C` — ESP32, RP2040, Pyboard | Examples use GPIO21 (SDA) and GPIO22 (SCL) |
-| ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 and other ESP32-family targets | ESP-IDF 5.2+, C++17 |
-| Zephyr | Any board with an I²C controller (`CONFIG_I2C=y`) | Zephyr 3.7 LTS+; the quickstart builds on `nucleo_f103rb` |
+| Firmware version | `version()` banner from the module | The build running on the module |
+| Protocol revision | STATUS byte 0 (currently **2**) | The wire contract between module and library |
+| Library version | The release you installed | That port's own feature set and fixes |
 
-All six libraries use address `0x6E` by default (`0x6A`–`0x6F` after
-re-addressing), 100 kHz / 400 kHz / 1 MHz, and 3.3 V or 5 V bus logic with no
-external level shifter. Four wires: SDA, SCL, GND and one supply.
+A library states the protocol revision it targets. Library versions do **not**
+need to match across platforms: a new CircuitPython release does not imply a new
+Arduino or Zephyr release. Installing or upgrading a host library never updates
+module firmware, and module firmware is not part of these repositories — the
+module ships with it, and `version()` is how you read it.
 
-## Start here
-
-1. Choose the library for your host from the table above.
-2. Follow its wiring and installation section.
-3. Run its quick-start example against a module and a FAT-formatted card.
-4. Use the shared protocol reference when you need command-level detail.
-
-The wire protocol is the contract shared by all six libraries. It is defined once
-in the [protocol reference](protocol/Protocol-Reference.md), with the shared
-[conformance requirements](protocol/conformance.md) alongside it.
+Revision 2 covers the file API, expansion pins and the bit-bang engine. A
+breaking wire change increments the revision and requires every library to be
+updated before the next coordinated release; an additive change keeps the
+revision until a library opts in.
 
 ## Documentation
 
 - [Product architecture](docs/architecture.md)
-- [Library and protocol compatibility](docs/compatibility.md)
+- [Compatibility matrix](docs/compatibility.md)
 - [Wire protocol reference](protocol/Protocol-Reference.md)
 - [Conformance requirements](protocol/conformance.md)
+
+Each port also includes its own API reference, wiki pages and runnable examples.
+
+## Contributing
+
+Issues and pull requests for any of the six implementations belong in this
+repository, so a fix lands in the shared source rather than in one distribution
+copy. Include the host, library version and firmware banner (`version()`) in a
+bug report, plus the protocol revision from the STATUS frame if you are working
+below the library API.
 
 ## License
 
