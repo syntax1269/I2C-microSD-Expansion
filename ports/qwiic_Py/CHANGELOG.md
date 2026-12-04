@@ -2,6 +2,14 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.13] - 2026-12-04
+
+### Release
+
+- First release published through the chained `Publish port` → `Publish to
+  PyPI` workflow, so the GitHub tag and the PyPI upload come from one run. No
+  code changes.
+
 ## [1.0.12] - 2026-12-04
 
 ### Added
