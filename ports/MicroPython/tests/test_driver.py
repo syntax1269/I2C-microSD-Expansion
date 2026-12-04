@@ -25,6 +25,7 @@ if not hasattr(_time, "ticks_ms"):
 if not hasattr(_time, "sleep_ms"):
     _time.sleep_ms = lambda ms: None
 
+import i2c_microsd  # noqa: E402
 from i2c_microsd import (  # noqa: E402
     ASYNC_BUSY, ASYNC_OK, ASYNC_IOERR,
     BITBANG_PROFILE_NEOPIXEL, CMD_BITBANG_BUFFER, CMD_BITBANG_EXECUTE,
@@ -220,6 +221,64 @@ def test_mkdir_sends_command():
     assert sd.mkdir("/LOGS")
     assert bus.writes[0] == b"\x01/LOGS\x00"
     assert bus.writes[1] == b"\x09"
+
+
+def _micropython_time_stub():
+    """A stand-in for MicroPython's ``time`` module: no ``monotonic``.
+
+    Mirrors the documented MicroPython surface (gmtime, localtime, mktime,
+    sleep, sleep_ms, sleep_us, ticks_ms, ticks_us, ticks_cpu, ticks_add,
+    ticks_diff, time, time_ns).  CPython's ``monotonic`` is deliberately absent,
+    so code hand-ported from desktop timing fails here instead of on hardware.
+    """
+    stub = types.ModuleType("time")
+    clock = [1000]
+
+    def ticks_ms():
+        clock[0] += 1  # advance so no loop depends on a frozen clock
+        return clock[0] & 0x3FFFFFFF
+
+    stub.ticks_ms = ticks_ms
+    stub.ticks_us = ticks_ms
+    stub.ticks_cpu = ticks_ms
+    stub.ticks_add = lambda ticks, delta: (ticks + delta) & 0x3FFFFFFF
+    stub.ticks_diff = lambda a, b: a - b
+    stub.sleep = lambda seconds: None
+    stub.sleep_ms = lambda ms: None
+    stub.sleep_us = lambda us: None
+    stub.time = lambda: clock[0] / 1000
+    stub.time_ns = lambda: clock[0] * 1000000
+    stub.gmtime = stub.localtime = lambda secs=None: (2024, 1, 1, 0, 0, 0, 0, 1)
+    stub.mktime = lambda tup: 0
+    return stub
+
+
+def test_list_dir_runs_on_micropython_time_surface():
+    """list_dir() must not depend on time.monotonic(), absent on MicroPython."""
+    stub = _micropython_time_stub()
+    assert not hasattr(stub, "monotonic")
+    stream = b"FA.TXT\x00" + (123).to_bytes(4, "little")
+    stream += b"Dsubdir\x00" + (0).to_bytes(4, "little")
+    stream += b"\xff"
+    bus = _FakeBus(
+        responses={CMD_READ: stream},
+        status_seq=[_status_frame(op_done=2),
+                    _status_frame(op_done=3, state=4, tx_avail=len(stream)),
+                    _status_frame(op_done=3, state=4, tx_avail=len(stream))],
+    )
+    sd = I2CmicroSD(bus)
+    # Swap the driver's module-level ``time`` for the MicroPython surface, so
+    # every timer call inside list_dir() (ticks_ms, ticks_diff, sleep_ms) runs
+    # against the real MicroPython API set and monotonic() is unavailable.
+    saved_time = i2c_microsd.time
+    i2c_microsd.time = stub
+    try:
+        entries = sd.list_dir("/")
+    finally:
+        i2c_microsd.time = saved_time
+    assert [e.name for e in entries] == ["A.TXT", "subdir"]
+    assert entries[0].is_dir is False and entries[0].size == 123
+    assert entries[1].is_dir is True
 
 
 def test_list_dir_parses_stream():
