@@ -37,5 +37,8 @@ The choice is made once on the first read and cached per instance.
 
 ## Paths
 
-Case-insensitive 8.3 comparison, `/` separator, LFN up to 259 characters. The
-driver rejects overlong paths locally before any I²C traffic.
+`/` separator with an optional leading `/`, a trailing `/` for a directory, and
+up to 259 characters. 8.3 names compare case-insensitively; long names are
+matched as stored, so reuse the exact spelling that created them. The driver
+rejects overlong paths locally before any I²C traffic and never folds case or
+generates short names.

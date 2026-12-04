@@ -122,7 +122,9 @@ never "Low-Speed".
 
 ## Paths
 
-Paths follow the module's filesystem semantics: case-insensitive 8.3 comparison, `/`
-separator, `DIR/FILE` and `/DIR` equivalence, trailing `/` ⇒ directory, LFN up to
-259 chars. The library rejects overlong
-paths before any I²C traffic.
+Paths follow the module's filesystem rules: `/` separator with an optional
+leading `/`, a trailing `/` for a directory, and up to 259 characters. 8.3 names
+compare case-insensitively; long names are matched as stored, so reuse the exact
+spelling that created them. The component only length-checks — it rejects an
+overlong path before any I²C traffic and never folds case or generates short
+names.

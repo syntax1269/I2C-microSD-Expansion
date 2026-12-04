@@ -75,8 +75,10 @@ must survive an unclean cut.
        data = f.read(128)                                  # short at EOF
 
 An append handle needs no ``close()``: the module commits and closes each chunk
-as it arrives. Paths follow FAT semantics — case-insensitive comparison, ``/``
-separator, long file names up to 259 characters.
+as it arrives. Paths follow FAT semantics — ``/`` separator with an optional
+leading slash, a trailing slash for a directory, and up to 259 characters. 8.3
+names compare case-insensitively; long names are matched as stored, so reuse the
+exact spelling that created them.
 
 Directories and queries
 -----------------------

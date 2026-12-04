@@ -13,7 +13,7 @@ requirements below. The tests are language-native; the requirements are shared.
 | STATUS | Decode state, `result`, `error`, `txAvail` and `rxFree`; poll until `COMPLETE` or `ERROR` |
 | Streaming | Drain `READ_FILE` / `LIST_DIR` while `TX_READY`; stop at `COMPLETE` or `ERROR` |
 | Chunking | Respect the negotiated chunk size; a multi-chunk append is a committed prefix, not a transaction |
-| Paths | 8.3 case-insensitive comparison; `/` separator; 259-character limit checked before I2C |
+| Paths | `/` separator with optional leading `/`; trailing `/` = directory; 259-byte cap checked before I2C; 8.3 names compare case-insensitively, long names as stored; no host-side folding or alias generation |
 | Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
 | Pins | Mode read order PA5, PB2, PB3, PA0, PA1, PA4; `0xFF` means absent |
