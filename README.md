@@ -31,6 +31,14 @@ accesses the SD card directly; it sends commands over I²C.
 | Zephyr | C | Zephyr module | [Zephyr guide](ports/Zephyr/README.md) |
 
 Each port guide covers wiring, installation, the host API and runnable examples.
+Each library is also published from its own repository and release channel:
+
+- [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino)
+- [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython)
+- [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py)
+- [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython)
+- [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF)
+- [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr)
 
 ## Start here
 

@@ -9,7 +9,9 @@ FAT stack in your firmware. The same module also exposes six spare expansion
 pins and a bit-bang engine that can drive a WS2812B strip or play a timed pin
 script on its own.
 
-This repository is the **native Zephyr driver**: plain C, devicetree-configured,
+This repository is the **native Zephyr driver** for the
+[I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
+module: plain C, devicetree-configured,
 no C++ requirement (`CONFIG_CPP` can stay off), no heap and no global state.
 The same command protocol is used by the
 [Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino),

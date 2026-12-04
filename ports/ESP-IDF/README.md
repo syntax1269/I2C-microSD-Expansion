@@ -7,7 +7,9 @@ firmware opens files, writes and reads bytes, lists directories, queries card
 health and drives the module's spare pins — without an SD driver, an SPI bus, a
 FAT stack or a level shifter in your application.
 
-This component is the native ESP-IDF host library. It talks to the module
+This component is the native ESP-IDF host library for the
+[I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
+module. It talks to the module
 through `driver/i2c_master.h`, needs **ESP-IDF 5.2 or newer**, and has no
 Arduino framework dependency. The same API family is available for
 [Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino),
