@@ -1,0 +1,140 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: Manifest key from ports.json
+        required: true
+        type: choice
+        options:
+          - qwiic_py
+      version:
+        description: Version to publish; must match ports.json and setup.py
+        required: true
+        type: string
+      target:
+        description: Index to upload to
+        required: true
+        type: choice
+        options:
+          - pypi
+          - testpypi
+        default: pypi
+      dry_run:
+        description: Build and check without uploading
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ inputs.port }}
+  cancel-in-progress: false
+
+env:
+  PORT: ${{ inputs.port }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-latest
+    outputs:
+      directory: ${{ steps.meta.outputs.directory }}
+      package: ${{ steps.meta.outputs.package }}
+      module: ${{ steps.meta.outputs.module }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify version and resolve the package
+        id: meta
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, sys
+
+          manifest = json.load(open("ports.json", encoding="utf-8"))
+          port = manifest["ports"].get(os.environ["PORT"])
+          if port is None:
+              sys.exit(f"unknown port: {os.environ['PORT']}")
+          if port["version"] != os.environ["VERSION"]:
+              sys.exit(
+                  f"version mismatch: ports.json has {port['version']}, "
+                  f"workflow requested {os.environ['VERSION']}"
+              )
+
+          source = pathlib.Path("ports", port["directory"])
+          setup = (source / "setup.py").read_text(encoding="utf-8")
+          name = re.search(r"^\s*name\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M)
+          version = re.search(r"^\s*version\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M)
+          modules = re.search(r"py_modules\s*=\s*\[\s*['\"]([^'\"]+)['\"]", setup)
+          if not (name and version and modules):
+              sys.exit("setup.py: cannot read name, version and py_modules")
+          if version.group(1) != port["version"]:
+              sys.exit(
+                  f"setup.py version {version.group(1)} does not match "
+                  f"ports.json {port['version']}"
+              )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"directory={port['directory']}\n")
+              out.write(f"package={name.group(1)}\n")
+              out.write(f"module={modules.group(1)}\n")
+          PY
+
+      - name: Build sdist and wheel
+        working-directory: ports/${{ steps.meta.outputs.directory }}
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist
+
+      - name: Check the distribution metadata
+        working-directory: ports/${{ steps.meta.outputs.directory }}
+        run: python -m twine check --strict dist/*
+
+      - name: Install the wheel and the sdist
+        working-directory: ports/${{ steps.meta.outputs.directory }}
+        run: |
+          set -euo pipefail
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            python -m venv "$RUNNER_TEMP/venv"
+            "$RUNNER_TEMP/venv/bin/python" -m pip install --upgrade pip >/dev/null
+            "$RUNNER_TEMP/venv/bin/python" -m pip install "$artifact"
+            "$RUNNER_TEMP/venv/bin/python" -c "import ${{ steps.meta.outputs.module }} as m; print('$artifact', m.__version__)"
+            if [ -d tests ]; then
+              rm -rf "$RUNNER_TEMP/tests"
+              cp -r tests "$RUNNER_TEMP/tests"
+              (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -q)
+            fi
+            rm -rf "$RUNNER_TEMP/venv"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: ports/${{ steps.meta.outputs.directory }}/dist
+          if-no-files-found: error
+
+  publish:
+    name: Upload to ${{ inputs.target }}
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+
+      - name: Upload to the package index
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          repository-url: ${{ inputs.target == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          packages-dir: dist
