@@ -64,7 +64,12 @@ independently; the protocol revision is what they share.
 
 Install the current version of the library for your host from its package
 channel; the [compatibility matrix](compatibility.md) records the channels and
-the shared bus properties.
+the shared bus properties. The two Python host libraries are published on PyPI
+as
+[i2c-microsd-expansion-circuitpython](https://pypi.org/project/i2c-microsd-expansion-circuitpython/)
+(CircuitPython) and
+[qwiic-sd-expansion-py](https://pypi.org/project/qwiic-sd-expansion-py/)
+(Qwiic).
 
 ## Source repository
 

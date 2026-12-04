@@ -114,8 +114,8 @@ storage layer — and why a library upgrade cannot break a card or a filesystem.
 | Platform | Implementation | Language | Installs through |
 |---|---|---|---|
 | **Arduino**<br>[`I2C-microSD-Expansion_Arduino`](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) | Arduino library | C++ | Arduino Library Manager, PlatformIO |
-| **CircuitPython**<br>[`I2C_microSD_Expansion_CircuitPython`](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) | CircuitPython driver | Python | `lib/` on `CIRCUITPY`, PyPI |
-| **Qwiic Python**<br>[`I2C_microSD_Expansion_Qwiic_Py`](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) | Qwiic driver | Python | Qwiic package install |
+| **CircuitPython**<br>[`I2C_microSD_Expansion_CircuitPython`](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) | CircuitPython driver | Python | `lib/` on `CIRCUITPY`, [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| **Qwiic Python**<br>[`I2C_microSD_Expansion_Qwiic_Py`](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) | Qwiic driver | Python | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | **MicroPython**<br>[`I2C_microSD_Expansion_MicroPython`](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) | MicroPython driver | Python | `mpremote`, `mip` |
 | **ESP-IDF**<br>[`I2C_microSD_Expansion_ESP-IDF`](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) | ESP-IDF component | C++ | ESP Component Registry |
 | **Zephyr**<br>[`I2C_microSD_Expansion_Zephyr`](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) | Zephyr module | C | West manifest / extra module |
@@ -233,18 +233,19 @@ lib_deps = https://github.com/syntax1269/I2C-microSD-Expansion_Arduino
 cp -r i2c_microsd_module /path/to/CIRCUITPY/lib/
 ```
 
-On a Linux or Raspberry Pi host running Blinka, install from PyPI:
+On a Linux or Raspberry Pi host running Blinka, install
+[from PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/):
 
 ```sh
 pip install i2c-microsd-expansion-circuitpython
 ```
 
-**Qwiic Python** — the Qwiic package plus this driver:
+**Qwiic Python** —
+[qwiic_sd_expansion_py](https://pypi.org/project/qwiic-sd-expansion-py/) on
+PyPI, which pulls in the `sparkfun_qwiic_i2c` transport:
 
 ```sh
-pip install sparkfun_qwiic_i2c
-git clone https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py
-cd I2C_microSD_Expansion_Qwiic_Py && pip install .
+pip install qwiic_sd_expansion_py
 ```
 
 **MicroPython** — copy the single driver file to the board:
