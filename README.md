@@ -109,7 +109,7 @@ The host never mounts the card, drives SPI or parses FAT. That is why the same
 module works across six ecosystems without any platform-specific changes to the
 storage layer — and why a library upgrade cannot break a card or a filesystem.
 
-## Supported platforms
+## Supported platforms and libraries
 
 | Platform | Implementation | Language | Installs through |
 |---|---|---|---|
@@ -125,18 +125,21 @@ release cadence. Current versions are listed in the
 [compatibility matrix](docs/compatibility.md); per-port guides live under
 [`ports/`](ports).
 
-## Source of truth
+## Source of truth and distribution
 
-This repository is the authoritative source for all six implementations: their
-source, examples, documentation and the protocol reference. The standalone
-repositories above are distribution targets — each one carries a single
-implementation in the layout its ecosystem expects, with its own tags and
-releases.
+This repository is the central development home and the authoritative source of
+truth for the whole software ecosystem: all six host implementations, their
+examples, their documentation and the protocol reference are maintained here.
+
+The standalone repositories linked above are distribution targets, not
+independent development branches. Each one carries a single implementation in
+the layout its ecosystem expects, with its own tags and releases.
 
 - Changes originate here, so the six ports stay on one protocol and one set of
-  behaviours.
-- Each standalone repository is packaged for its own toolchain and released
-  independently.
+  behaviours; the publishing workflow synchronises them to the standalone
+  repositories.
+- Each standalone repository is packaged for its own toolchain and released on
+  its own schedule, under its own version number.
 - The protocol is defined once, in the
   [protocol reference](protocol/Protocol-Reference.md), and copied into each
   port's documentation.
@@ -169,20 +172,27 @@ Four wires connect the host to the module:
   unaffected.
 
 
-### Platform coverage
+## Supported boards
 
-| Library | Reference targets and examples | Also works on |
-|---|---|---|
-| Arduino | Uno, Nano (ATmega328P), Mega, ESP32, ESP32‑S3, ESP8266, RP2040, SAMD, ATtiny85/84 | Any board with a Wire-compatible I²C peripheral |
-| CircuitPython | RP2040, ESP32‑S3, SAMD | Any CircuitPython board with `busio.I2C` |
-| Qwiic Python | Raspberry Pi 3/4/5, Pi Zero | Any CPython host with Blinka |
-| MicroPython | ESP32, RP2040, Pyboard | Any board with `machine.I2C` or `machine.SoftI2C` |
-| ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 | Other ESP32-family targets on ESP-IDF 5.2+ |
-| Zephyr | `nucleo_f103rb` quickstart | Any board with an I²C controller (`CONFIG_I2C=y`) |
+| Library | Reference targets | Test status | Also works on |
+|---|---|---|---|
+| Arduino | Uno, Nano (ATmega328P), Mega, ESP32, ESP32‑S3, ESP8266, RP2040, SAMD, ATtiny85/84 | Example maintained | Any board with a Wire-compatible I²C peripheral |
+| CircuitPython | RP2040, ESP32‑S3, SAMD | Driver tests + example | Any CircuitPython board with `busio.I2C` |
+| Qwiic Python | Raspberry Pi 3/4/5, Pi Zero | Driver tests + example | Any CPython host with Blinka |
+| MicroPython | ESP32, RP2040, Pyboard | Driver tests + example | Any board with `machine.I2C` or `machine.SoftI2C` |
+| ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 | Example maintained | Other ESP32-family targets on ESP-IDF 5.2+ |
+| Zephyr | `nucleo_f103rb` quickstart | Example maintained | Any board with an I²C controller (`CONFIG_I2C=y`) |
 
-The left column lists the configurations the examples and samples are written
-for. The right column is the compatibility class, not a claim that every board
-in it has been individually validated — start with the example for your family.
+**Reference targets** are the boards the examples and samples are written for.
+**Driver tests** means the port ships an automated suite that drives the real
+driver against an in-memory module, so the protocol, flow control and API are
+exercised on a desktop with no hardware attached. **Example maintained** means
+the example is kept building and current, with no in-tree test suite.
+
+The right-hand column is a compatibility class — an I²C peripheral and language
+runtime the port supports — not a claim that every board in it has been
+individually bench-validated. Start with the example for your family.
+
 Every port also ships a throughput example, because sustained rate depends on
 both your I²C clock and the card's negotiated SPI clock (`sck_hz` in card info),
 not on the library.
@@ -300,6 +310,19 @@ Revision 2 covers the file API, expansion pins and the bit-bang engine. A
 breaking wire change increments the revision and requires every library to be
 updated before the next coordinated release; an additive change keeps the
 revision until a library opts in.
+
+## Module firmware
+
+The module runs its own firmware; these repositories are the host side of it.
+Nothing here flashes, updates or replaces what runs on the module.
+
+| Question | Answer |
+|---|---|
+| Minimum firmware | One that reports protocol revision **2** in STATUS byte 0. Each library release states the revision it targets and refuses a module that speaks one it does not implement. |
+| Current revision | **2**, covering the file API, expansion pins and the bit-bang engine. |
+| Reading the version | `version()` returns the three-line banner: firmware version, product name and module details. |
+| Older firmware | Commands added after that firmware build answer with a NACK, which the library reports as an unsupported-operation error; the rest of the API keeps working. |
+| Getting updates | Firmware is not distributed through these repositories, and upgrading a host library never writes to the module. |
 
 ## Documentation
 
