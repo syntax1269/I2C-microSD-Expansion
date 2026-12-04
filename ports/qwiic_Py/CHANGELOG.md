@@ -2,6 +2,14 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.11] - 2026-12-04
+
+### Changed
+
+- **Development status is `5 - Production/Stable`.** The Beta marker introduced
+  in 1.0.10 described the independent packaging change, not the driver's
+  maturity; the API, protocol revision and test coverage are unchanged.
+
 ## [1.0.10] - 2026-12-04
 
 ### Changed

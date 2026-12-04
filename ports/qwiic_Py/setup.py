@@ -49,7 +49,7 @@ setup(
     # Versions should comply with PEP440.  For a discussion on single-sourcing
     # the version across setup.py and the project code, see
     # http://packaging.python.org/en/latest/tutorial.html#version
-    version='1.0.10',
+    version='1.0.11',
 
     description='Qwiic Python driver for the I2C microSD Expansion module',
     long_description_content_type='text/x-rst',
@@ -74,8 +74,8 @@ setup(
         # How mature is this project? Common values are
         #   3 - Alpha
         #   4 - Beta
-        #   4 - Beta
-        'Development Status :: 4 - Beta',
+        #   5 - Production/Stable
+        'Development Status :: 5 - Production/Stable',
 
         # Indicate who your project is intended for
         'Intended Audience :: Developers',

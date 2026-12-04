@@ -7,7 +7,7 @@ only in host language, package layout and API naming.
 |---|---|---|---|
 | Arduino | C++ | 0.1.52 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.11 | Python package |
-| Qwiic Python | Python | 1.0.10 | Python package |
+| Qwiic Python | Python | 1.0.11 | Python package |
 | MicroPython | Python | 1.0.1 | Python package |
 | ESP-IDF | C++ | 0.1.0 | ESP Component Registry |
 | Zephyr | C | 1.0.0 | Zephyr module |
