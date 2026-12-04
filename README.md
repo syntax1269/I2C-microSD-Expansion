@@ -155,7 +155,10 @@ Publishing is reproducible from this repository:
   port's protocol copy still matches the canonical one.
 - [`.github/workflows/publish-port.yml`](.github/workflows/publish-port.yml) —
   manual workflow that exports the port, builds and tests it for its ecosystem,
-  then pushes the tree with a `v<version>` tag and release.
+  then pushes the tree with a `v<version>` tag and release. For a port with a
+  `pypi` entry in the manifest it then calls
+  [`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml),
+  which uploads the same version to PyPI.
 
 The workflow runs on demand (`workflow_dispatch`) and needs a `PUBLISH_TOKEN`
 repository secret with write access to the six distribution repositories.

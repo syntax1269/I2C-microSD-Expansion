@@ -25,6 +25,7 @@
       "version": "1.0.12",
       "language": "Python",
       "channel": "Python package",
+      "pypi": "qwiic_sd_expansion_py",
       "tag_prefix": "ports/qwiic_Py/v"
     },
     "micropython": {

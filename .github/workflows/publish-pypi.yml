@@ -26,6 +26,29 @@ on:
         required: true
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      port:
+        description: Manifest key from ports.json
+        required: true
+        type: string
+      version:
+        description: Version to publish; must match ports.json and setup.py
+        required: true
+        type: string
+      target:
+        description: Index to upload to
+        required: false
+        type: string
+        default: pypi
+      dry_run:
+        description: Build and check without uploading
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      PYPI_API_TOKEN:
+        required: true
 
 permissions:
   contents: read

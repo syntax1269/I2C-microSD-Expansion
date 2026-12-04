@@ -44,6 +44,7 @@ jobs:
       repository: ${{ steps.meta.outputs.repository }}
       name: ${{ steps.meta.outputs.name }}
       branch: ${{ steps.meta.outputs.branch }}
+      pypi_package: ${{ steps.meta.outputs.pypi_package }}
     steps:
       - uses: actions/checkout@v4
 
@@ -73,6 +74,7 @@ jobs:
               out.write(f"repository={port['repository']}\n")
               out.write(f"name={port['repository'].split('/', 1)[1]}\n")
               out.write(f"branch={manifest.get('default_branch', 'main')}\n")
+              out.write(f"pypi_package={port.get('pypi', '')}\n")
           PY
 
       - name: Verify publish token
@@ -318,3 +320,17 @@ jobs:
               else:
                   raise
           PY
+
+  pypi:
+    name: Upload to PyPI
+    needs:
+      - export
+      - publish
+    if: always() && needs.export.outputs.pypi_package != '' && (needs.publish.result == 'success' || inputs.dry_run)
+    uses: ./.github/workflows/publish-pypi.yml
+    with:
+      port: ${{ inputs.port }}
+      version: ${{ inputs.version }}
+      target: pypi
+      dry_run: ${{ inputs.dry_run }}
+    secrets: inherit
