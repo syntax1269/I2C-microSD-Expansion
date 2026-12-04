@@ -14,7 +14,7 @@
     "circuitpython": {
       "directory": "CircuitPython",
       "repository": "syntax1269/I2C_microSD_Expansion_CircuitPython",
-      "version": "1.0.12",
+      "version": "1.0.13",
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
