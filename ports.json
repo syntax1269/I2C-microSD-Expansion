@@ -22,7 +22,7 @@
     "qwiic_py": {
       "directory": "qwiic_Py",
       "repository": "syntax1269/I2C_microSD_Expansion_Qwiic_Py",
-      "version": "1.0.13",
+      "version": "1.0.14",
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",

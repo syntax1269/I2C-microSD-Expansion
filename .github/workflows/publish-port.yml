@@ -270,7 +270,38 @@ jobs:
             exit 1
           fi
           git clone "https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git" target
-          rsync -a --delete --exclude='.git' "dist/${NAME}/" target/
+          # --checksum: a version bump keeps file sizes identical, and rsync's
+          # default size+mtime quick check then skips the changed files.
+          rsync -a --checksum --delete --exclude='.git' "dist/${NAME}/" target/
+
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+
+          version = os.environ["VERSION"]
+          target = pathlib.Path("target")
+
+          setup = target / "setup.py"
+          if setup.is_file():
+              text = setup.read_text(encoding="utf-8")
+              match = re.search(r"^\s*version\s*=\s*['\"]([^'\"]+)['\"]", text, re.M)
+              found = match.group(1) if match else "missing"
+              if found != version:
+                  sys.exit(f"::error::exported setup.py says {found}, expected {version}")
+
+          props = target / "library.properties"
+          if props.is_file():
+              for line in props.read_text(encoding="utf-8").splitlines():
+                  if line.startswith("version="):
+                      found = line.split("=", 1)[1].strip()
+                      if found != version:
+                          sys.exit(
+                              f"::error::exported library.properties says {found}, "
+                              f"expected {version}"
+                          )
+
+          print(f"exported tree declares {version}")
+          PY
+
           cd target
           git config user.name "syntax1269"
           git config user.email "syntax1269@users.noreply.github.com"

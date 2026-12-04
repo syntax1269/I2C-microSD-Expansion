@@ -2,6 +2,16 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.14] - 2026-12-04
+
+### Release
+
+- Republished after the 1.0.13 distribution tree kept 1.0.12 version strings in
+  `setup.py` and the module: the export used `rsync -a`, whose size+mtime check
+  skips files that a version bump leaves the same size. The publishing workflow
+  now copies with `--checksum` and fails if the exported tree does not declare
+  the requested version. No library code changes.
+
 ## [1.0.13] - 2026-12-04
 
 ### Release
