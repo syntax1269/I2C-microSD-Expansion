@@ -1,6 +1,7 @@
 """Host-side unit tests for pure-Python logic (no hardware required).
 
 Run with:  python -m pytest tests
+       or:  PYTHONPATH=. python tests/test_driver.py   (no pytest needed)
 """
 import sys
 import types
@@ -411,3 +412,24 @@ def test_path_length_boundary():
     assert sd.last_error == MicroSDExpError.INVALID
     assert sd._path_bytes("") is None
     assert sd.last_error == MicroSDExpError.INVALID
+
+
+if __name__ == "__main__":
+    # The publish workflow runs this file directly (no pytest on the job), so
+    # discover and call every test_* function here and fail the job loudly.
+    # Discovery rather than a hand-written list: a new test cannot be forgotten.
+    tests = sorted(
+        (name, obj) for name, obj in globals().items()
+        if name.startswith("test_") and callable(obj)
+    )
+    failed = []
+    for name, fn in tests:
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 - report every failure, keep going
+            failed.append(name)
+            print("%s FAIL: %r" % (name, exc))
+        else:
+            print("%s PASS" % name)
+    print("%d/%d tests passed" % (len(tests) - len(failed), len(tests)))
+    sys.exit(1 if failed else 0)
