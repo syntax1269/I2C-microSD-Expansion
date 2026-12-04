@@ -1,0 +1,4 @@
+adafruit-circuitpython-busdevice>=5.2.17
+
+[optional]
+Adafruit-Blinka

@@ -23,6 +23,13 @@ All notable changes to the CircuitPython host library are documented here.
 
 ## [Unreleased]
 
+### Packaging
+
+- PyPI-ready metadata: author and maintainer `syntax1269`, project URLs for
+  source, documentation, changelog and the umbrella repo, `requires-python
+  >=3.8`, and the MIT / production-stable classifiers. `MANIFEST.in` now ships
+  the docs, examples and tests in the source distribution.
+
 ### Added
 
 - **One-shot file helpers**: `write_text()` / `write_file()` create or truncate,

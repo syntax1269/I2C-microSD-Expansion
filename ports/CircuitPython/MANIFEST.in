@@ -1,0 +1,9 @@
+include README.md
+include CHANGELOG.md
+include LICENSE
+include requirements.txt
+include optional_requirements.txt
+include pyproject.toml
+recursive-include docs *.py *.rst *.md *.txt
+recursive-include examples *.py *.md
+recursive-include tests *.py

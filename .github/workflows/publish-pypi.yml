@@ -9,8 +9,9 @@ on:
         type: choice
         options:
           - qwiic_py
+          - circuitpython
       version:
-        description: Version to publish; must match ports.json and setup.py
+        description: Version to publish; must match ports.json and the package metadata
         required: true
         type: string
       target:
@@ -93,22 +94,51 @@ jobs:
               )
 
           source = pathlib.Path("ports", port["directory"])
-          setup = (source / "setup.py").read_text(encoding="utf-8")
-          name = re.search(r"^\s*name\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M)
-          version = re.search(r"^\s*version\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M)
-          modules = re.search(r"py_modules\s*=\s*\[\s*['\"]([^'\"]+)['\"]", setup)
-          if not (name and version and modules):
-              sys.exit("setup.py: cannot read name, version and py_modules")
-          if version.group(1) != port["version"]:
+          name = version = module = None
+
+          # PEP 621 ports describe themselves in pyproject.toml.
+          pyproject = source / "pyproject.toml"
+          if pyproject.is_file():
+              try:
+                  import tomllib
+              except ModuleNotFoundError:  # Python < 3.11
+                  import tomli as tomllib
+              data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+              project = data.get("project", {})
+              name = project.get("name")
+              version = project.get("version")
+              setuptools = data.get("tool", {}).get("setuptools", {})
+              targets = list(setuptools.get("py-modules") or [])
+              targets += list(setuptools.get("packages") or [])
+              module = targets[0] if targets else None
+
+          # Older ports keep the metadata in setup.py.
+          if not (name and version and module):
+              setup_py = source / "setup.py"
+              if not setup_py.is_file():
+                  sys.exit("neither pyproject.toml metadata nor setup.py found")
+              setup = setup_py.read_text(encoding="utf-8")
+              found_name = re.search(r"^\s*name\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M)
+              found_version = re.search(
+                  r"^\s*version\s*=\s*['\"]([^'\"]+)['\"]", setup, re.M
+              )
+              found_module = re.search(r"py_modules\s*=\s*\[\s*['\"]([^'\"]+)['\"]", setup)
+              if not (found_name and found_version and found_module):
+                  sys.exit("package metadata: cannot read name, version and module")
+              name = name or found_name.group(1)
+              version = version or found_version.group(1)
+              module = module or found_module.group(1)
+
+          if version != port["version"]:
               sys.exit(
-                  f"setup.py version {version.group(1)} does not match "
+                  f"package version {version} does not match "
                   f"ports.json {port['version']}"
               )
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"directory={port['directory']}\n")
-              out.write(f"package={name.group(1)}\n")
-              out.write(f"module={modules.group(1)}\n")
+              out.write(f"package={name}\n")
+              out.write(f"module={module}\n")
           PY
 
       - name: Build sdist and wheel
