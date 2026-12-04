@@ -2,6 +2,25 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.12] - 2026-12-04
+
+### Added
+
+- **Packaging metadata**: `python_requires='>=3.8'` and `project_urls` (source,
+  documentation, changelog, umbrella project).
+
+### Fixed
+
+- **The sdist could not be built or installed.** `setup.py` reads
+  `DESCRIPTION.rst` at build time, and without a `MANIFEST.in` setuptools left
+  that file out of the tarball, so `pip install` of the sdist failed with
+  `FileNotFoundError: DESCRIPTION.rst`. `MANIFEST.in` now ships
+  `DESCRIPTION.rst`, `README.md`, `CHANGELOG.md` and `LICENSE`.
+
+### Release
+
+- First release published to PyPI as `qwiic_sd_expansion_py`.
+
 ## [1.0.11] - 2026-12-04
 
 ### Changed

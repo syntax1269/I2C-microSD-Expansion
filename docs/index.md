@@ -57,7 +57,7 @@ independently; the protocol revision is what they share.
 |---|---|---|---|---|
 | Arduino | C++ | 0.1.52 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
 | CircuitPython | Python | 1.0.11 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
-| Qwiic Python | Python | 1.0.11 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
+| Qwiic Python | Python | 1.0.12 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
 | MicroPython | Python | 1.0.1 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
 | ESP-IDF | C++ | 0.1.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
 | Zephyr | C | 1.0.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |

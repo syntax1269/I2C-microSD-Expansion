@@ -46,9 +46,11 @@ committed to the card.
 With the Qwiic package (a Raspberry Pi, or any CPython host running Blinka):
 
 ```sh
-pip install sparkfun_qwiic_i2c
-pip install .                      # from this repository
+pip install qwiic_sd_expansion_py
 ```
+
+That pulls in the `sparkfun_qwiic_i2c` transport. To work from a checkout
+instead, run `pip install .` from the repository root.
 
 For `qwiic.list_devices()` to discover the driver, the module must be importable
 in the same environment as `qwiic` — either install it as above, or place
@@ -422,7 +424,7 @@ the raw-`busio.I2C` fast path, and the no-module path.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Driver not discovered | Not importable in the `qwiic` environment | Install with `pip install .` or place it in `qwiic/drivers/` |
+| Driver not discovered | Not importable in the `qwiic` environment | Install with `pip install qwiic_sd_expansion_py` (or `pip install .`) |
 | `begin()` returns False | Wrong address / no common GND | Scan `0x6E`–`0x6F`; common GND |
 | Card not mounted | exFAT or unformatted card | Call `format()` once — the module rebuilds the FAT in place; no PC needed |
 | `NO_CARD` | No card inserted | Insert a card; `card_present()` reports the state |

@@ -47,11 +47,10 @@ Installation
 
 .. code-block:: sh
 
-   pip install .
+   pip install qwiic_sd_expansion_py
 
-Run that from a checkout of this repository. The distribution name is
-``qwiic_sd_expansion_py``; install the ``sparkfun_qwiic_i2c`` transport as well
-when you want the ``qwiic`` package to discover the driver.
+The ``sparkfun_qwiic_i2c`` transport is installed as a dependency. To work from
+a checkout instead, run ``pip install .`` from the repository root.
 
 Working with files
 ------------------
@@ -195,6 +194,7 @@ before ``begin()`` (unreadable fields show as ``n/a``) and does not change
     Qwiic Python (transport) <https://github.com/sparkfun/Qwiic_I2C_Py>
     Arduino port <https://i2c-microsd-expansion.readthedocs.io/>
     CircuitPython port <https://i2c-microsd-expansion-circuitpython.readthedocs.io/>
+    PyPI package <https://pypi.org/project/qwiic-sd-expansion-py/>
 
 Indices and tables
 ------------------
