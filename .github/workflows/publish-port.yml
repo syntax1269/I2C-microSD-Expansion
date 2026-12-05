@@ -305,15 +305,36 @@ jobs:
           cd target
           git config user.name "syntax1269"
           git config user.email "syntax1269@users.noreply.github.com"
+          push_with_retry() {
+            local ref="$1" label="$2" attempt
+            for attempt in 1 2 3; do
+              if git push origin "${ref}"; then
+                return 0
+              fi
+              # The remote ref-update hook can refuse a ref that arrives in the
+              # same instant as the commit it points at, so give it a moment and
+              # try again rather than failing the whole publish.
+              echo "::warning::push of ${label} failed (attempt ${attempt} of 3)"
+              sleep 5
+            done
+            echo "::error::could not push ${label}"
+            return 1
+          }
+
           git add -A
           if git diff --cached --quiet; then
-            echo "no content change for ${REPOSITORY}; nothing to publish"
-            exit 0
+            echo "content already at ${VERSION}; verifying the tag is published"
+          else
+            git commit -m "Release ${VERSION}"
+            push_with_retry "HEAD:${BRANCH}" "branch ${BRANCH}"
           fi
-          git commit -m "Release ${VERSION}"
-          git tag -a "v${VERSION}" -m "v${VERSION}"
-          git push origin "HEAD:${BRANCH}"
-          git push origin "v${VERSION}"
+
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+            echo "tag v${VERSION} already present"
+          else
+            git tag -a "v${VERSION}" -m "v${VERSION}"
+          fi
+          push_with_retry "refs/tags/v${VERSION}" "tag v${VERSION}"
 
       - name: Create GitHub release
         env:
