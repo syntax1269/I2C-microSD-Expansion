@@ -7,7 +7,7 @@
 | Framework | ESP-IDF 5.2 or newer |
 | Language | C++17, `driver/i2c_master.h` |
 | Component name | `i2c_microsd_expansion` |
-| Manifest | `idf_component.yml` (v0.1.0, `idf: ">=5.2"`) |
+| Manifest | `idf_component.yml` (v0.1.1, `idf: ">=5.2"`) |
 | Dependencies | `driver`, `esp_timer`, `esp_rom`, `freertos`, `log` |
 | Heap | None from the library; fixed buffers only |
 | Per-instance RAM | 128-byte scratch buffer + 320-byte transaction buffer + one file handle |
