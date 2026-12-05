@@ -9,7 +9,7 @@
 //
 // Hardware
 //   * I²C microSD Expansion module + FAT-formatted microSD card
-//   * SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V (or 5 V, never both)
+//   * SDA -> GPIO21, SCL -> GPIO22 (see the override below), GND, 3.3 V or 5 V
 //
 // Build and run
 //   idf.py set-target esp32 && idf.py build flash monitor
@@ -29,13 +29,30 @@
 static const char *TAG = "microsd_example";
 
 // Wiring constants: give them names once instead of scattering pin numbers.
-static constexpr int kPinSda = 21;
-static constexpr int kPinScl = 22;
+//
+// The default is the classic ESP32 devkit pair (SDA 21 / SCL 22). Boards wired
+// differently override it at build time, which is the case for every board that
+// does not break those pins out — an ESP32-S3 Super Mini among them, where
+// Wire.begin() itself fails on 21/22 before any I²C traffic happens:
+//
+//   idf.py -DMICROSDEXAMPLE_SDA=2 -DMICROSDEXAMPLE_SCL=1 build flash monitor
+#ifndef MICROSDEXAMPLE_SDA
+#define MICROSDEXAMPLE_SDA 21
+#endif
+#ifndef MICROSDEXAMPLE_SCL
+#define MICROSDEXAMPLE_SCL 22
+#endif
+static constexpr int kPinSda = MICROSDEXAMPLE_SDA;
+static constexpr int kPinScl = MICROSDEXAMPLE_SCL;
 
 // One instance per module. It owns the bus it creates and frees it in end().
 static I2CmicroSD microSDexp;
 
 extern "C" void app_main(void) {
+  // State the pins that were compiled in: a capture then proves whether the
+  // wiring override took effect, instead of the wiring being an assumption.
+  ESP_LOGI(TAG, "pins: SDA=%d SCL=%d", kPinSda, kPinScl);
+
   // Option A: the component creates and owns the I²C bus on these pins.
   // begin() probes STATUS and transparently falls back to 0x6A..0x6F if the
   // module was re-addressed at some point.
