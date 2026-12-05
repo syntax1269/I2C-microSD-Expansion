@@ -47,4 +47,4 @@ metadata or recovery, run these checks on a real module and card:
   including cuts during directory and FAT metadata updates.
 
 The last item cannot be automated over I2C: the host cannot remove the module's
-power. Record the result of each cut in the bench log.
+power. Record the result of each cut in the test log.

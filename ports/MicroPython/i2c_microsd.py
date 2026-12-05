@@ -352,7 +352,7 @@ class I2CmicroSD:
         # Two ways to get the repeated START this module requires:
         #  * readfrom_mem(addr, cmd, n) sends addr+W, cmd as the "memory
         #    address", repeated START, addr+R in ONE host transfer. This is
-        #    the only path that works with hardware I2C on MicroPython.
+        #    the only path that works on MicroPython ESP32 hardware I2C.
         #  * writeto(..., stop=False) + readfrom() is an explicit repeated
         #    START and works on SoftI2C (readfrom_mem fails there).
         # Probe once, then stick to the working path.
@@ -928,8 +928,8 @@ class I2CmicroSD:
 
         Sets INVALID when the answer is empty or not a complete banner."""
         text = self.firmware_banner()
-        # Not str.splitlines(): it is absent from some MicroPython builds,
-        # where the banner check raised AttributeError instead of
+        # Not str.splitlines(): it is absent from some MicroPython builds (the
+        # ESP8266 one), where the banner check raised AttributeError instead of
         # returning the banner. split("\n") exists on every port.
         lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
         if len(lines) < 3 or not lines[0].lower().startswith("v"):

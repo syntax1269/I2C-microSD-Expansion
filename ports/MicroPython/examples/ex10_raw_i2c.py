@@ -16,7 +16,7 @@ WHAT YOU SHOULD SEE
     with a version line and the STATUS frame's first byte is the protocol
     revision (2).
 
-    On hardware I2C the "explicit" row prints zeros. That is a documented
+    On ESP32 hardware I2C the "explicit" row prints zeros. That is a documented
     MicroPython limitation, not a module fault: the command byte is discarded
     when the write transaction ends with STOP.
 

@@ -2,7 +2,7 @@
 
 The module has a 4-pin host connector: VCC, GND, SDA and SCL.
 
-| Host signal | Typical host pin | Note |
+| Host signal | Typical ESP32 GPIO | Note |
 |---|---|---|
 | SDA | 21 | Set in your sketch via `I2C`/`SoftI2C` |
 | SCL | 22 | Set in your sketch via `I2C`/`SoftI2C` |

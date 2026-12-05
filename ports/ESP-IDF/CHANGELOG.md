@@ -4,13 +4,54 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-05
+
+### Fixed
+
+- **A bitmap-A bit above 15 could be answered from bitmap B.** `supports()`
+  picks the bitmap from the mask magnitude, and bitmap A's bits 24-27 are
+  numerically bitmap B's 8-11, so `supports(1 << 24)` tested B8 (`EXFAT`) and
+  `supports(caps.FILE_CRC32_RESULT)` would have answered `NEO_LOOP`. Measured in
+  hardware testing: an A24-only frame returned false, a B8-only frame returned true, and
+  the module's own frame lost `COPY_PROGRESS` (A27) to reserved B11.
+
+### Added
+
+- **`CapABit` + `supportsA()` / `supportsB()`.** Bitmap A bits 16..31 are named
+  by `CapABit::CARD_PRESENT`, `FILE_CRC32_BEGIN`, `FILE_CRC32_RESULT` and
+  `COPY_PROGRESS`, and read with `supportsA()`; `supportsB(1 << 8)` reaches
+  bitmap B without the `1<<16` offset. `MICROSDEXP_CAP_CRC32` and
+  `MICROSDEXP_CAP_COPY_PROGRESS` are gone: they named A25/A27 with plain mask
+  values, which `supports()` could only answer from bitmap B. `supports()`
+  keeps its behaviour and remains the entry point for A bits 0..15 and B bits
+  16..31, so existing sketches compile unchanged.
+
+## [0.1.2] - 2026-12-05
+
+### Added
+
+- **`MICROSDEXP_CAPB_NEO_LOOP` — bitmap B, bit 26** (bit-bang NeoPixel loop
+  profile `0x03`). It was on bit 22 in firmware up to v18.12.80, which
+  collided with `MICROSDEXP_CAPB_UTF8_NAMES`; v18.12.81 and v19.9.2 publish it on bit 26.
+- The example prints both raw bitmaps next to the formatted answers, so a frame
+  that disagrees with its own firmware is visible instead of prettified.
+
+### Fixed
+
+- **`MICROSDEXP_CAPB_UTF8_NAMES` is documented as unset.** The 0.1.1 note claimed
+  every shipping firmware clears bit 22, which the frames contradicted (N-002);
+  the firmware now clears it. Banner identifies the firmware, frame describes
+  features, reserved bits may be set — `supports()` is advisory, not a gate.
+
 ## [0.1.1] - 2026-12-05
 
 ### Added
 
 - **`MICROSDEXP_CAPB_UTF8_NAMES` — bitmap B, bit 22.** The protocol bit a
   firmware sets once its FAT layer accepts non-ASCII UTF-8 paths. Every shipping
-  firmware (v18.12.80 included) clears it, so a path containing a byte >= 0x80
+  firmware clears it as of v18.12.81 / v19.9.2 (frames up to
+  v18.12.80 set it while refusing the path - corrected in 0.1.2), so a path
+  containing a byte >= 0x80
   still fails with the component's open error (`ERR_OPEN` on the wire); query it
   with `supports()` rather than assuming the capability from the module model. No
   wire change.

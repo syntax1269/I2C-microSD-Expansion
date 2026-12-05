@@ -4,13 +4,55 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.56] - 2026-12-05
+
+### Fixed
+
+- **A bitmap-A bit above 15 could be answered from bitmap B.** `supports()`
+  picks the bitmap from the mask magnitude, and bitmap A's bits 24-27 are
+  numerically bitmap B's 8-11, so `supports(1 << 24)` tested B8 (`EXFAT`) and
+  `supports(caps.FILE_CRC32_RESULT)` would have answered `NEO_LOOP`. Measured in
+  hardware testing: an A24-only frame returned false, a B8-only frame returned true, and
+  the module's own frame lost `COPY_PROGRESS` (A27) to reserved B11.
+
+### Added
+
+- **`CapABit` + `supportsA()` / `supportsB()`.** Bitmap A bits 16..31 are named
+  by `CapABit::CARD_PRESENT`, `FILE_CRC32_BEGIN`, `FILE_CRC32_RESULT` and
+  `COPY_PROGRESS`, and read with `supportsA()`; `supportsB(1 << 8)` reaches
+  bitmap B without the `1<<16` offset. `MICROSDEXP_CAP_CRC32` and
+  `MICROSDEXP_CAP_COPY_PROGRESS` are gone: they named A25/A27 with plain mask
+  values, which `supports()` could only answer from bitmap B. `supports()`
+  keeps its behaviour and remains the entry point for A bits 0..15 and B bits
+  16..31, so existing sketches compile unchanged.
+
+## [0.1.55] - 2026-12-05
+
+### Added
+
+- **`MICROSDEXP_CAPB_NEO_LOOP` — bitmap B, bit 26.** Names the bit-bang NeoPixel
+  loop profile (`0x2B`-`0x2E`, profile `0x03`). Firmware up to v18.12.80
+  reported the profile on bit 22, which this header reserves for `UTF8_NAMES`;
+  v18.12.81 and v19.9.2 moved it to bit 26.
+
+### Fixed
+
+- **`MICROSDEXP_CAPB_UTF8_NAMES` is documented as unset.** The 0.1.54 note said
+  every shipping firmware clears bit 22; the frames did not (v18.12.80 set it
+  without implementing the path). The firmware fix makes that statement true
+  (N-002). `supports()` stays advisory: the `0x0F` banner identifies the
+  firmware, the `0x45` frame describes features, and a reserved bit may arrive
+  set — never infer "unsupported" from a bit you do not recognise.
+
 ## [0.1.54] - 2026-12-05
 
 ### Added
 
 - **`MICROSDEXP_CAPB_UTF8_NAMES` — bitmap B, bit 22.** Names the protocol bit a
   firmware sets once its FAT layer accepts non-ASCII UTF-8 paths. Every shipping
-  firmware, v18.12.80 included, clears it, so a path containing a byte >= 0x80
+  firmware clears it as of v18.12.81 / v19.9.2 (earlier frames,
+  v18.12.80 included, set the bit while refusing the path - corrected in 0.1.55),
+  so a path containing a byte >= 0x80
   still fails with the port's open error (`ERR_OPEN` on the wire); test the bit
   with `supports()` instead of assuming the capability from the module model. No
   wire change.
@@ -23,18 +65,17 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   open.** The module latches an error and clears it by consuming the next
   operation, throwing that operation's result away, so a listing submitted
   straight after a failed `openRead()` came back with zero entries and
-  `MICROSDEXP_OPEN_FAIL` although the directory was intact (measured on COM6 at
-  400 kHz and COM7 at 1 MHz). `listDir()` now reads STATUS first and, when the
+  `MICROSDEXP_OPEN_FAIL` although the directory was intact (measured at 400 kHz and 1 MHz). `listDir()` now reads STATUS first and, when the
   module still reports `ST_ERROR`, returns 0 with the refusal instead of
   submitting a listing whose completion accounting cannot be trusted. The
   next `listDir()` after any successful operation lists normally. A throwaway
   listing would hide the failure entirely, but on the ATmega328P it can block
   for tens of seconds waiting on an operation the module already swallowed, so
-  the AVR path reports rather than retries.
+  that path reports rather than retries.
 
 ### Documentation
 
-- The README states the AVR `requestFrom()` ceiling: `Wire` cannot return more
+- The README states the 8-bit `requestFrom()` ceiling: `Wire` cannot return more
   than 32 bytes in one transfer, firmware v18.12.80's banner is exactly 32 bytes
   including its final newline so it arrives complete here, and a longer banner
   would need the chunked read the `Tinyi2cStorage` build already performs. The

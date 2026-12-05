@@ -25,7 +25,7 @@ banner = bytes(i2c.readfrom_mem(0x6E, 0x0F, 32, addrsize=8))
 ```
 
 The "memory address" argument is the command byte. MicroPython performs the
-write-then-read in one host transfer, so this works on hardware I²C,
+write-then-read in one host transfer, so this works on ESP32 hardware I²C,
 where a separate `writeto(stop=False)` + `readfrom()` pair does not.
 
 ### 2. Explicit repeated START — SoftI2C
@@ -40,7 +40,7 @@ status = bytes(i2c.readfrom(0x6E, 12))
 `readfrom_mem()` is not supported by `SoftI2C` on MicroPython, so this path is
 the fallback. The driver auto-detects which one works on the first read.
 
-!!! note "Do not use `writeto(stop=False)` + `readfrom()` on hardware I²C"
+!!! note "Do not use `writeto(stop=False)` + `readfrom()` on ESP32 hardware I²C"
     It returns all zeros: MicroPython issue #7134. `readfrom_mem()` is the fix.
 
 ## Common commands

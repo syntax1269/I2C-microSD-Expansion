@@ -402,9 +402,20 @@ int microsdexp_init_with_speed(struct microsdexp_dev *dev, struct i2c_dt_spec bu
 	}
 
 	struct microsdexp_status st;
-	if (!m_status(dev, &st)) {
-		set_error(dev, MICROSDEXP_NO_MODULE);
-		return -ENODEV;
+	if (!m_status(dev, &st) || st.state == MICROSDEXP_ST_ERROR) {
+		/*
+		 * h3: a host that vanished mid-transaction leaves the module
+		 * latched in ST_ERROR with its slave mid-frame, so the first
+		 * probe fails. Send the same clearing op the other ports use,
+		 * let the bus settle and retry once - two attempts total, so
+		 * init stays bounded when the board is genuinely absent.
+		 */
+		(void)send_cmd(dev, CMD_CLOSE_FLUSH, NULL, 0);
+		k_msleep(20);
+		if (!m_status(dev, &st)) {
+			set_error(dev, MICROSDEXP_NO_MODULE);
+			return -ENODEV;
+		}
 	}
 	uint8_t saved = dev->last_error;
 	dev->caps_ok = read_caps_raw(dev, &dev->caps);
@@ -540,6 +551,23 @@ bool microsdexp_supports(struct microsdexp_dev *dev, uint32_t feature_bit)
 		  ((feature_bit < 0x10000UL)
 			   ? ((dev->caps.features_a & feature_bit) != 0)
 			   : ((dev->caps.features_b & (feature_bit >> 16)) != 0));
+	UNLOCK(dev);
+	return ok;
+}
+
+bool microsdexp_supports_a(struct microsdexp_dev *dev, uint32_t a_bit)
+{
+	LOCK(dev);
+	bool ok = dev->caps_ok && ((dev->caps.features_a & a_bit) != 0);
+	UNLOCK(dev);
+	return ok;
+}
+
+bool microsdexp_supports_b(struct microsdexp_dev *dev, uint32_t b_bit)
+{
+	LOCK(dev);
+	bool ok = dev->caps_ok && (b_bit < 0x10000UL) &&
+		  ((dev->caps.features_b & b_bit) != 0);
 	UNLOCK(dev);
 	return ok;
 }

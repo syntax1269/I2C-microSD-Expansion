@@ -2,6 +2,34 @@
 
 All notable changes to the CircuitPython host library are documented here.
 
+## [1.0.17] - 2026-12-05
+
+### Fixed
+
+- **A bitmap-A bit above 15 could be answered from bitmap B.** `supports()`
+  picks the bitmap from the mask magnitude, and bitmap A's bits 24-27 are
+  numerically bitmap B's 8-11, so `supports(1 << 24)` tested B8 (`EXFAT`) and
+  `supports(caps.FILE_CRC32_RESULT)` would have answered `NEO_LOOP`. Measured in
+  hardware testing: an A24-only frame returned false, a B8-only frame returned true, and
+  the module's own frame lost `COPY_PROGRESS` (A27) to reserved B11.
+
+### Added
+
+- **`supports_a()` / `supports_b()`.** Bitmap A bits 16..31 are named
+  by `supports_a(1 << 24)` etc.; `supports_b(1 << 8)` reaches
+  bitmap B without the `1<<16` offset. `supports()`
+  keeps its behaviour (A 0..15, B 16..31) so existing scripts run unchanged.
+
+## [1.0.16] - 2026-12-05
+
+### Fixed
+
+- **Capability-map documentation corrected (N-002).** Bitmap B bit 22 is
+  `UTF8_NAMES` and is clear on current firmware (v18.12.81, v19.9.2); `NEO_LOOP` lives on bit 26, not 22, and the module advertises
+  `CARD_PRESENT` on bitmap A bit 24. Frames up to v18.12.80 got both wrong, so a
+  script that read them could believe a UTF-8 open would work. `supports()`
+  remains advisory: banner identifies the firmware, frame describes features.
+
 ## [1.0.15] - 2026-12-04
 
 ### Fixed

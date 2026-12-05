@@ -28,13 +28,17 @@ instance by design.
 ## Feature bits
 
 Command bits: `MICROSDEXP_CAP_RENAME`, `MICROSDEXP_CAP_ATOMIC_REPLACE`,
-`MICROSDEXP_CAP_SEEK`, `MICROSDEXP_CAP_TELL`, `MICROSDEXP_CAP_CRC16`,
-`MICROSDEXP_CAP_CRC32`, `MICROSDEXP_CAP_COPY_PROGRESS`.
+`MICROSDEXP_CAP_SEEK`, `MICROSDEXP_CAP_TELL`, `MICROSDEXP_CAP_CRC16`, and -
+for bitmap A bits 16 and above - `MICROSDEXP_CAPA_CARD_PRESENT`,
+`MICROSDEXP_CAPA_FILE_CRC32_BEGIN`, `MICROSDEXP_CAPA_FILE_CRC32_RESULT`,
+`MICROSDEXP_CAPA_COPY_PROGRESS`.
 
 Algorithm and mode bits: `MICROSDEXP_CAPB_PKT_CRC16`,
 `MICROSDEXP_CAPB_FILE_CRC32`, `MICROSDEXP_CAPB_TWO_OPEN_FILES`,
 `MICROSDEXP_CAPB_EXFAT`.
 
-The two bitmaps are offset from each other; `microsdexp_supports()` routes a bit
-to the correct bitmap, so always test through it rather than shifting bits
-yourself.
+`microsdexp_supports()` resolves its argument by magnitude: below `1 << 16` it
+reads bitmap A, at or above it reads bitmap B with the index shifted down by
+16. Bitmap A's bits 24-27 are numerically bitmap B's 8-11, so a plain mask
+cannot express them: use `microsdexp_supports_a()` with the `MICROSDEXP_CAPA_*`
+names for those, and `microsdexp_supports_b()` for bitmap B without the offset.

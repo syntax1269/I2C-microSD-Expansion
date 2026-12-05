@@ -2,6 +2,34 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.18] - 2026-12-05
+
+### Fixed
+
+- **A bitmap-A bit above 15 could be answered from bitmap B.** `supports()`
+  picks the bitmap from the mask magnitude, and bitmap A's bits 24-27 are
+  numerically bitmap B's 8-11, so `supports(1 << 24)` tested B8 (`EXFAT`) and
+  `supports(caps.FILE_CRC32_RESULT)` would have answered `NEO_LOOP`. Measured in
+  hardware testing: an A24-only frame returned false, a B8-only frame returned true, and
+  the module's own frame lost `COPY_PROGRESS` (A27) to reserved B11.
+
+### Added
+
+- **`supports_a()` / `supports_b()`.** Bitmap A bits 16..31 are named
+  by `supports_a(1 << 24)` etc.; `supports_b(1 << 8)` reaches
+  bitmap B without the `1<<16` offset. `supports()`
+  keeps its behaviour (A 0..15, B 16..31) so existing scripts run unchanged.
+
+## [1.0.17] - 2026-12-05
+
+### Fixed
+
+- **Capability-map documentation corrected (N-002).** Bitmap B bit 22 is
+  `UTF8_NAMES` (clear on v18.12.81 and v19.9.2, wrongly set by
+  frames up to v18.12.80); `NEO_LOOP` is bit 26, not 22; `CARD_PRESENT` is
+  bitmap A bit 24. Driver behaviour is unchanged — `supports()` is advisory and
+  the `0x0F` banner is the identification source.
+
 ## [1.0.16] - 2026-12-04
 
 ### Fixed

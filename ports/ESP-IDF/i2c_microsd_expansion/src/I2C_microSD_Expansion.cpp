@@ -457,10 +457,22 @@ bool I2CmicroSD::capabilities(Capabilities *out) {
   return true;
 }
 
+// Legacy helper. The mask decides the bitmap: below 1<<16 it is bitmap A, at or
+// above it is bitmap B with a 1<<16 offset. That is why bitmap A bits 16..31
+// cannot be asked here - their values ARE bitmap B's 8..11 - and why they have
+// supportsA() and a type of their own.
 bool I2CmicroSD::supports(uint32_t featureBit) const {
   return _capsOk && ((featureBit < 0x10000UL)
                      ? ((_caps.featuresA & featureBit) != 0)
                      : ((_caps.featuresB & (featureBit >> 16)) != 0));
+}
+
+bool I2CmicroSD::supportsA(CapABit bit) const {
+  return _capsOk && ((_caps.featuresA & static_cast<uint32_t>(bit)) != 0);
+}
+
+bool I2CmicroSD::supportsB(uint32_t bitMask) const {
+  return _capsOk && (bitMask < 0x10000UL) && ((_caps.featuresB & bitMask) != 0);
 }
 
 // Bounded pre-read of opDone. Every wait loop captures the completion

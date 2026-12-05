@@ -42,7 +42,7 @@ few microseconds needed to copy a byte into RAM or stage a response — typicall
 any I²C master must support. A `FORMAT` is a long *operation*, but it does not
 hold SCL low for its duration; poll STATUS for completion. Host-specific
 caveats are covered in
-[Clock stretching on certain host controllers](#clock-stretching-on-certain-host-controllers).
+[Clock stretching and Raspberry Pi hosts](#clock-stretching-and-raspberry-pi-hosts).
 
 ### The two transaction shapes
 
@@ -58,29 +58,30 @@ caveats are covered in
 Some commands (pin control, `SAVEEEPROM`, `FORMAT`, `REBOOT`) take no payload and
 are sent as a bare command byte + STOP.
 
-### Clock stretching on certain host controllers
+### Clock stretching and Raspberry Pi hosts
 
-Some single-board hosts use an I²C controller whose hardware handling of clock
-stretching has a **silicon bug**. A stretching slave such as this module can
-yield short reads, spurious NACKs or timeouts on those hosts, even though it
-works correctly on other controllers. This is a bug in the host silicon, not
-in the module.
+The I²C host peripheral in **BCM2835 / BCM2836 / BCM2837 / BCM2711** — the
+Broadcom BSC block used by Raspberry Pi 1, 2, 3, 4 and the matching Compute
+Modules — has a **silicon bug** in its hardware handling of clock stretching.
+A stretching slave such as this module can yield short reads, spurious NACKs
+or timeouts on those hosts, even though it works correctly on other
+controllers. This is a bug in the host silicon, not in the module.
 
-- **Hosts with a newer I²C controller:** no workaround needed; those handle
-  clock stretching correctly.
-- **Hosts with the older controller:** switch to the bit-banged software I²C
-  bus by adding this line to the boot configuration file (`/boot/config.txt`,
-  or `/boot/firmware/config.txt` on distributions that moved it), then reboot:
+- **Pi 5 / CM5:** no workaround needed. The RP1 southbridge uses **Synopsys
+  DesignWare I²C** controllers, which handle clock stretching correctly.
+- **Pi 4 and earlier:** switch to the bit-banged software I²C bus by adding
+  this line to `/boot/config.txt` (Raspberry Pi OS Bookworm and later:
+  `/boot/firmware/config.txt`), then reboot:
 
   ```ini
   dtoverlay=i2c-gpio
   ```
 
-  The `i2c-gpio` driver is not affected by the hardware bug. It uses pins 2
-  (SDA) and 3 (SCL) of the SoC's own GPIO numbering by default; if the
-  hardware bus is also enabled, either disable it with `dtparam=i2c_arm=off`
-  or move the software bus to other pins. After rebooting, re-scan with
-  `i2cdetect` and point your code at the new `/dev/i2c-N` device.
+  The `i2c-gpio` driver is not affected by the Broadcom bug. It uses BCM pins
+  2 (SDA) and 3 (SCL) by default; if the hardware bus is also enabled, either
+  disable it with `dtparam=i2c_arm=off` or move the software bus to other pins.
+  After rebooting, re-scan with `i2cdetect` and point your code at the new
+  `/dev/i2c-N` device.
 
 ## 2. Command map
 

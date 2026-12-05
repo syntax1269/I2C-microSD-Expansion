@@ -78,13 +78,19 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_CAP_SEEK            (1UL << 2)
 #define MICROSDEXP_CAP_TELL            (1UL << 3)
 #define MICROSDEXP_CAP_CRC16           (1UL << 4)
-#define MICROSDEXP_CAP_CRC32           (1UL << 25)
-#define MICROSDEXP_CAP_COPY_PROGRESS   (1UL << 27)
+/* Bitmap A bits 16..31 cannot be expressed through microsdexp_supports(): a mask
+ * at or above 1<<16 means bitmap B there, and bitmap A's 24..27 are numerically
+ * bitmap B's 8..11. Pass these to microsdexp_supports_a() instead. */
+#define MICROSDEXP_CAPA_CARD_PRESENT      (1UL << 24)  /* CMD 0x39 */
+#define MICROSDEXP_CAPA_FILE_CRC32_BEGIN  (1UL << 25)  /* CMD 0x54 */
+#define MICROSDEXP_CAPA_FILE_CRC32_RESULT (1UL << 26)  /* CMD 0x55 */
+#define MICROSDEXP_CAPA_COPY_PROGRESS     (1UL << 27)  /* CMD 0x56 */
 #define MICROSDEXP_CAPB_PKT_CRC16      (1UL << 16)
 #define MICROSDEXP_CAPB_FILE_CRC32     (1UL << 17)
-#define MICROSDEXP_CAPB_UTF8_NAMES     (1UL << 22)  /* non-ASCII UTF-8 paths */
+#define MICROSDEXP_CAPB_UTF8_NAMES     (1UL << 22)  /* reserved: no firmware sets it yet */
 #define MICROSDEXP_CAPB_TWO_OPEN_FILES (1UL << 23)
 #define MICROSDEXP_CAPB_EXFAT          (1UL << 24)
+#define MICROSDEXP_CAPB_NEO_LOOP       (1UL << 26)  /* bit-bang profile 0x03 */
 
 // Module expansion pin IDs.
 #define MICROSDEXP_PIN_PA0 0
@@ -215,6 +221,9 @@ bool microsdexp_file_open(struct microsdexp_dev *dev);
 bool microsdexp_status(struct microsdexp_dev *dev, struct microsdexp_status *out);
 bool microsdexp_capabilities(struct microsdexp_dev *dev, struct microsdexp_caps *out);
 bool microsdexp_supports(struct microsdexp_dev *dev, uint32_t feature_bit);
+/* Bitmap A bits 16..31 (wire numbering) and bitmap B by its own bit numbers. */
+bool microsdexp_supports_a(struct microsdexp_dev *dev, uint32_t a_bit);
+bool microsdexp_supports_b(struct microsdexp_dev *dev, uint32_t b_bit);
 bool microsdexp_card_present(struct microsdexp_dev *dev);
 bool microsdexp_card_info(struct microsdexp_dev *dev, struct microsdexp_card_info *out);
 bool microsdexp_volume_name(struct microsdexp_dev *dev, char *buf, size_t len);

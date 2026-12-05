@@ -7,7 +7,7 @@ All notable changes to the MicroPython port are documented here.
 ### Fixed
 
 - **`version()` raised `AttributeError` on builds without `str.splitlines`.**
-  The banner check called `text.splitlines()`, which some builds do not
+  The banner check called `text.splitlines()`, which the ESP8266 build does not
   implement, so the call died with `AttributeError: 'str' object has no
   attribute 'splitlines'` instead of returning the banner. It now normalises
   CR/CRLF and uses `split("

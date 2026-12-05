@@ -568,6 +568,27 @@ class I2CmicroSD:
             return bool(self._caps.features_a & bit)
         return bool(self._caps.features_b & (bit >> 16))
 
+    def supports_a(self, bit):
+        """True if a bitmap-A bit is set, in wire numbering.
+
+        Bitmap A spans bits 0..31, so supports_a(1 << 24) is CARD_PRESENT and
+        supports_a(1 << 27) is COPY_PROGRESS. supports() cannot answer these
+        above bit 15: their values are bitmap B's 8..11.
+        """
+        if not self._caps_ok and not self._query_capabilities():
+            return False
+        return bool(self._caps.features_a & bit)
+
+    def supports_b(self, bit):
+        """True if a bitmap-B bit is set, by its own bit number.
+
+        supports_b(1 << 8) is EXFAT and supports_b(1 << 10) is NEO_LOOP - no
+        1<<16 offset, which is what supports() applies to reach bitmap B.
+        """
+        if not self._caps_ok and not self._query_capabilities():
+            return False
+        return bool(self._caps.features_b & bit)
+
     def _op_done_before(self):
         """Completion baseline for the next operation (protocol 5).
 

@@ -468,7 +468,10 @@ exception: it uses its own long, unscaled budget.
 | `throughput` | Transfer-rate measurement with a byte-identical check |
 
 Each sample ships overlays for `nucleo_f103rb` and `esp32_devkitc_wroom`; copy
-one to `boards/<your-board>.overlay` and adapt the bus label.
+one to `boards/<your-board>.overlay` and adapt the bus label. `quickstart` also
+ships `esp32s3_devkitc_procpu` (SDA=IO2, SCL=IO1, console on the S3's
+USB-Serial-JTAG), which is the reference for moving I2C0 pins with `pinctrl-0`
+and for boards whose UART is not wired.
 
 ## Kconfig
 

@@ -4,11 +4,33 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.3
+
+- Add `microsdexp_supports_a()` / `microsdexp_supports_b()` and the
+  `MICROSDEXP_CAPA_*` names. `microsdexp_supports()` resolves its argument by
+  magnitude, and bitmap A's bits 24-27 are numerically bitmap B's 8-11, so an
+  A-high request was answered from bitmap B (the module's `COPY_PROGRESS` read as
+  false). `MICROSDEXP_CAP_CRC32` and `MICROSDEXP_CAP_COPY_PROGRESS` are replaced
+  by `MICROSDEXP_CAPA_FILE_CRC32_BEGIN` and `MICROSDEXP_CAPA_COPY_PROGRESS`.
+
+## v1.0.2
+
+- Add `MICROSDEXP_CAPB_NEO_LOOP` (bitmap B, bit 26) for the bit-bang NeoPixel
+  loop profile. Firmware up to v18.12.80 reported it on bit 22, which the
+  header reserves for `UTF8_NAMES`; v18.12.81 and v19.9.2 use
+  bit 26, so `microsdexp_supports()` now answers correctly on current firmware.
+- Correct the `UTF8_NAMES` note: it is clear on every firmware the 0x45 frame
+  reports from v18.12.81 / v19.9.2 (frames up to v18.12.80 set
+  it without implementing non-ASCII paths — N-002).
+- `samples/capabilities` prints `neoLoop` alongside `exFAT` and the raw bitmaps.
+
 ## v1.0.1
 
 - Add `MICROSDEXP_CAPB_UTF8_NAMES` (bitmap B, bit 22), the bit a firmware sets
   once its FAT layer accepts non-ASCII UTF-8 paths. Every shipping firmware
-  clears it (v18.12.80 included), so such a path still fails to open; query it
+  clears it as of v18.12.81 / v19.9.2 (frames up to v18.12.80
+  set it while refusing the path - corrected in v1.0.2), so such a path still
+  fails to open; query it
   with `microsdexp_supports()` rather than assuming it from the module model. No
   wire change.
 

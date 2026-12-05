@@ -66,10 +66,12 @@ int main(void)
 		 * driver's supports() helper knows which bitmap to test, so
 		 * always ask through it rather than shifting bits yourself.
 		 */
-		LOG_INF("pins=%u cardDetect=%u exFAT=%s",
+		LOG_INF("pins=%u cardDetect=%u exFAT=%s neoLoop=%s",
 			caps.expansion_pin_count, caps.card_detect_present,
 			microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT) ? "yes"
-									: "no");
+									: "no",
+			microsdexp_supports(&sd, MICROSDEXP_CAPB_NEO_LOOP) ? "yes"
+									  : "no");
 	}
 
 	/*

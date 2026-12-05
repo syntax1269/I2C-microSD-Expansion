@@ -14,16 +14,16 @@ classic ESP32 devkit pins and only the *default*: on a board that does not break
 them out, pass the wiring you use at build time.
 
 **Wiring overrides.** `main/CMakeLists.txt` turns these into compile
-definitions; the ESP32-S3 Super Mini bench in this project runs
+definitions; the ESP32-S3 Super Mini board used in this project runs
 
 ```sh
 idf.py set-target esp32s3
 idf.py -DMICROSDEXAMPLE_SDA=2 -DMICROSDEXAMPLE_SCL=1 build flash monitor
 ```
 
-because that board wires the module to **SDA = IO2, SCL = IO1** and has no
-usable GPIO21/22 at all — `Wire.begin()` on 21/22 fails outright there. A pin
-probe on the bench reports `ack6E=1` on IO2/IO1 and `begin=FAIL` on 21/22.
+because that wiring puts the module on **SDA = IO2, SCL = IO1**, and a board
+with no usable GPIO21/22 fails `Wire.begin()` on those pins outright. The app
+logs the pins it was built with, so a capture shows which wiring was used.
 
 **Run**
 

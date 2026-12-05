@@ -1,0 +1,52 @@
+/*
+ * I2C microSD Expansion on the ESP32-S3-DevKitC.
+ *
+ * Two things differ from the board defaults this port relied on elsewhere:
+ *
+ *   - The board's i2c0_default group puts SDA on GPIO1 and SCL on GPIO2. The
+ *     module wiring here is the other way round (SDA=IO2,
+ *     SCL=IO1, as the sample documents), so i2c0 gets its
+ *     own pinctrl state rather than the board's.
+ *   - The board chooses uart0 as zephyr,console, and uart0 lives on GPIO43/44,
+ *     which are not wired to the host here.
+ *     The S3's own USB-Serial-JTAG is the port the host does see, so the
+ *     console moves there.
+ */
+
+#include <zephyr/dt-bindings/pinctrl/esp32s3-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,console = &usb_serial;
+		zephyr,shell-uart = &usb_serial;
+	};
+};
+
+&pinctrl {
+	i2c0_module: i2c0_module {
+		group1 {
+			pinmux = <I2C0_SDA_GPIO2>,
+				 <I2C0_SCL_GPIO1>;
+			bias-pull-up;
+			drive-open-drain;
+			output-high;
+		};
+	};
+};
+
+/* USB-Serial-JTAG: the CDC-ACM console on the native USB port. */
+&usb_serial {
+	status = "okay";
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <100000>;
+	pinctrl-0 = <&i2c0_module>;
+	pinctrl-names = "default";
+
+	microsdexp: microsd-expansion@6e {
+		compatible = "syntax1269,i2c-microsd-expansion";
+		reg = <0x6E>;
+	};
+};
