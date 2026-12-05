@@ -6,7 +6,7 @@
     "arduino": {
       "directory": "Arduino",
       "repository": "syntax1269/I2C-microSD-Expansion_Arduino",
-      "version": "0.1.53",
+      "version": "0.1.54",
       "language": "C++",
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v"
@@ -40,7 +40,7 @@
     "esp_idf": {
       "directory": "ESP-IDF",
       "repository": "syntax1269/I2C_microSD_Expansion_ESP-IDF",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "language": "C++",
       "channel": "ESP Component Registry",
       "tag_prefix": "ports/ESP-IDF/v"
@@ -48,7 +48,7 @@
     "zephyr": {
       "directory": "Zephyr",
       "repository": "syntax1269/I2C_microSD_Expansion_Zephyr",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "language": "C",
       "channel": "Zephyr module",
       "tag_prefix": "ports/Zephyr/v"

@@ -82,6 +82,7 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_CAP_COPY_PROGRESS   (1UL << 27)
 #define MICROSDEXP_CAPB_PKT_CRC16      (1UL << 16)
 #define MICROSDEXP_CAPB_FILE_CRC32     (1UL << 17)
+#define MICROSDEXP_CAPB_UTF8_NAMES     (1UL << 22)  /* non-ASCII UTF-8 paths */
 #define MICROSDEXP_CAPB_TWO_OPEN_FILES (1UL << 23)
 #define MICROSDEXP_CAPB_EXFAT          (1UL << 24)
 

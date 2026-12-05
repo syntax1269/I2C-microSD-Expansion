@@ -62,6 +62,7 @@ enum : uint32_t {
 enum : uint32_t {
   MICROSDEXP_CAPB_PKT_CRC16      = (1UL << 16),
   MICROSDEXP_CAPB_FILE_CRC32     = (1UL << 17),
+  MICROSDEXP_CAPB_UTF8_NAMES     = (1UL << 22),  // firmware takes non-ASCII UTF-8 paths
   MICROSDEXP_CAPB_TWO_OPEN_FILES = (1UL << 23),
   MICROSDEXP_CAPB_EXFAT          = (1UL << 24)
 };

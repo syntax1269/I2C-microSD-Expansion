@@ -280,7 +280,9 @@ class TestFileApi(unittest.TestCase):
         r.close()
 
     def test_non_ascii_path_roundtrip(self):
-        # Protocol 9.1: non-ASCII names are UTF-8 on the wire, never rejected.
+        # Protocol 9.1: non-ASCII names are UTF-8 on the wire and are never
+        # rejected by the host; the module answers ERR_OPEN until it advertises
+        # bitmap B bit 22 (UTF8_NAMES).
         microSDexp, bus = make_device()
         name = "di\u00e1-with-acute.txt"
         payload = b"utf-8 name\n"

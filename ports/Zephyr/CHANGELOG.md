@@ -4,6 +4,14 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.1
+
+- Add `MICROSDEXP_CAPB_UTF8_NAMES` (bitmap B, bit 22), the bit a firmware sets
+  once its FAT layer accepts non-ASCII UTF-8 paths. Every shipping firmware
+  clears it (v18.12.80 included), so such a path still fails to open; query it
+  with `microsdexp_supports()` rather than assuming it from the module model. No
+  wire change.
+
 ## v1.0.0
 
 - Initial native Zephyr C driver (Zephyr 3.7 LTS baseline).

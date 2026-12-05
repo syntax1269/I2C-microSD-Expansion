@@ -1,7 +1,11 @@
 # File operations
 
-One active file per `struct microsdexp_dev`. Paths are UTF-8 with no silent
-truncation; `CONFIG_MICROSDEXP_PATH_MAX` bounds the length.
+One active file per `struct microsdexp_dev`. Paths are byte strings with no
+silent truncation; `CONFIG_MICROSDEXP_PATH_MAX` bounds the length. The driver
+sends non-ASCII bytes as UTF-8 and never rejects them itself, but the module's
+FAT layer only takes them once it advertises `MICROSDEXP_CAPB_UTF8_NAMES`
+(bitmap B, bit 22) — every shipping firmware answers `OPEN` → `ERR_OPEN` while
+that bit is clear. See the protocol reference §9.1.
 
 ## One-shot helpers
 

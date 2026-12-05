@@ -5,12 +5,12 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.53 | Arduino Library Manager |
+| Arduino | C++ | 0.1.54 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.15 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.16 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.3 | Python package |
-| ESP-IDF | C++ | 0.1.0 | ESP Component Registry |
-| Zephyr | C | 1.0.0 | Zephyr module |
+| ESP-IDF | C++ | 0.1.1 | ESP Component Registry |
+| Zephyr | C | 1.0.1 | Zephyr module |
 
 ## Protocol
 
@@ -25,6 +25,30 @@ only in host language, package layout and API naming.
 The module and every library use the same command set, STATUS frame, error codes,
 path rules and timeout scaling. See the
 [protocol reference](Protocol-Reference.md).
+
+## File names
+
+Paths are FAT names: `/` separates components, an entry can carry an 8.3 short
+name and a long name at once, and a component is limited to the module's reported
+`max_name_bytes` (protocol reference §9.1–§9.2).
+
+The module's FAT layer is byte-ASCII, so host and module do not agree on the full
+character set while `UTF8_NAMES` (bitmap B, bit 22) is clear — which is the case
+for every firmware shipping today, v18.12.80 included:
+
+| Situation | Behaviour |
+|---|---|
+| ASCII path, 8.3 or long | works |
+| Path containing a byte ≥ 0x80 | the host puts the bytes on the wire unchanged; the module answers `OPEN` → `ERR_OPEN` |
+| Listing an entry that contains such a character | `LIST_DIR` renders the character as `?` |
+
+The libraries never transliterate: they send the bytes exactly as given and report
+the refusal as a failed open (`OPEN_FAIL` or the port's equivalent). Two
+consequences: names the module creates are always ASCII, and a card written by a
+phone or a desktop can hold entries the module cannot open until the firmware
+sets the bit. The bit is reserved for that change — the AVR64DD20 firmware is the
+intended carrier — so test it with `supports()` instead of assuming it from the
+module model.
 
 ## API naming
 

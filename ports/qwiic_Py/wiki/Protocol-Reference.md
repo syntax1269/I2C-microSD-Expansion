@@ -369,11 +369,18 @@ Bitmap B, algorithms, modes and features that are not commands:
 |---|---|
 | 16 | packet CRC-16 |
 | 17 | file CRC-32 |
+| 22 | `UTF8_NAMES` — paths may carry non-ASCII UTF-8 bytes |
 | 23 | two open files |
 | 24 | exFAT |
 
 Reserved bits read `0` and must be ignored, so a host that tests only the bits it
 knows keeps working against newer firmware.
+
+`UTF8_NAMES` (bitmap B bit 22) reports whether the module's FAT layer accepts
+non-ASCII bytes as UTF-8. Every firmware shipping today — v18.12.80 included —
+leaves it clear, and while it is clear a path containing a byte ≥ 0x80 fails
+`OPEN` with `ERR_OPEN`. Test the bit rather than infer the capability from the
+module model: the AVR64DD20 firmware is the intended carrier for this change.
 
 ### PIN_MODE_READ (`0x1E`)
 
@@ -427,7 +434,7 @@ no case folding, no separator rewriting, no short-name generation.
 | Root | Implicit, and a leading `/` is optional: `DIR/FILE` and `/DIR/FILE` address the same entry. |
 | Directory marker | A trailing `/` means directory: `LOGS` and `LOGS/` address the same directory. |
 | Length | At most the module's reported `max_path` — 259 bytes on current firmware — not counting the NUL. Hosts reject an overlong path before any I²C traffic. |
-| Encoding | Bytes pass through untouched. Non-ASCII names are UTF-8 on the wire and are not transliterated or Unicode-normalised. |
+| Encoding | Hosts pass bytes through untouched and never transliterate or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 22) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
 | Empty path | Rejected by the host (`OPEN`/`INVALID`) without bus traffic. |
 | Dot segments | `.` and `..` are not resolved by the host and are not part of the contract; build paths from the card root. |
 
@@ -451,6 +458,12 @@ the Arduino `Tinyi2cStorage` build — reaches a long-named file.
 Because it is derived, an alias is not stable: renaming or deleting a file frees
 a number that the next file created in that directory can claim. Never cache an
 alias, write it into a config file, or rely on it across power cycles.
+
+A listed name is only as good as the module's name handling. While `UTF8_NAMES`
+(bitmap B bit 22) is clear — every v18 firmware — `LIST_DIR` renders a character
+at or above 0x80 as `?`, so a name read back from a listing is not always a name
+that can be opened. Build paths from names the module itself created, or from
+ASCII you chose.
 
 ### 9.3 Case
 

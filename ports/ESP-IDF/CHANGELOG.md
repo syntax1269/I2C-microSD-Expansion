@@ -4,6 +4,17 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-05
+
+### Added
+
+- **`MICROSDEXP_CAPB_UTF8_NAMES` — bitmap B, bit 22.** The protocol bit a
+  firmware sets once its FAT layer accepts non-ASCII UTF-8 paths. Every shipping
+  firmware (v18.12.80 included) clears it, so a path containing a byte >= 0x80
+  still fails with the component's open error (`ERR_OPEN` on the wire); query it
+  with `supports()` rather than assuming the capability from the module model. No
+  wire change.
+
 ## [0.1.0] — initial public release
 
 ### Added
