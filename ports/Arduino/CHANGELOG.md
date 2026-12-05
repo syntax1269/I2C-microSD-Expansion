@@ -4,6 +4,31 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.53] - 2026-12-04
+
+### Fixed
+
+- **`listDir()` no longer reports a false empty directory right after a failed
+  open.** The module latches an error and clears it by consuming the next
+  operation, throwing that operation's result away, so a listing submitted
+  straight after a failed `openRead()` came back with zero entries and
+  `MICROSDEXP_OPEN_FAIL` although the directory was intact (measured on COM6 at
+  400 kHz and COM7 at 1 MHz). `listDir()` now reads STATUS first and, when the
+  module still reports `ST_ERROR`, returns 0 with the refusal instead of
+  submitting a listing whose completion accounting cannot be trusted. The
+  next `listDir()` after any successful operation lists normally. A throwaway
+  listing would hide the failure entirely, but on the ATmega328P it can block
+  for tens of seconds waiting on an operation the module already swallowed, so
+  the AVR path reports rather than retries.
+
+### Documentation
+
+- The README states the AVR `requestFrom()` ceiling: `Wire` cannot return more
+  than 32 bytes in one transfer, firmware v18.12.80's banner is exactly 32 bytes
+  including its final newline so it arrives complete here, and a longer banner
+  would need the chunked read the `Tinyi2cStorage` build already performs. The
+  old text suggested a 96-byte buffer without mentioning the cap.
+
 ## [0.1.52] - 2026-11-23
 
 ### Added

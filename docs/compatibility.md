@@ -5,10 +5,10 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.52 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.14 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.15 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.2 | Python package |
+| Arduino | C++ | 0.1.53 | Arduino Library Manager |
+| CircuitPython | Python | 1.0.15 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.16 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.3 | Python package |
 | ESP-IDF | C++ | 0.1.0 | ESP Component Registry |
 | Zephyr | C | 1.0.0 | Zephyr module |
 

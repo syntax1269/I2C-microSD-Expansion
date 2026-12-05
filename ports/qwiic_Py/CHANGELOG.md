@@ -2,6 +2,38 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.16] - 2026-12-04
+
+### Fixed
+
+- **The driver no longer crashes in its constructor on CircuitPython.**
+  `_ErrorSlot.__set__` recorded the error through `obj.__dict__[name]`, and
+  CircuitPython exposes an instance `__dict__` as a read-only mapping, so
+  construction raised `TypeError` where CPython happened to accept it. The
+  descriptor and the `sticky_error` / `clear_error()` paths now use
+  `setattr`/`getattr`, and the new `test_error_slot_needs_no_instance_dict`
+  drives the descriptor against a `__slots__` host that has no `__dict__`.
+- **A failed STATUS pre-read no longer reads as a completed operation.** Seven
+  sites baselined `op_done` with `0` when the read returned `None`, so a later
+  nonzero `op_done` satisfied the wait and a transient bus error was reported as
+  success. `_op_done_before()` returns `None` and each caller aborts with its own
+  failure value; `test_done_before_aborts_on_status_failure` asserts that no
+  non-STATUS byte reaches the bus.
+- **`list_dir()` straight after a failed open returns the directory again.**
+  The module latches an error and clears it by consuming the next operation, so
+  a listing submitted immediately after a failed `open()` came back empty with
+  `last_error` left `OK` (N-003). When STATUS reports `ST_ERROR`, `list_dir()`
+  spends the clearing operation on a throwaway listing of `/` and then lists the
+  requested path.
+- **`adc_pin()` and `card_present()` no longer raise on a bus error.**
+  `_read()` returns `None` when the transfer fails, and both took `len()` of it
+  before checking, so a NACK surfaced as `TypeError` instead of `INVALID`. Both
+  now guard `buf is None`, matching `temperature_k()` and `adc_pa5()`.
+
+### Changed
+
+- Removed the unused `MicroSDExpFile.nil` attribute.
+
 ## [1.0.15] - 2026-12-04
 
 ### Fixed

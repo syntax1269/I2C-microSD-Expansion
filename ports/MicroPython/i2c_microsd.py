@@ -19,7 +19,7 @@ Usage::
 from machine import I2C  # noqa: F401 - re-exported for convenience
 import time
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -70,7 +70,7 @@ CMD_ADC_READ_PB3  = 0x19
 CMD_SAVEEEPROM    = 0x1A
 CMD_PIN_STATE_READ = 0x1C
 CMD_FORMAT        = 0x28
-CMD_REBOOT        = 0x2F  # same wire byte as reboot() sends below
+CMD_REBOOT        = 0x2F
 CMD_BITBANG_SET_MODE = 0x2B
 CMD_BITBANG_BUFFER  = 0x2C
 CMD_BITBANG_EXECUTE = 0x2D
@@ -117,6 +117,10 @@ ST_ERR_OVERFLOW = 6
 
 # listDir stream terminator
 LIST_END = 0xFF
+# Membership test for the terminator. `LIST_END in buf` is not usable on
+# hardware: MicroPython raises NotImplementedError for an int tested against a
+# bytes/bytearray, while CPython accepts it.
+LIST_END_BYTE = b"\xff"
 
 # ---- CARD_INFO.fat_type values --------------------------------------------
 FAT_NONE = 0
@@ -293,12 +297,15 @@ class _ErrorSlot:
     def __get__(self, obj, objtype=None):
         if obj is None:
             return self
-        return obj.__dict__.get("_last_error_value", MicroSDExpError.OK)
+        return getattr(obj, "_last_error_value", MicroSDExpError.OK)
 
     def __set__(self, obj, value):
-        obj.__dict__["_last_error_value"] = value
+        # Plain attribute access, never obj.__dict__[name]: MicroPython builds
+        # differ on whether an instance __dict__ is writable, so the descriptor
+        # must not depend on it.
+        setattr(obj, "_last_error_value", value)
         if value != MicroSDExpError.OK:
-            obj.__dict__["_sticky_error"] = value
+            setattr(obj, "_sticky_error", value)
 
 
 class I2CmicroSD:
@@ -421,7 +428,23 @@ class I2CmicroSD:
         self.last_error = MicroSDExpError.OK if b[0] else MicroSDExpError.NO_CARD
         return bool(b[0])
 
-    def _wait_op(self, done_before, timeout_ms=5000):
+    def _op_done_before(self):
+        """Completion baseline for the next operation (protocol §5).
+
+        The module advances ``op_done`` when an operation finishes, so a wait
+        compares against the value read *before* submitting. Returns ``None``
+        when that pre-read fails: substituting 0 would let a later nonzero
+        ``op_done`` look like THIS operation's completion, turning a transient
+        read error into a false success (D1).
+        """
+        st = self.read_status()
+        if st is None:
+            return None
+        return st.op_done
+
+    def _wait_op(self, done_before, timeout_ms=None):
+        if timeout_ms is None:
+            timeout_ms = self.scale_timeout(OP_TIMEOUT_MS)
         start = time.ticks_ms()
         while time.ticks_diff(time.ticks_ms(), start) < timeout_ms:
             st = self.read_status()
@@ -436,6 +459,34 @@ class I2CmicroSD:
             time.sleep_ms(self.poll_ms)
         self.last_error = MicroSDExpError.TIMEOUT
         return -1
+
+    def bus_hz(self):
+        """Current bus clock in Hz, or 0 when the driver does not report one."""
+        freq = getattr(self.i2c, "freq", None)
+        if freq is None:
+            return 0
+        try:
+            return int(freq())
+        except Exception:
+            return 0
+
+    def scale_timeout(self, base_ms):
+        """Scale a timeout for the bus clock (protocol §8).
+
+        ``base * 100000 / scl_hz``, never shorter than ``base``, doubled below
+        50 kHz and capped at 120 s. ``FORMAT`` keeps its own unscaled budget.
+        """
+        hz = self.bus_hz()
+        if hz <= 0:
+            return base_ms
+        scaled = base_ms * 100000 // hz
+        if scaled < base_ms:
+            scaled = base_ms
+        if hz < 50000 and scaled < base_ms * 2:
+            scaled = base_ms * 2
+        if scaled > 120000:
+            scaled = 120000
+        return scaled
 
     def _clear_error(self):
         """Send CLOSE to clear a module-side ERROR after a failed command.
@@ -558,7 +609,7 @@ class I2CmicroSD:
                 return b""
             self._read_started = True
         out = bytearray()
-        deadline = time.ticks_ms() + 5000
+        deadline = time.ticks_ms() + self.scale_timeout(OP_TIMEOUT_MS)
         while len(out) < n and time.ticks_diff(deadline, time.ticks_ms()) > 0:
             st = self.read_status()
             if st is None:
@@ -581,7 +632,7 @@ class I2CmicroSD:
 
     def sync(self):
         target = self._base_written + self._written
-        deadline = time.ticks_ms() + 15000
+        deadline = time.ticks_ms() + self.scale_timeout(COMMIT_TIMEOUT_MS)
         while time.ticks_diff(deadline, time.ticks_ms()) > 0:
             st = self.read_status()
             if st is None:
@@ -650,7 +701,7 @@ class I2CmicroSD:
 
     def reboot(self):
         self._caps_ok = False
-        return self._write(0x2F, None, True)
+        return self._write(CMD_REBOOT, None, True)
 
     # ---- general helpers and error state -------------------------------------
     @property
@@ -661,12 +712,12 @@ class I2CmicroSD:
     @property
     def sticky_error(self):
         """First error since clear_error(); OK if no failure was recorded."""
-        return self.__dict__.get("_sticky_error", MicroSDExpError.OK)
+        return getattr(self, "_sticky_error", MicroSDExpError.OK)
 
     def clear_error(self):
         """Reset both last_error and sticky_error to OK."""
         self.last_error = MicroSDExpError.OK
-        self.__dict__["_sticky_error"] = MicroSDExpError.OK
+        setattr(self, "_sticky_error", MicroSDExpError.OK)
 
     @property
     def file_open(self):
@@ -700,8 +751,9 @@ class I2CmicroSD:
         payload = self._path_bytes(path)
         if payload is None:
             return (100, 0)
-        before = self.read_status()
-        done_before = before.op_done if before is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return (102, 0)   # STATUS pre-read failed: no baseline, no submission
         if not self._write(CMD_FILENAME, payload):
             return (100, 0)
         if not self._write(cmd):
@@ -779,8 +831,9 @@ class I2CmicroSD:
         payload = self._path_bytes(path)
         if payload is None or max_entries == 0:
             return []
-        before = self.read_status()
-        done_before = before.op_done if before is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return []
         if not self._write(CMD_FILENAME, payload):
             return []
         if not self._write(CMD_LIST_DIR):
@@ -789,7 +842,7 @@ class I2CmicroSD:
             return []
 
         buf = bytearray()
-        deadline = time.ticks_ms() + 30000
+        deadline = time.ticks_ms() + self.scale_timeout(COMMIT_TIMEOUT_MS)
         while True:
             st = self.read_status()
             if st is None:
@@ -802,7 +855,7 @@ class I2CmicroSD:
                 data = self._read(CMD_READ, min(st.tx_avail, 256))
                 if data:
                     buf += data
-            if LIST_END in buf or st.state == ST_COMPLETE:
+            if buf.find(LIST_END_BYTE) >= 0 or st.state == ST_COMPLETE:
                 break
             if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
                 self.last_error = MicroSDExpError.TIMEOUT
@@ -1074,8 +1127,9 @@ class I2CmicroSD:
         if mode > 1:
             self.last_error = MicroSDExpError.INVALID
             return False
-        before = self.read_status()
-        done_before = before.op_done if before is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
         if not self._write(CMD_FORMAT, bytes([mode & 0xFF])):
             return False
         # A full FAT rebuild takes tens of seconds on a large card.
@@ -1362,8 +1416,9 @@ class I2CmicroSD:
         return True
 
     def _append_chunk(self, data):
-        before = self.read_status()
-        done_before = before.op_done if before is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
         if not self._write(CMD_FILENAME, self._path_bytes(self._append_path)):
             return False
         if not self._write(CMD_APPEND_FILE, bytes(data)):
@@ -1400,7 +1455,6 @@ class MicroSDExpFile:
         self._microSDexp = microSDexp
         self._open = True
         self.mode = mode_code  # 0=r, 1=w, 2=a
-        self.nil = False
 
     @property
     def microSDexp(self):

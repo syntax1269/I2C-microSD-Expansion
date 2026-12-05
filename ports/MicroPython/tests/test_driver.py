@@ -414,6 +414,80 @@ def test_path_length_boundary():
     assert sd.last_error == MicroSDExpError.INVALID
 
 
+def test_error_slot_needs_no_instance_dict():
+    """last_error must not need a writable instance __dict__.
+
+    MicroPython builds differ on whether an instance __dict__ can be written
+    through, and CircuitPython's is read-only. A __slots__ host has no
+    __dict__ at all, so any dependence on it fails here on the desktop too.
+    """
+
+    class Host:
+        __slots__ = ("_last_error_value", "_sticky_error")
+
+    slot = i2c_microsd.I2CmicroSD.__dict__["last_error"]
+    host = Host()
+    slot.__set__(host, MicroSDExpError.CARD_ERR)
+    assert slot.__get__(host) == MicroSDExpError.CARD_ERR
+    assert host._sticky_error == MicroSDExpError.CARD_ERR
+
+    clean = Host()
+    slot.__set__(clean, MicroSDExpError.OK)
+    assert slot.__get__(clean) == MicroSDExpError.OK
+    assert not hasattr(clean, "_sticky_error")
+
+
+class _DeadStatusBus:
+    """STATUS reads raise, as a transient bus error does on hardware (D1)."""
+
+    def __init__(self):
+        self.writes = []
+
+    def readfrom_mem(self, addr, cmd, n, addrsize=8):
+        raise OSError(5)
+
+    def readfrom_into(self, addr, buf):
+        raise OSError(5)
+
+    def readfrom(self, addr, n):
+        raise OSError(5)
+
+    def writeto(self, addr, data, stop=True):
+        self.writes.append(bytes(data))
+        return len(data)
+
+
+def test_status_preread_failure_aborts_instead_of_using_zero():
+    """D1: no baseline means no submission, never a guessed op_done = 0."""
+    bus = _DeadStatusBus()
+    sd = I2CmicroSD(bus)
+    assert sd._op_done_before() is None
+    assert sd.list_dir("/") == []
+    assert sd.last_error != MicroSDExpError.OK
+    assert sd.open_read("T.TXT") is False
+    # The whole point: nothing was submitted with a guessed baseline, so the
+    # next nonzero op_done cannot be mistaken for this operation's completion.
+    # (The only bytes on the bus are the STATUS probe itself.)
+    assert [w for w in bus.writes if w[0] != CMD_STATUS] == []
+
+
+def test_timeout_scales_with_bus_clock():
+    """D5: protocol section 8 scaling - floor at base, 2x under 50 kHz, 120 s cap."""
+
+    class _ClockBus:
+        def __init__(self, hz):
+            self.hz = hz
+
+        def freq(self, *args):
+            return self.hz
+
+    assert I2CmicroSD(_ClockBus(100000)).scale_timeout(15000) == 15000
+    assert I2CmicroSD(_ClockBus(50000)).scale_timeout(15000) == 30000
+    assert I2CmicroSD(_ClockBus(40000)).scale_timeout(15000) == 37500
+    assert I2CmicroSD(_ClockBus(10000)).scale_timeout(15000) == 120000
+    assert I2CmicroSD(object()).scale_timeout(15000) == 15000  # no freq(): unscaled
+
+
 if __name__ == "__main__":
     # The publish workflow runs this file directly (no pytest on the job), so
     # discover and call every test_* function here and fail the job loudly.

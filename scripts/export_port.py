@@ -99,7 +99,11 @@ def main() -> int:
 
     if args.list:
         for key, port in ports.items():
-            print(f"{key:14} {port['directory']:14} {port['version']:8} {port['repository']}")
+            # tag_prefix is the manual umbrella tag from the release procedure §9
+            # (ports/<Port>/v<version>); print it so the manifest field is read by
+            # tooling instead of drifting.
+            print(f"{key:14} {port['directory']:14} {port['version']:8} "
+                  f"{port['tag_prefix'] + port['version']:22} {port['repository']}")
         return 0
 
     if args.all and args.port:

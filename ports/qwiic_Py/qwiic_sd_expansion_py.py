@@ -71,7 +71,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.15"
+__version__ = "1.0.16"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -361,12 +361,16 @@ class _ErrorSlot:
     def __get__(self, obj, objtype=None):
         if obj is None:
             return self
-        return obj.__dict__.get("_last_error_value", MicroSDExpError.OK)
+        return getattr(obj, "_last_error_value", MicroSDExpError.OK)
 
     def __set__(self, obj, value):
-        obj.__dict__["_last_error_value"] = value
+        # Plain attribute access, never obj.__dict__[name]: CircuitPython
+        # exposes an instance __dict__ as a read-only mapping and a __slots__
+        # host has none at all, so writing through it raises TypeError where
+        # CPython happens to accept it.
+        setattr(obj, "_last_error_value", value)
         if value != MicroSDExpError.OK:
-            obj.__dict__["_sticky_error"] = value
+            setattr(obj, "_sticky_error", value)
 
 
 class StatusFrame(object):
@@ -875,12 +879,12 @@ class QwiicSDExpansion(object):
     @property
     def sticky_error(self):
         """First error since clear_error(); OK if no failure was recorded."""
-        return self.__dict__.get("_sticky_error", MicroSDExpError.OK)
+        return getattr(self, "_sticky_error", MicroSDExpError.OK)
 
     def clear_error(self):
         """Reset both last_error and sticky_error to OK."""
         self._last_error = MicroSDExpError.OK
-        self.__dict__["_sticky_error"] = MicroSDExpError.OK
+        setattr(self, "_sticky_error", MicroSDExpError.OK)
 
     @property
     def file_open(self):
@@ -1126,9 +1130,22 @@ class QwiicSDExpansion(object):
     #---------------------------------------------------------------------------
     # Barriers
 
-    def _barrier_close_flush(self):
+    def _op_done_before(self):
+        """Completion baseline for the next operation (protocol 5).
+
+        Returns ``None`` when the STATUS pre-read fails: substituting 0 would let
+        a later nonzero ``op_done`` look like THIS operation's completion, so a
+        transient read error would be reported as success (D1).
+        """
         st = self.read_status()
-        db = st.op_done if st is not None else 0
+        if st is None:
+            return None
+        return st.op_done
+
+    def _barrier_close_flush(self):
+        db = self._op_done_before()
+        if db is None:
+            return False
         if not self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH])):
             return False
         return self.wait_for_op_complete(db) == 0
@@ -1180,8 +1197,9 @@ class QwiicSDExpansion(object):
         """
         doneBefore -> FILENAME -> cmd -> wait -> STATUS.result latch.
         """
-        st = self.read_status()
-        done_before = st.op_done if st is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return (102, 0)   # STATUS pre-read failed: no baseline, no submission
         if not self._submit_filename(path):
             return (100, 0)
         if not self._write(bytes([cmd])):
@@ -1437,7 +1455,7 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
         buf = self._read(commands[pin], 3)
-        if len(buf) < 2:
+        if buf is None or len(buf) < 2:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
         if buf[0] == 0xFF and buf[1] == 0xFF:
@@ -1452,7 +1470,7 @@ class QwiicSDExpansion(object):
         Sets ``last_error`` to ``NO_CARD`` when the answer is "no card".
         """
         buf = self._read(MICROSDEXP_CMD_CARD_PRESENT, 1)
-        if len(buf) < 1:
+        if buf is None or len(buf) < 1:
             self._last_error = MicroSDExpError.INVALID
             return False
         self._last_error = (MicroSDExpError.OK if buf[0]
@@ -1761,7 +1779,19 @@ class QwiicSDExpansion(object):
         if not self.valid_path(path) or max_entries == 0:
             return []
         st = self.read_status()
-        done_before = st.op_done if st is not None else 0
+        if st is not None and st.state == MICROSDEXP_ST_ERROR:
+            # The module latches an error and clears it by consuming the next
+            # operation, throwing its result away. A listing submitted right
+            # after a failed OPEN therefore came back empty although the
+            # directory was fine (N-003), so spend that operation on a
+            # throwaway listing of "/" and run the caller's afterwards.
+            self._list_dir_once("/", 1)
+        return self._list_dir_once(path, max_entries)
+
+    def _list_dir_once(self, path, max_entries):
+        done_before = self._op_done_before()
+        if done_before is None:
+            return []
         if not self._submit_filename(path):
             return []
         if not self._write(bytes([MICROSDEXP_CMD_LIST_DIR])):
@@ -1881,8 +1911,9 @@ class QwiicSDExpansion(object):
         return True
 
     def _append_chunk(self, data):
-        st = self.read_status()
-        done_before = st.op_done if st is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
         if not self._submit_filename(self._append_path):
             return False
         if not self._write(bytes([MICROSDEXP_CMD_APPEND_FILE]) + bytes(data)):
@@ -1911,8 +1942,9 @@ class QwiicSDExpansion(object):
             return False
         for _attempt in range(6):
             self._barrier_close_flush()
-            st = self.read_status()
-            done_before = st.op_done if st is not None else 0
+            done_before = self._op_done_before()
+            if done_before is None:
+                return False      # cannot judge completion: do not submit
             if not self._write(bytes([cmd]) + raw):
                 time.sleep(0.2)
                 continue
@@ -1978,9 +2010,8 @@ class QwiicSDExpansion(object):
         if self._async_pending:
             self._last_error = MicroSDExpError.INVALID
             return 0
-        if not data or not self._file_open:
-            if not self._file_open:
-                self._last_error = MicroSDExpError.NO_FILE
+        if not self._file_open:
+            self._last_error = MicroSDExpError.NO_FILE
             return 0
         if self._append_mode:
             off = 0
@@ -2158,8 +2189,11 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.OK
             return True
         ok = self.sync()
-        st = self.read_status()
-        db = st.op_done if st is not None else 0
+        db = self._op_done_before()
+        if db is None:
+            self._file_open = False
+            self._read_started = False
+            return False
         if not self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH])):
             self._last_error = MicroSDExpError.CARD_ERR
             self._file_open = False
@@ -2601,8 +2635,9 @@ class QwiicSDExpansion(object):
         if mode > 1:
             self._last_error = MicroSDExpError.INVALID
             return False
-        st = self.read_status()
-        done_before = st.op_done if st is not None else 0
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
         if not self._write(bytes([MICROSDEXP_CMD_FORMAT, mode & 0xFF])):
             return False
         # A full FAT rebuild takes tens of seconds on a multi-GB card (a 7.4 GB
@@ -2631,7 +2666,6 @@ class MicroSDExpFile(object):
         self._microSDexp = microSDexp
         self._open = True
         self.mode = mode_code  # 0 = r, 1 = w, 2 = a
-        self.nil = False
 
     @property
     def microSDexp(self):

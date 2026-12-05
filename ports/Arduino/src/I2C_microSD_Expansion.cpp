@@ -996,6 +996,20 @@ uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
     if (!path) _lastError = MICROSDEXP_INVALID;
     return 0;
   }
+  // The module latches an error and clears it by consuming the next operation,
+  // throwing that operation's result away (N-003). A listing submitted straight
+  // after a failed open therefore returns nothing although the directory is
+  // fine, so report the refusal instead of a false empty directory. A throwaway
+  // listing would read better, but on the ATmega328P harness it can block for
+  // tens of seconds waiting for an operation the module already swallowed, so
+  // the caller retries once it has run any other successful operation.
+  {
+    StatusFrame stAck;
+    if (readStatus(stAck) && stAck.state == MICROSDEXP_ST_ERROR) {
+      _lastError = MICROSDEXP_OPEN_FAIL;
+      return 0;
+    }
+  }
   uint8_t doneBefore = 0;
   if (!readOpDone(doneBefore)) return 0;
   if (!submitFilename(path)) return 0;

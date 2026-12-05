@@ -425,8 +425,13 @@ internal calls (for example, a `listDir()` drain). Use `stickyError()` for the
 first failure since `clearError()` when you need an error that internal traffic
 cannot hide. `version()` returns the whole three-line identification banner and
 its length; it returns `0` with `MICROSDEXP_INVALID` when the caller's buffer is
-too small to hold it (use 96 bytes). `firmwareBanner()` does the same read but
-truncates to fit. The clock is no longer in the banner — use `moduleClockHz()`
+too small to hold it (use 96 bytes). On AVR, `Wire` caps a single
+`requestFrom()` at its 32-byte receive buffer, so no read can return more than
+32 bytes in one transfer; firmware v18.12.80's banner is exactly 32 bytes
+including its final newline, so it arrives complete, and a longer banner would
+need the chunked read that the `Tinyi2cStorage` build already performs.
+`firmwareBanner()` does the same read but truncates to fit. The clock is no
+longer in the banner — use `moduleClockHz()`
 (or its deprecated alias `firmwareClockHz()`).
 
 

@@ -2,6 +2,40 @@
 
 All notable changes to the CircuitPython host library are documented here.
 
+## [1.0.15] - 2026-12-04
+
+### Fixed
+
+- **The driver no longer crashes in its constructor on hardware.**
+  `_ErrorSlot.__set__` recorded the error through `obj.__dict__[name]`, and
+  CircuitPython exposes an instance `__dict__` as a read-only mapping, so
+  `I2CmicroSD(...)` raised `TypeError` with an empty message from `__init__`
+  before any bus traffic (`module.py:294 -> module.py:109` on CircuitPython
+  11.0.0-beta.0). The descriptor and the `sticky_error` / `clear_error()` paths
+  now store through `setattr` and read through `getattr`. The new
+  `test_error_slot_needs_no_instance_dict` drives the descriptor against a
+  `__slots__` host, which has no `__dict__` at all, so the old form fails on
+  CPython too.
+- **A failed STATUS pre-read no longer reads as a completed operation.** Every
+  operation baselined `op_done` with `st.op_done if st is not None else 0`, so
+  when the pre-read failed a later nonzero `op_done` satisfied the wait and a
+  transient bus error was reported as success — a false success on 7 sites.
+  A single `_op_done_before()` helper returns `None` for a failed read and each
+  call site aborts with its own failure value instead of guessing a baseline.
+  `test_done_before_aborts_on_status_failure` asserts that no non-STATUS byte
+  reaches the bus in that case.
+- **`list_dir()` straight after a failed open returns the directory again.**
+  The module latches an error and clears it by consuming the next operation, so
+  a listing submitted immediately after a failed `open()` returned no entries
+  while `last_error` stayed `OK`, which reads as an empty card (N-003). When
+  STATUS reports `ST_ERROR`, `list_dir()` now spends the clearing operation on a
+  throwaway listing of `/` and then lists the requested path; a healthy module
+  pays nothing.
+
+### Changed
+
+- Removed the unused `MicroSDExpFile.nil` attribute.
+
 ## [1.0.14] - 2026-12-04
 
 ### Fixed

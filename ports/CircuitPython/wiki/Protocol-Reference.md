@@ -127,6 +127,7 @@ read; "W" means it is followed by a payload write.
 | `0x1C` | `PIN_STATE_READ` | R | Mask: PA5 = bit 0, PB2 = bit 1, PB3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
 | `0x1E` | `PIN_MODE_READ` | R | 6 bytes: PA5, PB2, PB3, PA0, PA1, PA4; mode 0..4, `0xFF` = absent (see §7) |
 | `0x1F` | `VOLUME_NAME` | R | 16-byte NUL-terminated FAT volume label (see §7) |
+| `0x45` | `CAPABILITIES` | R | 32-byte capability frame, CRC-16 in the last two bytes (see §7) |
 
 ### Expansion pins
 
@@ -319,6 +320,60 @@ frame.
 `R addr [0x1B] -> 4 bytes` little-endian measured CPU frequency in Hz, e.g.
 `20000000`. The clock used to be the first line of the banner; it now has its
 own command. This is the measured CPU frequency, not the calendar RTC.
+
+### CAPABILITIES (`0x45`)
+
+`R addr [0x45] -> 32 bytes` describes what the firmware implements, so a host can
+reject an unsupported operation locally instead of waiting for a NACK. Firmware
+that predates this command answers with a NACK: assume the baseline legacy
+commands and no optional features.
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 1 | `rev` | protocol revision, `2` |
+| 1 | 1 | `fw_major` | firmware major version |
+| 2 | 1 | `fw_minor` | firmware minor version |
+| 3 | 1 | `fw_patch` | firmware patch version |
+| 4 | 4 | `features_a` | bitmap A, little-endian (commands) |
+| 8 | 4 | `features_b` | bitmap B, little-endian (algorithms and modes) |
+| 12 | 2 | `max_path` | longest path in bytes, not counting the NUL |
+| 14 | 2 | `max_rx_block` | largest write block accepted in one command |
+| 16 | 2 | `max_tx_block` | largest single read block |
+| 18 | 1 | `expansion_pin_count` | pins this board breaks out |
+| 19 | 1 | `card_detect_present` | `0` or `1` |
+| 20 | 1 | `max_open_files` | files that may be open at once |
+| 21 | 1 | `storage_mode` | `0` = file mode, `1` = raw block mode |
+| 22 | 1 | `max_name_bytes` | per-component name limit |
+| 23 | 7 | reserved | zero |
+| 30 | 2 | `crc16` | CRC-16/CCITT-FALSE over bytes 0..29, little-endian |
+
+A frame whose `rev` is not 2, whose CRC does not match, whose `storage_mode` is
+outside 0..1, or whose `max_name_bytes` is 0 is invalid: discard it and treat the
+module as a baseline one rather than trusting any field.
+
+Bitmap A, the commands the firmware implements:
+
+| Bit | Feature |
+|---|---|
+| 0 | `RENAME` |
+| 1 | `ATOMIC_REPLACE` |
+| 2 | `SEEK` |
+| 3 | `TELL` |
+| 4 | `CRC16` |
+| 25 | `CRC32` |
+| 27 | `COPY_PROGRESS` |
+
+Bitmap B, algorithms, modes and features that are not commands:
+
+| Bit | Feature |
+|---|---|
+| 16 | packet CRC-16 |
+| 17 | file CRC-32 |
+| 23 | two open files |
+| 24 | exFAT |
+
+Reserved bits read `0` and must be ignored, so a host that tests only the bits it
+knows keeps working against newer firmware.
 
 ### PIN_MODE_READ (`0x1E`)
 

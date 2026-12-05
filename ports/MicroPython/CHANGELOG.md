@@ -2,6 +2,34 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.3] - 2026-12-04
+
+### Fixed
+
+- **`list_dir()` no longer raises `NotImplementedError` on hardware.**
+  The end-of-stream test was `LIST_END in buf` with `LIST_END = 0xFF`, which
+  CPython accepts and MicroPython rejects for an integer tested against a
+  `bytearray`, so a listing aborted at the terminator after a completed 64 KiB
+  round trip. It is now `buf.find(b"\\xff")`. No desktop test can catch this
+  class, because CPython implements int-in-bytes; the hardware run is the guard.
+- **A failed STATUS pre-read no longer reads as a completed operation.** Four
+  sites baselined `op_done` with `0` when the STATUS read returned `None`, which
+  let a later nonzero `op_done` satisfy the wait and turn a transient bus error
+  into a false success. `_op_done_before()` returns `None` and every caller now
+  aborts instead of submitting.
+- **Timeouts scale with the bus clock.** `_wait_op()` defaulted to 5000 ms no
+  matter what `scl_hz` was, so a 10 kHz bus timed out on operations that were
+  still progressing. `bus_hz()` reads `i2c.freq()` when the driver exposes it and
+  `scale_timeout()` implements protocol reference §8 — `base * 100000 / scl_hz`,
+  never shorter than `base`, doubled below 50 kHz, capped at 120 s. The wait,
+  the read drain, `sync()` and the listing drain use it; `format()` keeps its
+  own unscaled 300 s budget.
+
+### Changed
+
+- `reboot()` sends `CMD_REBOOT` instead of a literal `0x2F`, and the unused
+  `MicroSDExpFile.nil` attribute is gone.
+
 ## [1.0.2] - 2026-12-04
 
 ### Fixed

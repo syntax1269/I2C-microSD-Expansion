@@ -914,5 +914,54 @@ class TestPinsAndBitBang(unittest.TestCase):
         self.assertLessEqual(bus.microSDexp.largest_write_payload, 32)
 
 
+class TestErrorSlot(unittest.TestCase):
+    def test_error_slot_needs_no_instance_dict(self):
+        """last_error must not need a writable instance __dict__.
+
+        CircuitPython exposes an instance __dict__ as a read-only mapping, so
+        a descriptor that writes through it raises TypeError on hardware while
+        CPython accepts it. A __slots__ host has no __dict__ at all.
+        """
+
+        class Host:
+            __slots__ = ("_last_error_value", "_sticky_error")
+
+        slot = QwiicSDExpansion.__dict__["_last_error"]
+        host = Host()
+        slot.__set__(host, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR)
+        self.assertEqual(slot.__get__(host), qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR)
+        self.assertEqual(host._sticky_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR)
+
+        clean = Host()
+        slot.__set__(clean, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(slot.__get__(clean), qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertFalse(hasattr(clean, "_sticky_error"))
+
+class TestCompletionBaseline(unittest.TestCase):
+    """D1: the done-before pre-read may never fall back to 0."""
+
+    def test_done_before_aborts_on_status_failure(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        sent = []
+        real_write = dev._write
+
+        def spy(cmd, *args, **kwargs):
+            sent.append(bytes(cmd))
+            return real_write(cmd, *args, **kwargs)
+
+        dev._write = spy
+        dev.read_status = lambda: None      # transient pre-read failure
+        self.assertIsNone(dev._op_done_before())
+        before = len(sent)
+        self.assertEqual(dev.list_dir("/"), [])
+        # The visible symptom of the old defect: a legacy op claimed success.
+        self.assertEqual(
+            dev._legacy_op(qwiic_sd_expansion_py.MICROSDEXP_CMD_OPEN_READ, "/x"),
+            (102, 0))
+        # Nothing was submitted with a guessed baseline.
+        self.assertEqual(len(sent), before)
+
+
 if __name__ == "__main__":
     unittest.main()
