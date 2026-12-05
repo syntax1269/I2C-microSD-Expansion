@@ -46,7 +46,7 @@ All notable changes to the Qwiic Python driver are documented here.
 
 ### Fixed
 
-- **Capability-map documentation corrected (N-002).** Bitmap B bit 22 is
+- **Capability-map documentation corrected.** Bitmap B bit 22 is
   `UTF8_NAMES` (clear on v18.12.81 and v19.9.2, wrongly set by
   frames up to v18.12.80); `NEO_LOOP` is bit 26, not 22; `CARD_PRESENT` is
   bitmap A bit 24. Driver behaviour is unchanged — `supports()` is advisory and
@@ -72,7 +72,7 @@ All notable changes to the Qwiic Python driver are documented here.
 - **`list_dir()` straight after a failed open returns the directory again.**
   The module latches an error and clears it by consuming the next operation, so
   a listing submitted immediately after a failed `open()` came back empty with
-  `last_error` left `OK` (N-003). When STATUS reports `ST_ERROR`, `list_dir()`
+  `last_error` left `OK`. When STATUS reports `ST_ERROR`, `list_dir()`
   spends the clearing operation on a throwaway listing of `/` and then lists the
   requested path.
 - **`adc_pin()` and `card_present()` no longer raise on a bus error.**

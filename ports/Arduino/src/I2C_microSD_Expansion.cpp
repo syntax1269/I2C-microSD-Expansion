@@ -1009,7 +1009,7 @@ uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
     return 0;
   }
   // The module latches an error and clears it by consuming the next operation,
-  // throwing that operation's result away (N-003). A listing submitted straight
+  // throwing that operation's result away. A listing submitted straight
   // after a failed open therefore returns nothing although the directory is
   // fine, so report the refusal instead of a false empty directory. A throwaway
   // listing would read better, but on the ATmega328P harness it can block for

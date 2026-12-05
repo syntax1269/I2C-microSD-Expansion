@@ -1804,7 +1804,7 @@ class QwiicSDExpansion(object):
             # The module latches an error and clears it by consuming the next
             # operation, throwing its result away. A listing submitted right
             # after a failed OPEN therefore came back empty although the
-            # directory was fine (N-003), so spend that operation on a
+            # directory was fine, so spend that operation on a
             # throwaway listing of "/" and run the caller's afterwards.
             self._list_dir_once("/", 1)
         return self._list_dir_once(path, max_entries)

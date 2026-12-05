@@ -55,7 +55,7 @@ All notable changes to the MicroPython port are documented here.
   and says plainly that UTF-8 reads "no" on every firmware to date. Firmware up
   to v18.12.80 advertised `NEO_LOOP` on bit 22 and a UTF-8 path it could
   not open; v18.12.81 and v19.9.2 publish `NEO_LOOP` on bit 26
-  and leave bit 22 clear (N-002). No driver behaviour changed: `supports()` was
+  and leave bit 22 clear. No driver behaviour changed: `supports()` was
   and remains advisory, and the `0x0F` banner identifies the firmware.
 
 ## [1.0.3] - 2026-12-04

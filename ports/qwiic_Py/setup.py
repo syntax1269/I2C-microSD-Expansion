@@ -62,9 +62,9 @@ setup(
 
     # Author details
     author='syntax1269',
-    author_email='syntax1269@gmail.com',
+    author_email='syntax1269@users.noreply.github.com',
     maintainer='syntax1269',
-    maintainer_email='syntax1269@gmail.com',
+    maintainer_email='syntax1269@users.noreply.github.com',
 
     install_requires=['sparkfun_qwiic_i2c'],
     python_requires='>=3.8',

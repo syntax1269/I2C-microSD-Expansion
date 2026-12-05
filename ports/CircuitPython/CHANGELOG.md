@@ -36,7 +36,7 @@ All notable changes to the CircuitPython host library are documented here.
 
 ### Fixed
 
-- **Capability-map documentation corrected (N-002).** Bitmap B bit 22 is
+- **Capability-map documentation corrected.** Bitmap B bit 22 is
   `UTF8_NAMES` and is clear on current firmware (v18.12.81, v19.9.2); `NEO_LOOP` lives on bit 26, not 22, and the module advertises
   `CARD_PRESENT` on bitmap A bit 24. Frames up to v18.12.80 got both wrong, so a
   script that read them could believe a UTF-8 open would work. `supports()`
@@ -67,7 +67,7 @@ All notable changes to the CircuitPython host library are documented here.
 - **`list_dir()` straight after a failed open returns the directory again.**
   The module latches an error and clears it by consuming the next operation, so
   a listing submitted immediately after a failed `open()` returned no entries
-  while `last_error` stayed `OK`, which reads as an empty card (N-003). When
+  while `last_error` stayed `OK`, which reads as an empty card. When
   STATUS reports `ST_ERROR`, `list_dir()` now spends the clearing operation on a
   throwaway listing of `/` and then lists the requested path; a healthy module
   pays nothing.

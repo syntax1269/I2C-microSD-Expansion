@@ -21,7 +21,7 @@ All notable changes to this library are documented here. The format follows
   bit 26, so `microsdexp_supports()` now answers correctly on current firmware.
 - Correct the `UTF8_NAMES` note: it is clear on every firmware the 0x45 frame
   reports from v18.12.81 / v19.9.2 (frames up to v18.12.80 set
-  it without implementing non-ASCII paths — N-002).
+  it without implementing non-ASCII paths).
 - `samples/capabilities` prints `neoLoop` alongside `exFAT` and the raw bitmaps.
 
 ## v1.0.1

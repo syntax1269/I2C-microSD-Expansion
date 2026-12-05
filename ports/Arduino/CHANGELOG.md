@@ -39,8 +39,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`MICROSDEXP_CAPB_UTF8_NAMES` is documented as unset.** The 0.1.54 note said
   every shipping firmware clears bit 22; the frames did not (v18.12.80 set it
-  without implementing the path). The firmware fix makes that statement true
-  (N-002). `supports()` stays advisory: the `0x0F` banner identifies the
+  without implementing the path). v18.12.81 and v19.9.2 make that statement
+  true, and `supports()` stays advisory: the `0x0F` banner identifies the
   firmware, the `0x45` frame describes features, and a reserved bit may arrive
   set — never infer "unsupported" from a bit you do not recognise.
 

@@ -34,9 +34,9 @@ name and a long name at once, and a component is limited to the module's reporte
 
 The module's FAT layer is byte-ASCII, so host and module do not agree on the full
 character set while `UTF8_NAMES` (bitmap B, bit 22) is clear — which is the case
-for every firmware shipping today, v18.12.81 and v19.9.2 included. (Frames from v18.12.80 and earlier *set* the bit while refusing the
-path; that defect is fixed — see N-002 — so never infer UTF-8 support from an
-older frame:
+for every firmware shipping today, v18.12.81 and v19.9.2 included. (Frames from
+v18.12.80 and earlier *set* the bit while refusing the path; that defect is fixed
+in v18.12.81 and later, so never infer UTF-8 support from an older frame:
 
 | Situation | Behaviour |
 |---|---|

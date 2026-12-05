@@ -39,7 +39,7 @@ component uses [semantic versioning](https://semver.org/).
 ### Fixed
 
 - **`MICROSDEXP_CAPB_UTF8_NAMES` is documented as unset.** The 0.1.1 note claimed
-  every shipping firmware clears bit 22, which the frames contradicted (N-002);
+  every shipping firmware clears bit 22, which the frames contradicted;
   the firmware now clears it. Banner identifies the firmware, frame describes
   features, reserved bits may be set — `supports()` is advisory, not a gate.
 
