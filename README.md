@@ -20,7 +20,7 @@ below, built with Sphinx and published on Read the Docs.
 
 Adding an SD card to a small MCU normally means a second bus, four to six extra
 pins, a level shifter, a card-detect line and a FAT implementation that has to
-share RAM and flash with the actual application. On an ATtiny, an ESP8266 or a
+share RAM and flash with the actual application. On a small 8-bit part or a
 board with every pin spoken for, that is often the largest single component of
 the firmware.
 
@@ -185,22 +185,23 @@ Four wires connect the host to the module:
   can be saved to EEPROM.
 - **Bus speed:** 100 kHz, 400 kHz or 1 MHz. The clock belongs to the host's I²C
   peripheral and the library never changes it.
-- **Raspberry Pi 1–4 / CM1–CM4:** the Broadcom BSC peripheral has a clock
-  stretching bug; add `dtoverlay=i2c-gpio` to `/boot/config.txt`
-  (`/boot/firmware/config.txt` on Bookworm) and reboot. Pi 5 and CM5 are
-  unaffected.
+- **Hosts with the older single-board I²C controller:** it has a clock
+  stretching bug; add `dtoverlay=i2c-gpio` to the boot configuration file
+  (`/boot/config.txt`, or `/boot/firmware/config.txt` where the
+  distribution moved it) and reboot. Hosts with a newer
+  controller are unaffected.
 
 
 ## Supported boards
 
 | Library | Reference targets | Test status | Also works on |
 |---|---|---|---|
-| Arduino | Uno, Nano (ATmega328P), Mega, ESP32, ESP32‑S3, ESP8266, RP2040, SAMD, ATtiny85/84 | Example maintained | Any board with a Wire-compatible I²C peripheral |
-| CircuitPython | RP2040, ESP32‑S3, SAMD | Driver tests + example | Any CircuitPython board with `busio.I2C` |
-| Qwiic Python | Raspberry Pi 3/4/5, Pi Zero | Driver tests + example | Any CPython host with Blinka |
-| MicroPython | ESP32, RP2040, Pyboard | Driver tests + example | Any board with `machine.I2C` or `machine.SoftI2C` |
-| ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 | Example maintained | Other ESP32-family targets on ESP-IDF 5.2+ |
-| Zephyr | `nucleo_f103rb` quickstart | Example maintained | Any board with an I²C controller (`CONFIG_I2C=y`) |
+| Arduino | Arduino-compatible boards | Example maintained | Any board with a Wire-compatible I²C peripheral |
+| CircuitPython | Current CircuitPython boards | Driver tests + example | Any CircuitPython board with `busio.I2C` |
+| Qwiic Python | CPython single-board computers | Driver tests + example | Any CPython host with Blinka |
+| MicroPython | Common MicroPython boards | Driver tests + example | Any board with `machine.I2C` or `machine.SoftI2C` |
+| ESP-IDF | ESP-IDF 5.2+ targets | Example maintained | Other ESP-IDF 5.2+ targets |
+| Zephyr | Generic Cortex-M quickstart | Example maintained | Any board with an I²C controller (`CONFIG_I2C=y`) |
 
 **Reference targets** are the boards the examples and samples are written for.
 **Driver tests** means the port ships an automated suite that drives the real
@@ -210,7 +211,7 @@ the example is kept building and current, with no in-tree test suite.
 
 The right-hand column is a compatibility class — an I²C peripheral and language
 runtime the port supports — not a claim that every board in it has been
-individually bench-validated. Start with the example for your family.
+individually validated on hardware. Start with the example for your family.
 
 Every port also ships a throughput example, because sustained rate depends on
 both your I²C clock and the card's negotiated SPI clock (`sck_hz` in card info),
@@ -233,7 +234,7 @@ lib_deps = https://github.com/syntax1269/I2C-microSD-Expansion_Arduino
 cp -r i2c_microsd_module /path/to/CIRCUITPY/lib/
 ```
 
-On a Linux or Raspberry Pi host running Blinka, install
+On a Linux host running Blinka, install
 [from PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/):
 
 ```sh

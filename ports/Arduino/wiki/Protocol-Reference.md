@@ -42,7 +42,7 @@ few microseconds needed to copy a byte into RAM or stage a response — typicall
 any I²C master must support. A `FORMAT` is a long *operation*, but it does not
 hold SCL low for its duration; poll STATUS for completion. Host-specific
 caveats are covered in
-[Clock stretching and Raspberry Pi hosts](#clock-stretching-and-raspberry-pi-hosts).
+[Clock stretching on certain host controllers](#clock-stretching-on-certain-host-controllers).
 
 ### The two transaction shapes
 
@@ -58,30 +58,29 @@ caveats are covered in
 Some commands (pin control, `SAVEEEPROM`, `FORMAT`, `REBOOT`) take no payload and
 are sent as a bare command byte + STOP.
 
-### Clock stretching and Raspberry Pi hosts
+### Clock stretching on certain host controllers
 
-The I²C host peripheral in **BCM2835 / BCM2836 / BCM2837 / BCM2711** — the
-Broadcom BSC block used by Raspberry Pi 1, 2, 3, 4 and the matching Compute
-Modules — has a **silicon bug** in its hardware handling of clock stretching.
-A stretching slave such as this module can yield short reads, spurious NACKs
-or timeouts on those hosts, even though it works correctly on other
-controllers. This is a bug in the host silicon, not in the module.
+Some single-board hosts use an I²C controller whose hardware handling of clock
+stretching has a **silicon bug**. A stretching slave such as this module can
+yield short reads, spurious NACKs or timeouts on those hosts, even though it
+works correctly on other controllers. This is a bug in the host silicon, not
+in the module.
 
-- **Pi 5 / CM5:** no workaround needed. The RP1 southbridge uses **Synopsys
-  DesignWare I²C** controllers, which handle clock stretching correctly.
-- **Pi 4 and earlier:** switch to the bit-banged software I²C bus by adding
-  this line to `/boot/config.txt` (Raspberry Pi OS Bookworm and later:
-  `/boot/firmware/config.txt`), then reboot:
+- **Hosts with a newer I²C controller:** no workaround needed; those handle
+  clock stretching correctly.
+- **Hosts with the older controller:** switch to the bit-banged software I²C
+  bus by adding this line to the boot configuration file (`/boot/config.txt`,
+  or `/boot/firmware/config.txt` on distributions that moved it), then reboot:
 
   ```ini
   dtoverlay=i2c-gpio
   ```
 
-  The `i2c-gpio` driver is not affected by the Broadcom bug. It uses BCM pins
-  2 (SDA) and 3 (SCL) by default; if the hardware bus is also enabled, either
-  disable it with `dtparam=i2c_arm=off` or move the software bus to other pins.
-  After rebooting, re-scan with `i2cdetect` and point your code at the new
-  `/dev/i2c-N` device.
+  The `i2c-gpio` driver is not affected by the hardware bug. It uses pins 2
+  (SDA) and 3 (SCL) of the SoC's own GPIO numbering by default; if the
+  hardware bus is also enabled, either disable it with `dtparam=i2c_arm=off`
+  or move the software bus to other pins. After rebooting, re-scan with
+  `i2cdetect` and point your code at the new `/dev/i2c-N` device.
 
 ## 2. Command map
 
@@ -360,6 +359,7 @@ Bitmap A, the commands the firmware implements:
 | 2 | `SEEK` |
 | 3 | `TELL` |
 | 4 | `CRC16` |
+| 24 | `CARD_PRESENT` |
 | 25 | `CRC32` |
 | 27 | `COPY_PROGRESS` |
 
@@ -372,15 +372,29 @@ Bitmap B, algorithms, modes and features that are not commands:
 | 22 | `UTF8_NAMES` — paths may carry non-ASCII UTF-8 bytes |
 | 23 | two open files |
 | 24 | exFAT |
+| 26 | `NEO_LOOP` — bit-bang NeoPixel loop profile (`0x2B`–`0x2E`, profile `0x03`) |
+
+`NEO_LOOP` moved from bit 22 to bit 26 in firmware v18.12.81 and v19.9.2: bit 22 is `UTF8_NAMES` here and in every host header, and no bit
+carries two meanings. A frame from v18.12.80 or older reports `NEO_LOOP` on
+bit 22, where this table puts `UTF8_NAMES` — a known firmware defect (N-002),
+not a host bug. Bit numbers are positions in the 32-bit feature word, which is
+what the header constants use: bitmap B starts at 16.
 
 Reserved bits read `0` and must be ignored, so a host that tests only the bits it
-knows keeps working against newer firmware.
+knows keeps working against newer firmware. A reserved bit can still arrive
+set (v18.12.80 set bit 22), so never infer "unsupported" from a bit you do not
+understand.
 
 `UTF8_NAMES` (bitmap B bit 22) reports whether the module's FAT layer accepts
-non-ASCII bytes as UTF-8. Every firmware shipping today — v18.12.80 included —
-leaves it clear, and while it is clear a path containing a byte ≥ 0x80 fails
-`OPEN` with `ERR_OPEN`. Test the bit rather than infer the capability from the
-module model: the AVR64DD20 firmware is the intended carrier for this change.
+non-ASCII bytes as UTF-8. No firmware sets it: v18.12.81 and v19.9.2 clear it (frames up to v18.12.80 set it without implementing the
+path), and while it is clear a path containing a byte ≥ 0x80 fails `OPEN`
+with `ERR_OPEN`. Test the bit rather than infer the capability from the
+module model: the module firmware is the intended carrier for this change.
+
+**Identification versus features.** For the firmware version the `VERSION`
+banner is authoritative; the frame's `fw_major`/`fw_minor`/`fw_patch` bytes come
+from the same build macros but were hand-maintained before v18.12.81 / v19.9.2 (v18.12.80 reported `18.12.61`). For what the module can do, this
+frame is authoritative.
 
 ### PIN_MODE_READ (`0x1E`)
 

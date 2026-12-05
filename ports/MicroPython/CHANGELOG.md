@@ -2,6 +2,47 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.6] - 2026-12-05
+
+### Fixed
+
+- **`version()` raised `AttributeError` on builds without `str.splitlines`.**
+  The banner check called `text.splitlines()`, which some builds do not
+  implement, so the call died with `AttributeError: 'str' object has no
+  attribute 'splitlines'` instead of returning the banner. It now normalises
+  CR/CRLF and uses `split("
+")`, which every build provides.
+
+## [1.0.5] - 2026-12-05
+
+### Fixed
+
+- **A bitmap-A bit above 15 could be answered from bitmap B.** `supports()`
+  picks the bitmap from the mask magnitude, and bitmap A's bits 24-27 are
+  numerically bitmap B's 8-11, so `supports(1 << 24)` tested B8 (`EXFAT`) and
+  `supports(caps.FILE_CRC32_RESULT)` would have answered `NEO_LOOP`. Measured in
+  hardware testing: an A24-only frame returned false, a B8-only frame returned true, and
+  the module's own frame lost `COPY_PROGRESS` (A27) to reserved B11.
+
+### Added
+
+- **`supports_a()` / `supports_b()`.** Bitmap A bits 16..31 are named
+  by `supports_a(1 << 24)` etc.; `supports_b(1 << 8)` reaches
+  bitmap B without the `1<<16` offset. `supports()`
+  keeps its behaviour (A 0..15, B 16..31) so existing scripts run unchanged.
+
+## [1.0.4] - 2026-12-05
+
+### Fixed
+
+- **The capability example told the right story about the wrong bits.**
+  `ex2_capabilities.py` now names `UTF8_NAMES` (bit 22) and `NEO_LOOP` (bit 26)
+  and says plainly that UTF-8 reads "no" on every firmware to date. Firmware up
+  to v18.12.80 advertised `NEO_LOOP` on bit 22 and a UTF-8 path it could
+  not open; v18.12.81 and v19.9.2 publish `NEO_LOOP` on bit 26
+  and leave bit 22 clear (N-002). No driver behaviour changed: `supports()` was
+  and remains advisory, and the `0x0F` banner identifies the firmware.
+
 ## [1.0.3] - 2026-12-04
 
 ### Fixed

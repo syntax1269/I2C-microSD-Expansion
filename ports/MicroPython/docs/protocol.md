@@ -27,7 +27,7 @@ The module discards a command byte on STOP. Reads must therefore be sent as a
 single write-then-read transaction (repeated START). This driver uses two
 mechanisms:
 
-- `readfrom_mem()` when available — hardware I²C on MicroPython ESP32 needs
+- `readfrom_mem()` when available — hardware I²C on MicroPython needs
   this, because a separate `writeto(stop=False)` + `readfrom()` pair does not
   produce a usable repeated START there.
 - Explicit repeated START (`writeto(..., stop=False)` + `readfrom()`) for

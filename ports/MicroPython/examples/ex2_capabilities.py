@@ -25,7 +25,9 @@ WHAT YOU SHOULD SEE
           EXFAT            yes
 
     The exact yes/no answers depend on the module's feature set; that is the
-    point of asking instead of assuming.
+    point of asking instead of assuming. UTF8_NAMES reads "no" on every
+    firmware to date - the bit is reserved for the day a module implements
+    non-ASCII names.
 
 TRY NEXT
     ex8_error_handling.py shows what UNSUPPORTED and INVALID mean when the
@@ -71,8 +73,9 @@ print("pins=%d cardDetect=%d maxOpenFiles=%d storageMode=%d" %
 # Bit numbers below 1<<16 address bitmap A. The same bit numbers you find in
 # the Protocol Reference apply here.
 for name, bit in (("RENAME", 1 << 0), ("COPY", 1 << 8),
-                  ("CAPABILITIES", 1 << 11), ("TWO_OPEN_FILES", 1 << 23),
-                  ("EXFAT", 1 << 24)):
+                  ("CAPABILITIES", 1 << 11), ("UTF8_NAMES", 1 << 22),
+                  ("TWO_OPEN_FILES", 1 << 23), ("EXFAT", 1 << 24),
+                  ("NEO_LOOP", 1 << 26)):
     print("  %-16s %s" % (name, "yes" if microSDexp.supports(bit) else "no"))
 
 # --- The one gotcha ---------------------------------------------------------

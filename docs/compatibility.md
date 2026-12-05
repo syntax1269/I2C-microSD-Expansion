@@ -8,7 +8,7 @@ only in host language, package layout and API naming.
 | Arduino | C++ | 0.1.54 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.15 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.16 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.3 | Python package |
+| MicroPython | Python | 1.0.6 | Python package |
 | ESP-IDF | C++ | 0.1.1 | ESP Component Registry |
 | Zephyr | C | 1.0.1 | Zephyr module |
 
@@ -34,7 +34,9 @@ name and a long name at once, and a component is limited to the module's reporte
 
 The module's FAT layer is byte-ASCII, so host and module do not agree on the full
 character set while `UTF8_NAMES` (bitmap B, bit 22) is clear — which is the case
-for every firmware shipping today, v18.12.80 included:
+for every firmware shipping today, v18.12.81 and v19.9.2 included. (Frames from v18.12.80 and earlier *set* the bit while refusing the
+path; that defect is fixed — see N-002 — so never infer UTF-8 support from an
+older frame:
 
 | Situation | Behaviour |
 |---|---|
@@ -46,9 +48,23 @@ The libraries never transliterate: they send the bytes exactly as given and repo
 the refusal as a failed open (`OPEN_FAIL` or the port's equivalent). Two
 consequences: names the module creates are always ASCII, and a card written by a
 phone or a desktop can hold entries the module cannot open until the firmware
-sets the bit. The bit is reserved for that change — the AVR64DD20 firmware is the
+sets the bit. The bit is reserved for that change — the module firmware is the
 intended carrier — so test it with `supports()` instead of assuming it from the
 module model.
+
+## Identification versus capability frame
+
+Two answers, two sources, and they are not interchangeable:
+
+| Question | Source | Why |
+|---|---|---|
+| Which firmware is this? | the `VERSION` (`0x0F`) banner | the frame's firmware triplet was hand-maintained before v18.12.81 / v19.9.2 and could be stale (v18.12.80 reported `18.12.61`) |
+| What can it do? | the `CAPABILITIES` (`0x45`) frame | the banner is free text; the frame is the wire contract |
+
+A host that needs both reads both. Reserved bits may be set by a future (or
+buggy older) firmware, so test the capability you need rather than the absence
+of one you do not understand, and never make a capability bit a hard
+requirement for a command that the baseline protocol already defines.
 
 ## API naming
 

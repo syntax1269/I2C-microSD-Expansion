@@ -45,7 +45,15 @@ microSDexp.supports(1 << 24)    # bitmap B bit 8:  exFAT
 tested against bitmap A; larger values are bitmap B with the bit index shifted
 down by 16. **That means bitmap A bits 16 and above are not reachable through
 the one-argument form.** `1 << 24`, for example, selects B8 (exFAT), not A24
-(`CARD_PRESENT`). To test a high A bit, inspect the frame directly:
+(`CARD_PRESENT`). Use `supports_a(bit)` for a bitmap A high bit and
+`supports_b(bit)` for bitmap B without the offset:
+
+```python
+microSDexp.supports_a(1 << 24)  # bitmap A bit 24: CARD_PRESENT
+microSDexp.supports_b(1 << 8)   # bitmap B bit 8:  exFAT
+```
+
+The older workaround, still valid, is to inspect the frame directly:
 
 ```python
 caps = microSDexp.capabilities()
@@ -95,18 +103,22 @@ column marks what this MicroPython port can actually call.
 
 ## Bitmap B — algorithms and modes
 
+Bits are numbered as positions in the 32-bit feature word, the same numbers the
+`supports()` constants use (bitmap B starts at bit 16):
+
 | Bit | Name | Meaning | In this port |
 |---|---|---|---|
-| 0 | `PKT_CRC16` | In-flight packet CRC-16/CCITT-FALSE | no |
-| 1 | `FILE_CRC32` | Whole-file CRC-32/ISO-HDLC | no |
-| 2 | `VERIFY_CRC16` | Verified-commit mode 1 | no |
-| 3 | `VERIFY_BYTE_COMPARE` | Verified-commit mode 2 | no |
-| 4 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | no |
-| 5 | `BLOCK_ERASE_IOCTL` | Block erase ioctl | no |
-| 6 | `NEO_LOOP` | Bit-bang NeoPixel loop profile | no |
-| 7 | `TWO_OPEN_FILES` | Two simultaneous file handles | no (one handle here) |
-| 8 | `EXFAT` | exFAT filesystem support | transparent — module mounts the card |
-| 9–31 | reserved | — | always 0; ignore |
+| 16 | `PKT_CRC16` | In-flight packet CRC-16/CCITT-FALSE | no |
+| 17 | `FILE_CRC32` | Whole-file CRC-32/ISO-HDLC | no |
+| 18 | `VERIFY_CRC16` | Verified-commit mode 1 | no |
+| 19 | `VERIFY_BYTE_COMPARE` | Verified-commit mode 2 | no |
+| 20 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | no |
+| 21 | `BLOCK_ERASE_IOCTL` | Block erase ioctl | no |
+| 22 | `UTF8_NAMES` | Non-ASCII UTF-8 paths accepted | no firmware sets it |
+| 23 | `TWO_OPEN_FILES` | Two simultaneous file handles | no (one handle here) |
+| 24 | `EXFAT` | exFAT filesystem support | transparent — module mounts the card |
+| 26 | `NEO_LOOP` | Bit-bang NeoPixel loop profile | no |
+| others | reserved | — | always 0; ignore, and never infer "unsupported" from one |
 
 ## Capabilities this port uses
 
