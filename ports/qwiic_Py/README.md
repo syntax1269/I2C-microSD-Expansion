@@ -81,7 +81,7 @@ microSDexp = qwiic_sd_expansion_py.QwiicSDExpansion()
 - The expansion pins are 3.3 V logic; a 5 V WS2812B strip needs a level shifter
   on DIN.
 
-See [docs/wiring.md](docs/wiring.md) for board notes.
+See [docs/wiring.md](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/docs/wiring.md) for board notes.
 
 ---
 
@@ -307,7 +307,7 @@ Mode/level literals are module protocol values (no named aliases): `0` in
 
 The workspace is 256 bytes ⇒ at most 85 pixels. For custom timing use
 `bitbang_buffer()` + `bitbang_execute(MICROSDEXP_BITBANG_PROFILE_SCRIPT)`; see the
-[Bit-Bang Engine wiki](wiki/Bit-Bang-Engine.md).
+[Bit-Bang Engine wiki](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/wiki/Bit-Bang-Engine.md).
 
 ### Housekeeping and errors
 
@@ -435,9 +435,9 @@ the raw-`busio.I2C` fast path, and the no-module path.
 | Tail pixels lit | Stale workspace | `bitbang_clear()` before a shorter frame |
 | Stuck in `ERROR` / `BUSY_SD` after a host bug | Malformed or out-of-order traffic latched the module state — it did not crash | **Last resort:** `reboot()` (a `0x2F` write; the module self-resets). Retrying alone will not clear it |
 
-Deep protocol detail is in the [wiki](wiki/Home.md). For the Broadcom host bug
+Deep protocol detail is in the [wiki](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/wiki/Home.md). For the Broadcom host bug
 and its workaround, see
-[Clock stretching and Raspberry Pi hosts](wiki/Protocol-Reference.md#clock-stretching-and-raspberry-pi-hosts).
+[Clock stretching and Raspberry Pi hosts](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/wiki/Protocol-Reference.md#clock-stretching-and-raspberry-pi-hosts).
 
 ---
 
@@ -575,7 +575,7 @@ remain available and unchanged. See `ex5_nonblocking_write.py`.
 
 ## Documentation
 
-Full API documentation is published at https://i2c-microsd-expansion-qwiic-py.readthedocs.io/ and can be built locally with `Sphinx <https://www.sphinx-doc.org/>`_ from `docs/`.
+Full API documentation is published at https://i2c-microsd-expansion-qwiic-py.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`.
 
 ---
 
@@ -585,4 +585,4 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Not affiliated with the SD Association.
+MIT. See [LICENSE](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/LICENSE). Not affiliated with the SD Association.

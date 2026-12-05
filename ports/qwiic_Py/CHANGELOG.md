@@ -2,6 +2,28 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.19] - 2026-12-05
+
+### Changed
+
+- **The PyPI page now carries the full README.** `setup.py` read the
+  four-paragraph `DESCRIPTION.rst` as its long description, so
+  https://pypi.org/project/qwiic-sd-expansion-py/ said almost nothing about the
+  driver while the CircuitPython page showed its whole README. It now reads
+  `README.md` as Markdown, the same source and content type the CircuitPython
+  port uses: features, install, Qwiic discovery, the file API, pins and
+  NeoPixel, diagnostics, timing, examples and troubleshooting all appear on the
+  project page. `DESCRIPTION.rst` is removed and dropped from `MANIFEST.in`;
+  `README.md` was already shipped in the sdist.
+
+### Fixed
+
+- **Links in `README.md` work away from GitHub.** Relative targets
+  (`docs/wiring.md`, the wiki pages, `LICENSE`) became absolute repository URLs,
+  and the documentation line's reStructuredText link
+  (`` `Sphinx <…>`_ ``) became a Markdown link, so every link resolves on PyPI as
+  well as on GitHub.
+
 ## [1.0.18] - 2026-12-05
 
 ### Fixed

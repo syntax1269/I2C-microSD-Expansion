@@ -38,8 +38,10 @@ import io
 
 here = path.abspath(path.dirname(__file__))
 
-# get the long description
-with io.open(path.join(here, "DESCRIPTION.rst"), encoding="utf-8") as f:
+# get the long description from README.md, the same source the CircuitPython
+# port uses: PyPI renders it as Markdown, so the project page carries the full
+# feature list instead of a one-paragraph summary.
+with io.open(path.join(here, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
 
 setup(
@@ -49,10 +51,10 @@ setup(
     # Versions should comply with PEP440.  For a discussion on single-sourcing
     # the version across setup.py and the project code, see
     # http://packaging.python.org/en/latest/tutorial.html#version
-    version='1.0.18',
+    version='1.0.19',
 
     description='Qwiic Python driver for the I2C microSD Expansion module',
-    long_description_content_type='text/x-rst',
+    long_description_content_type='text/markdown',
     long_description=long_description,
 
     # The project's main homepage.
