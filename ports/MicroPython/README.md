@@ -75,7 +75,7 @@ use the same protocol.
 - The bus clock belongs to your `machine.I2C(..., freq=...)` object: the driver
   never changes it, so several modules on that bus share one rate.
 
-Full pinout and board notes: [docs/wiring.md](docs/wiring.md).
+Full pinout and board notes: [docs/wiring.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/docs/wiring.md).
 
 ---
 
@@ -293,7 +293,7 @@ time.
 
 ## Examples
 
-All examples are standalone programs in [`examples/`](examples/). Each one has a
+All examples are standalone programs in [`examples/`](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/examples). Each one has a
 header explaining what it teaches, what you need, and what you should see.
 
 | Example | Shows |
@@ -347,8 +347,8 @@ The suite stubs `machine` and `time`, so it runs on desktop CPython.
 | `TIMEOUT` on `sync()` | Host paused longer than five seconds | Re-open and rewrite the chunk |
 | Second bus fails after the first | Both buses active on the same pins | `deinit()` the first bus |
 
-More detail: [wiki/Error-Codes.md](wiki/Error-Codes.md) and
-[wiki/Status-and-Polling.md](wiki/Status-and-Polling.md).
+More detail: [wiki/Error-Codes.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Error-Codes.md) and
+[wiki/Status-and-Polling.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Status-and-Polling.md).
 
 ---
 
@@ -365,17 +365,17 @@ More detail: [wiki/Error-Codes.md](wiki/Error-Codes.md) and
 
 ## Documentation
 
-- API reference and guides: build [docs/](docs/) with Sphinx, or read the
+- API reference and guides: build [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) with Sphinx, or read the
   published docs at <https://i2c-microsd-expansion.readthedocs.io/>.
-- Deep technical notes: [wiki/Home.md](wiki/Home.md) — including
-  [Capability Discovery](wiki/Capability-Discovery.md),
-  [File Operations](wiki/File-Operations.md),
-  [Status and Polling](wiki/Status-and-Polling.md),
-  [Expansion Pins](wiki/Expansion-Pins.md),
-  [Bit-Bang Engine](wiki/Bit-Bang-Engine.md),
-  [Error Codes](wiki/Error-Codes.md),
-  [Direct I²C Guide](wiki/Direct-I2C-Guide.md) and the
-  [Protocol Reference](wiki/Protocol-Reference.md).
+- Deep technical notes: [wiki/Home.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Home.md) — including
+  [Capability Discovery](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Capability-Discovery.md),
+  [File Operations](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/File-Operations.md),
+  [Status and Polling](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Status-and-Polling.md),
+  [Expansion Pins](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Expansion-Pins.md),
+  [Bit-Bang Engine](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Bit-Bang-Engine.md),
+  [Error Codes](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Error-Codes.md),
+  [Direct I²C Guide](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Direct-I2C-Guide.md) and the
+  [Protocol Reference](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Protocol-Reference.md).
 
 ---
 
@@ -385,4 +385,4 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Not affiliated with the SD Association.
+MIT — see [LICENSE](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/LICENSE). Not affiliated with the SD Association.

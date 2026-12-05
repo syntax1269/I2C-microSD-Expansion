@@ -2,6 +2,21 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.7] - 2026-12-05
+
+### Changed
+
+- **The packaged description is the README.** `setup.py` read a four-paragraph
+  `DESCRIPTION.rst`, so the package metadata said almost nothing about the
+  driver. It now reads `README.md` as Markdown — the same source and content
+  type the CircuitPython and Qwiic ports use — and `DESCRIPTION.rst` is gone.
+  `MANIFEST.in` ships `README.md`, so installing from the source distribution
+  keeps working. This port has no PyPI project, so the change shows up in the
+  source distribution and in any package built from the repository.
+- **Links in `README.md` are absolute repository URLs** (`docs/wiring.md`, the
+  wiki pages, `examples/` and `LICENSE`), so they resolve in the rendered
+  description as well as on GitHub. No code changes.
+
 ## [1.0.6] - 2026-12-05
 
 ### Fixed

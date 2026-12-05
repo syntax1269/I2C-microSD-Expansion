@@ -19,7 +19,7 @@ Usage::
 from machine import I2C  # noqa: F401 - re-exported for convenience
 import time
 
-__version__ = "1.0.6"
+__version__ = "1.0.7"
 
 DEFAULT_ADDRESS = 0x6E
 

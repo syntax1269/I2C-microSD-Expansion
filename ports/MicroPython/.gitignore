@@ -3,3 +3,8 @@ __pycache__/
 .pytest_cache/
 docs/_build/
 .pio/
+
+# Python packaging artifacts
+*.egg-info/
+dist/
+build/
