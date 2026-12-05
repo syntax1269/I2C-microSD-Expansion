@@ -733,7 +733,7 @@ fields show as `n/a`.
 
 ## Documentation
 
-Full API documentation is published at https://i2c-microsd-expansion.readthedocs.io/ and can be built locally with `Sphinx <https://www.sphinx-doc.org/>`_ from `docs/`.
+Full API documentation is published at https://i2c-microsd-expansion.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`.
 
 ---
 
