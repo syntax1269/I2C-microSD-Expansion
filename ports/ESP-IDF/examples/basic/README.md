@@ -19,6 +19,16 @@ idf.py set-target esp32        # or esp32s3 / esp32c3
 idf.py build flash monitor
 ```
 
+**Console on an ESP32-S3.** The S3 has no USB-to-UART bridge: it is flashed
+through its own USB Serial/JTAG on GPIO19/20, and a default build sends the
+console to UART0 instead, which is not wired on a Super Mini — the app runs and
+looks silent. `sdkconfig.defaults.esp32s3` routes the console to the port you
+flash through, so `idf.py monitor` shows the output. Delete that file if your
+board is wired to UART0.
+
+```sh
+```
+
 **Expected output:** banner, capability line, file read, and the full
 diagnostics report.
 

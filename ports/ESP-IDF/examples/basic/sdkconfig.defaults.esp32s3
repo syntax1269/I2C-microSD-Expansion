@@ -1,0 +1,12 @@
+# The ESP32-S3 — and the Super Mini class of boards in particular — has no
+# USB-to-UART bridge. GPIO19/20 are the chip's own USB Serial/JTAG peripheral,
+# and that is also how the board is flashed. Point the console at the same port,
+# otherwise every log line goes to UART0 pins that are not wired and the app
+# looks silent even though it is running.
+#
+# Applied automatically by `idf.py set-target esp32s3` (target-suffixed defaults
+# file). On a board that really is wired to UART0, delete this file or set the
+# choice back to CONFIG_ESP_CONSOLE_UART_DEFAULT.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=n
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
