@@ -59,6 +59,7 @@ except ImportError:
 
     _BOARD = False
 
+import qwiic_i2c
 import qwiic_sd_expansion_py
 
 # CircuitPython only. On a Blinka host the network is already up and these are
@@ -68,7 +69,8 @@ PASSWORD = "YOUR_WIFI_PASSWORD"
 
 PORT = 80
 MAX_ENTRIES = 16  # one page of a listing; list_dir() takes a maximum
-BUFSZ = 128       # bytes per I2C read, matching the driver's chunk size
+SCL_HZ = 400000    # bus clock for the driver this file creates
+BUFSZ = 256       # bytes per I2C read, matching the driver's read chunk
 STALL_LIMIT = 120  # seconds a read may wait for the card before giving up
 
 # The look of the page. It is sent with every page instead of being fetched, and
@@ -806,10 +808,30 @@ def open_server(port):
     return server
 
 
+def open_module():
+    """The module on a bus built at SCL_HZ, labelled with the clock it got.
+
+    qwiic_i2c builds the bus itself and defaults to 100 kHz, while this
+    library's default label says 400 kHz. The label is what timeout scaling
+    reads, so it has to describe the wire: ask for SCL_HZ, then take the rate
+    the driver reports. A backend that builds its own bus keeps its own rate,
+    and the label follows that instead of guessing.
+    """
+    try:
+        driver = qwiic_i2c.getI2CDriver(freq=SCL_HZ)
+    except TypeError:
+        driver = None  # a backend that takes no clock keeps its own rate
+    if driver is None:
+        return qwiic_sd_expansion_py.QwiicSDExpansion()
+    bus = getattr(driver, "_i2cbus", None)
+    hz = getattr(bus, "frequency", SCL_HZ) or SCL_HZ
+    return qwiic_sd_expansion_py.QwiicSDExpansion(i2c_driver=driver, scl_hz=hz)
+
+
 def main():
     global dev
     gc.collect()  # the compiler leaves garbage the driver cannot use
-    dev = qwiic_sd_expansion_py.QwiicSDExpansion()
+    dev = open_module()
     if not dev.begin():
         raise SystemExit("module not found @0x6E - check wiring and power")
     note(join_network())
