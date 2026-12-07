@@ -21,6 +21,7 @@ power and card are known good and everything else will run.
 | `ex9_threshold_bitbang_alert.py` | CSV logging plus a module-side strobe pattern |
 | `ex10_pwm_fade.py` | PWM dimming generated on the module |
 | `ex11_one_shot_files.py` | One-shot write/append helpers, no manual close |
+| `Webi2cmicroSD.py` | Wi-Fi file explorer: HTML table, upload, download, delete, JSON API |
 | `set_clock.py` | Set the software RTC so new files get a real timestamp |
 
 ## Running
@@ -37,6 +38,21 @@ call or edit it near the top of the file:
 ```python
 microSDexp = qwiic_sd_expansion_py.QwiicSDExpansion(address=0x6C)
 ```
+
+`Webi2cmicroSD.py` is the exception to the "run it and watch the console" rule:
+it is a web server, so it needs a network. It is still one file - the style
+sheet that gives the page its look is part of the program - and it runs on both
+runtimes this library supports: a Blinka/CPython host (`pip install .`, then
+`python examples/Webi2cmicroSD.py`, and the address it prints is
+`http://localhost:80/`) or a CircuitPython board with the driver in `/lib`,
+where it also joins Wi-Fi using the SSID and password at the top of the file.
+
+Routes, for curl or a browser: `GET /` and `GET /listSDCard?DIR=`, `GET
+/download?file=`, `POST /upload` (multipart, with a `dest` field), `POST
+/deleteFile`, `POST /action/mkdir`, `POST /action/rmdir`, and the JSON answers
+`GET /api/version`, `/api/info`, `/api/list?DIR=`. Pages are streamed a line at
+a time and a download carries its real `Content-Length`, so neither costs
+memory in proportion to the folder or the file.
 
 Examples that need extra hardware say so in their header:
 

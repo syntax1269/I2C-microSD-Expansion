@@ -12,5 +12,7 @@ and speed in PlatformIO (80 MHz or 160 MHz CPU options are provided), build and
 upload. The serial console prints the board's address once it joins the network.
 
 The browser lists files, uploads new ones, and downloads or deletes existing
-ones. Directory listings are capped at 32 entries by default; raise
-`MAX_ENTRIES` if you expect more files in one folder.
+ones. A page shows `MAX_ENTRIES` (16) entries and says on the page when a folder
+has more, because the module's `listDir()` reports "possibly truncated" rather
+than an exact fit; raise `MAX_ENTRIES` to show more in one page. Every page is
+streamed a line at a time, so a longer folder costs no extra RAM.

@@ -157,13 +157,24 @@ class CardInfo:
 
     @property
     def free_bytes(self):
-        """Free bytes = free_clusters * sectors-per-cluster * 512 is device
-        side; the module only reports free_clusters, so expose the raw
-        cluster count and let the sketch multiply (clusters are usually
-        32-64 sectors). Provided for API parity with the docs."""
+        """Free space in bytes, or ``None`` when the module has not scanned
+        the FAT yet.
 
-    # Note: kept as method docs. Sketch computes free space from
-    # sector_count/free_clusters/cluster_count + the card's bps/sectors.
+        The frame carries ``free_clusters`` but neither the bytes per sector
+        (always 512 in the FAT layer) nor the sectors per cluster, so the
+        cluster size is derived from ``sector_count`` and
+        ``cluster_count`` the same way :meth:`diagnostics` does. A reported
+        ``free_clusters`` of 0 means "unknown (scan pending) or full", so it
+        is reported as ``None`` instead of a false zero.
+        """
+        if self.sector_count <= 0 or self.cluster_count <= 0:
+            return None
+        if self.free_clusters <= 0:
+            return None
+        capacity = self.sector_count * 512
+        cluster = ((capacity // self.cluster_count + 256) // 512) * 512
+        return self.free_clusters * cluster
+
     def __repr__(self):
         return (
             f"CardInfo(mounted={self.mounted}, fat={self.fat_type}, "

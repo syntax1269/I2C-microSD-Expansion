@@ -429,6 +429,25 @@ class CardInfo(object):
         self.cluster_count = 0
         self.sck_hz = 0
 
+    @property
+    def free_bytes(self):
+        """Free space in bytes, or ``None`` when the module has not scanned
+        the FAT yet.
+
+        The frame carries ``free_clusters`` but not the sectors per cluster,
+        so the cluster size is derived from ``sector_count`` and
+        ``cluster_count`` (512-byte sectors). A reported ``free_clusters`` of
+        0 means \"unknown (scan pending) or full\", so it is reported as
+        ``None`` instead of a false zero.
+        """
+        if self.sector_count <= 0 or self.cluster_count <= 0:
+            return None
+        if self.free_clusters <= 0:
+            return None
+        capacity = self.sector_count * 512
+        cluster = ((capacity // self.cluster_count + 256) // 512) * 512
+        return self.free_clusters * cluster
+
     def __repr__(self):
         return (
             "CardInfo(mounted=%d, fat=%d, sectors=%d, free_clusters=%d, "
