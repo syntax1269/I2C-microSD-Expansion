@@ -228,6 +228,9 @@ class Conn(object):
         self.buf = b""
         # Bytes the request body still owes, or None when it has no body.
         self.left = None
+        # Polled on every send that has to wait: the module closes a read
+        # stream that goes unpolled for about six seconds.
+        self.keep = None
 
     def _more(self, count):
         """Read from the socket without asking for bytes the body lacks.
@@ -312,6 +315,7 @@ class Conn(object):
     def send(self, data):
         if isinstance(data, str):
             data = data.encode()  # a chunk size counts bytes, not characters
+        moved = time.monotonic()
         while data:
             try:
                 sent = self.sock.send(data)
@@ -320,12 +324,17 @@ class Conn(object):
                 # gone: waiting is what stops the tail of a page or a reply
                 # from being dropped along with the socket.
                 if error.args and error.args[0] in (11, 108):
+                    if self.keep is not None:
+                        self.keep()
+                    if time.monotonic() - moved > 60:
+                        raise  # the client stopped reading: free the server
                     time.sleep(0.005)
                     continue
                 raise
             if sent <= 0:
                 raise EOFError("closed")
             data = data[sent:]
+            moved = time.monotonic()
 
     def close(self):
         """Drop anything still arriving before closing.
@@ -516,6 +525,12 @@ def file(conn, path, as_download):
     if not ok or not dev.open_read(path):
         fail(conn, "500 Internal Server Error", "open failed")
         return
+    # A blocking send waits inside the stack while the client's window is
+    # shut, and the module closes a read stream that goes unpolled for about
+    # six seconds: a stalled client used to end the file mid-way. The body
+    # goes out non-blocking and every wait polls the module instead.
+    conn.sock.settimeout(0)
+    conn.keep = dev.read_status
     reply = Reply(conn, "200 OK",
                   "application/octet-stream" if as_download
                   else MIME.get(path[path.rfind("."):].lower(),
@@ -533,6 +548,7 @@ def file(conn, path, as_download):
                 continue
             reply.send(data)
             sent += len(data)
+            tries = 0  # bytes moved, so any later end is a new event
     finally:
         dev.close()
 

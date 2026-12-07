@@ -258,27 +258,42 @@ def read_request(conn):
     return req
 
 
-def write_all(conn, data, size=1024):
+def write_all(conn, data, size=1024, keep=None):
     """Write every byte, waiting out a send buffer that is full.
 
     The socket reports EAGAIN once a few kilobytes are queued, and sendall
     raises instead of waiting, which closes the connection mid-page: a browser
     shows that as a clipped response with a short body count.
+
+    ``keep`` runs on every wait. The module closes a read stream that is not
+    polled for about six seconds, and a client with a shut window can leave
+    the loop waiting far longer than that, so the download passes a STATUS
+    read here: the stream stays open for as long as the body is being sent.
     """
     piece = data if isinstance(data, (bytes, bytearray)) else bytes(data)
     sent = 0
+    moved = time.monotonic()
     while sent < len(piece):
         try:
             count = conn.send(piece[sent:sent + size])
         except OSError as error:
             if error.args and error.args[0] in (11, 108):   # EAGAIN, EWOULDBLOCK
+                if keep is not None:
+                    keep()
+                if time.monotonic() - moved > 60:
+                    raise  # the client stopped reading: free the server
                 time.sleep(0.005)
                 continue
             raise
         if not count:
+            if keep is not None:
+                keep()
+            if time.monotonic() - moved > 60:
+                raise  # the client stopped reading: free the server
             time.sleep(0.005)
             continue
         sent += count
+        moved = time.monotonic()
 
 
 def respond(conn, status, kind, payload, extra=""):
@@ -471,9 +486,15 @@ def send_file(conn, microSDexp, path, download):
             kind = "text/plain"
     saved = ("Content-Disposition: attachment; filename=\"%s\"\r\n"
              % download_name(path)) if download else ""
+    # A blocking send waits inside the stack while the client's window is
+    # shut. The module closes a read stream that goes unpolled for about six
+    # seconds, so a stalled client used to end the file mid-way; the body goes
+    # out non-blocking and every wait polls the module instead.
+    conn.settimeout(0)
+    keep = microSDexp.read_status
     write_all(conn, ("HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %d\r\n"
                      "%sConnection: close\r\n\r\n"
-                     % (kind, size, saved)).encode())
+                     % (kind, size, saved)).encode(), 1024, keep)
     sent, tries = 0, 0
     try:
         while sent < size:
@@ -487,8 +508,9 @@ def send_file(conn, microSDexp, path, download):
                 if handle is None:
                     break
                 continue
-            write_all(conn, chunk, 512)
+            write_all(conn, chunk, 512, keep)
             sent += len(chunk)
+            tries = 0  # bytes moved, so any later end is a new event
     finally:
         if handle is not None:
             handle.close()
