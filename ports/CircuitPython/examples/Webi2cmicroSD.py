@@ -37,7 +37,7 @@ import busio
 import socketpool
 import wifi
 
-from i2c_microsd_module import I2CmicroSD
+from i2c_microsd_module import I2CmicroSD, MicroSDExpError
 
 # 1. Settings ---------------------------------------------------------------
 SSID = os.getenv("WEB_SD_SSID") or "YOUR_WIFI_SSID"
@@ -48,6 +48,7 @@ PORT = 80
 MAX_ENTRIES = 16     # rows in one listing page
 PATH_MAX = 260       # longest path the module accepts, including the NUL
 IO_CHUNK = 256       # bytes per module read / socket write
+STALL_LIMIT = 120    # seconds a read may wait for the card before giving up
 REQUEST_MAX = 4096   # largest request header block we hold
 
 # I2C pins: the board's own names where it has them, otherwise the ESP32
@@ -495,12 +496,23 @@ def send_file(conn, microSDexp, path, download):
     write_all(conn, ("HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %d\r\n"
                      "%sConnection: close\r\n\r\n"
                      % (kind, size, saved)).encode(), 1024, keep)
-    sent, tries = 0, 0
+    sent, tries, stalled = 0, 0, time.monotonic()
     try:
         while sent < size:
             chunk = handle.read(min(IO_CHUNK, size - sent))
             if not chunk:
-                tries += 1  # the stream ended early: pick it up and go on
+                if microSDexp.last_error == MicroSDExpError.TIMEOUT:
+                    # The read's wait expired; the module never said the
+                    # stream was finished, so it is still open and the bytes
+                    # are still there. Keep reading the same stream: closing
+                    # and reopening here threw a live stream away, re-walked
+                    # the file from byte zero, and when that walk failed too
+                    # the body was cut short after Content-Length had already
+                    # been promised.
+                    if time.monotonic() - stalled > STALL_LIMIT:
+                        break
+                    continue
+                tries += 1  # the stream really ended: pick it up and go on
                 if tries > 3:
                     break
                 handle.close()
@@ -511,6 +523,7 @@ def send_file(conn, microSDexp, path, download):
             write_all(conn, chunk, 512, keep)
             sent += len(chunk)
             tries = 0  # bytes moved, so any later end is a new event
+            stalled = time.monotonic()
     finally:
         if handle is not None:
             handle.close()

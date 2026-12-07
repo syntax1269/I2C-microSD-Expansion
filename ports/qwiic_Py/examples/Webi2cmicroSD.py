@@ -69,6 +69,7 @@ PASSWORD = "YOUR_WIFI_PASSWORD"
 PORT = 80
 MAX_ENTRIES = 16  # one page of a listing; list_dir() takes a maximum
 BUFSZ = 128       # bytes per I2C read, matching the driver's chunk size
+STALL_LIMIT = 120  # seconds a read may wait for the card before giving up
 
 # The look of the page. It is sent with every page instead of being fetched, and
 # it is one string so there is no second file to deploy.
@@ -537,18 +538,30 @@ def file(conn, path, as_download):
                                 "application/octet-stream"), size,
                   "attachment; filename=\"%s\"" % download_name(path)
                   if as_download else None)
-    sent, tries = 0, 0
+    sent, tries, stalled = 0, 0, time.monotonic()
     try:
         while sent < size:
             data = dev.read(min(BUFSZ, size - sent))
             if not data:
-                tries += 1  # the stream ended early: pick it up and go on
+                if dev.last_error == qwiic_sd_expansion_py.MicroSDExpError.TIMEOUT:
+                    # The read's wait expired; the module never said the
+                    # stream was finished, so it is still open and the bytes
+                    # are still there. Keep reading the same stream: closing
+                    # and reopening here threw a live stream away, re-walked
+                    # the file from byte zero, and when that walk failed too
+                    # the body was cut short after Content-Length had already
+                    # been promised.
+                    if time.monotonic() - stalled > STALL_LIMIT:
+                        break
+                    continue
+                tries += 1  # the stream really ended: pick it up and go on
                 if tries > 3 or not reopen(path, sent):
                     break
                 continue
             reply.send(data)
             sent += len(data)
             tries = 0  # bytes moved, so any later end is a new event
+            stalled = time.monotonic()
     finally:
         dev.close()
 

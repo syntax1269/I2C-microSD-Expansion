@@ -1675,6 +1675,7 @@ class I2CmicroSD:
         out = bytearray()
         t0 = time.monotonic()
         limit = self.scale_timeout(config.COMMIT_TIMEOUT_MS) / 1000.0
+        done = False  # the module said the stream is finished, not the clock
         while len(out) < n:
             if (time.monotonic() - t0) >= limit:
                 self._last_error = MicroSDExpError.TIMEOUT
@@ -1707,12 +1708,17 @@ class I2CmicroSD:
                     self._last_error = MicroSDExpError.CARD_ERR
                     break
             if st.state == protocol.MICROSDEXP_ST_COMPLETE:
+                done = True
                 break
             time.sleep(self._poll_ms / 1000.0)
         else:
             pass
-        self._last_error = MicroSDExpError.OK if len(out) > 0 else self._last_error
-        if len(out) == n:
+        # OK only when this call got everything it asked for or the module
+        # reported the end of the stream. A wait that expired, or a card
+        # error, leaves its code behind: a caller that reads until the file
+        # is done has to be able to tell "finished" from "gave up", and a
+        # partial read must never look like the end of the file.
+        if len(out) == n or done:
             self._last_error = MicroSDExpError.OK
         self._written = len(out)
         return bytes(out)
