@@ -48,17 +48,23 @@ See [Expansion Pins](../wiki/Expansion-Pins.md) for the raw commands.
 ## Board notes
 
 - **Uno / Nano (ATmega328P):** SDA = A4, SCL = A5. Use the Minimal build
-  (`-DI2CSDMODULE_MINIMAL`) if flash is tight. Wire default pins are used, so
-  plain `Wire.begin()` works.
+  (`-DI2CSDMODULE_MINIMAL`) if flash is tight, or the tiny file core on Wire
+  with `-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1` if it is tighter
+  still. Wire default pins are used, so plain `Wire.begin()` works.
 - **ESP32 / ESP32-S3:** default Wire pins vary by board; call
   `Wire.begin(sda, scl)` with the pins you wired before `microSDexp.begin()`.
   For 256-byte reads, call `Wire.setBufferSize(256)` before `Wire.begin()`.
 - **ESP8266:** default SDA = GPIO4 (D2), SCL = GPIO5 (D1). The slim web example
-  in `examples/WebSDModuleEsp8266/` shows a complete setup.
+  in `examples/WebSDModuleEsp8266/` shows a complete setup. An ESP-01s exposes
+  neither: its only spare pins are GPIO0 and GPIO2, so call
+  `Wire.begin(0, 2)` before `microSDexp.begin()`. The tiny file core on Wire is
+  verified on that board with the same two pins.
 - **ATtiny85/84:** use TinyWireM and build with `-DTinyi2cStorage` for the whole
   sketch (not only a `#define` in it); filenames are 8.3 only. Add
   `-DI2CMICROSD_TINY_PINS=1` to drive the module's own pins, or
-  `-DI2CMICROSD_TINY_APPEND=0` to drop append. See `examples/Tiny85_16B/`.
+  `-DI2CMICROSD_TINY_APPEND=0` to drop append. On a board without USI the same
+  core runs on `Wire` with `-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1`.
+  See `examples/Tiny85_16B/`.
 - **Other boards (SAMD, RP2040, etc.):** call `Wire.begin()` (or the platform's
   equivalent) before `microSDexp.begin()`.
 

@@ -11,7 +11,7 @@ actually use, so you can pick a build flavor with confidence.
 |---|---|---|
 | **Default** | Any board with 2 KB+ SRAM and 32 KB+ flash | Full API: streaming files, directories, card info, pins, bit-bang, diagnostics, non-blocking calls |
 | **`I2CSDMODULE_MINIMAL`** | Uno/Nano, or flash is tight | File core plus `exists`/`fileSize`/`isDirectory`; 16-byte blocks, 31-character paths |
-| **`Tinyi2cStorage`** | ATtiny85/84 with TinyWireM | File core only (open/write/read/append/close, exists/fileSize/remove); 8.3 names, 16-byte blocks, static buffers only |
+| **`Tinyi2cStorage`** | ATtiny85/84 with TinyWireM, or a Wire board with `I2CMICROSD_TINY_TRANSPORT_WIRE=1` | File core only (open/write/read/append/close, exists/fileSize/remove); 8.3 names, 16-byte blocks, static buffers only |
 
 The pin and bit-bang API is present in the default and minimal flavors; the Tiny
 flavor is the file core alone and takes expansion-pin control as an opt-in

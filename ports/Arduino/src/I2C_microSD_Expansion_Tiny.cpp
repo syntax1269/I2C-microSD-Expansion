@@ -1,4 +1,5 @@
-// I2C_microSD_Expansion_Tiny.cpp — the ATtiny85/84 (TinyWireM, USI) build.
+// I2C_microSD_Expansion_Tiny.cpp — the reduced file-core build: TinyWireM on
+// the ATtiny USI parts, or Wire when I2CMICROSD_TINY_TRANSPORT_WIRE=1.
 //
 // This is a separate, deliberately small implementation rather than the full
 // protocol core with pieces switched off. On an 8 KB part every hundred bytes
@@ -20,6 +21,9 @@
 //   * 16-byte chunks and strict 8.3 names (TinyWireM's 32-byte buffer).
 //   * no millis()/micros() in the library at all: a tiny sketch that never
 //     blinks does not drag the timer interrupt in with it.
+//   * one transport object for both host classes: TinyWireM where the part has
+//     USI, Wire when I2CMICROSD_TINY_TRANSPORT_WIRE=1 (Nano/Uno, ESP8266,
+//     ESP32). The core is identical; only the object and its error codes differ.
 //
 // Tinyi2cStorage must be defined for the whole build (-DTinyi2cStorage), not
 // just in the sketch: the header and both implementation files must agree, or
@@ -27,6 +31,17 @@
 #include "I2C_microSD_Expansion.h"
 
 #if defined(Tinyi2cStorage)
+
+// The tiny core drives one I2C object. Both libraries expose the same
+// begin/beginTransmission/write/endTransmission/requestFrom/available/read
+// surface, with one difference that matters: Wire's requestFrom() returns the
+// byte count (0 = failure) and TinyWireM's returns a USI state code (0 =
+// success). requestFromOk() and normalizeWire() keep that split in one place.
+#if I2CMICROSD_TINY_TRANSPORT_WIRE
+#define I2C_BUS Wire
+#else
+#define I2C_BUS TinyWireM
+#endif
 
 #if I2CMICROSD_GLOBAL_STATE
 // Shared state layout, when a single instance is all a build ever has.
@@ -48,6 +63,17 @@ size_t textLengthTiny(const char *s) {
   size_t n = 0;
   while (s[n]) n++;
   return n;
+}
+
+// True when the module answered a read request: Wire's requestFrom() returns
+// a byte count (0 = nothing arrived), TinyWireM's a state code (0 = the
+// transfer succeeded). This is the one place the two are reconciled.
+bool requestFromOk(uint8_t addr, uint8_t len) {
+#if I2CMICROSD_TINY_TRANSPORT_WIRE
+  return I2C_BUS.requestFrom((int)addr, (int)len) != 0;
+#else
+  return I2C_BUS.requestFrom(addr, len) == 0;
+#endif
 }
 
 }  // namespace
@@ -76,7 +102,7 @@ I2CmicroSD::I2CmicroSD()
 bool I2CmicroSD::begin(uint8_t address) {
   _addr = address;
   if (!_wireBegun) {
-    TinyWireM.begin();
+    I2C_BUS.begin();
     _wireBegun = true;
   }
   StatusFrame st;
@@ -104,8 +130,10 @@ bool I2CmicroSD::begin(uint8_t address) {
   return false;
 }
 
-// The USI runs at one fixed clock and TinyWireM has no setClock(); the clock
+// The tiny core has no bus configuration on either transport: the clock
 // argument keeps the same call shape as the full build and is ignored here.
+// On a Wire board call Wire.setClock() yourself before begin() if you need a
+// rate other than the core's default.
 bool I2CmicroSD::begin(uint8_t address, uint32_t clockHz) {
   (void)clockHz;
   return begin(address);
@@ -139,21 +167,21 @@ bool I2CmicroSD::fileOpen() const {
 // ---- Transport ------------------------------------------------------------
 
 bool I2CmicroSD::cardPresentRaw() {
-  TinyWireM.beginTransmission(_addr);
-  TinyWireM.write(MICROSDEXP_CMD_CARD_PRESENT);
-  if (TinyWireM.endTransmission(false) != 0) return true;  // unknown: don't mislabel
+  I2C_BUS.beginTransmission(_addr);
+  I2C_BUS.write(MICROSDEXP_CMD_CARD_PRESENT);
+  if (I2C_BUS.endTransmission(false) != 0) return true;  // unknown: don't mislabel
   uint8_t present = 0;
   if (receiveBytes(&present, 1) < 1) return true;
   return present != 0;
 }
 
 uint8_t I2CmicroSD::sendCmd(uint8_t cmd, const uint8_t *data, size_t len, bool stop) {
-  TinyWireM.beginTransmission(_addr);
-  TinyWireM.write(cmd);
+  I2C_BUS.beginTransmission(_addr);
+  I2C_BUS.write(cmd);
   for (size_t i = 0; i < len; i++) {
-    TinyWireM.write(data[i]);
+    I2C_BUS.write(data[i]);
   }
-  uint8_t err = TinyWireM.endTransmission(stop);
+  uint8_t err = I2C_BUS.endTransmission(stop);
   _wireErrLast = err;
   if (err != 0 && cmd != MICROSDEXP_CMD_CARD_PRESENT &&
       isCardCommandTiny(cmd) && !cardPresentRaw()) {
@@ -164,8 +192,8 @@ uint8_t I2CmicroSD::sendCmd(uint8_t cmd, const uint8_t *data, size_t len, bool s
   return err;
 }
 
-// TinyWireM returns 0 on success (Wire returns the count), and the USI path is
-// buffer-safe only in 16-byte requests: drain in chunks, stop on no progress.
+// Drain the answer in I2CMICROSD_READ_CHUNK_BYTES requests: the tiny flavor is
+// buffer-safe only at 16 bytes, on either transport. Stop on no progress.
 size_t I2CmicroSD::receiveBytes(uint8_t *buf, size_t len) {
   size_t n = 0;
   while (n < len) {
@@ -173,19 +201,22 @@ size_t I2CmicroSD::receiveBytes(uint8_t *buf, size_t len) {
     uint8_t req = (remaining > I2CMICROSD_READ_CHUNK_BYTES)
                       ? (uint8_t)I2CMICROSD_READ_CHUNK_BYTES
                       : (uint8_t)remaining;
-    if (TinyWireM.requestFrom(_addr, req) != 0) break;
+    if (!requestFromOk(_addr, req)) break;
     size_t before = n;
-    while (TinyWireM.available() > 0) {
+    while (I2C_BUS.available() > 0) {
       if (n >= len) break;
-      buf[n++] = (uint8_t)TinyWireM.read();
+      buf[n++] = (uint8_t)I2C_BUS.read();
     }
     if (n == before) break;  // short bus response
   }
   return n;
 }
 
+// The two libraries number their failures differently, so the table follows the
+// transport that produced the code.
 MicroSDExpError I2CmicroSD::normalizeWire(uint8_t wireErr) const {
-  switch (wireErr) {
+#if I2CMICROSD_TINY_TRANSPORT_WIRE
+  switch (wireErr) {  // Wire/TwoWire endTransmission() status
     case 0:
       return MICROSDEXP_OK;
     case 2:
@@ -193,12 +224,28 @@ MicroSDExpError I2CmicroSD::normalizeWire(uint8_t wireErr) const {
     case 3:
       return MICROSDEXP_INVALID;    // NACK on data (command rejected / no space)
     case 1:
-      return MICROSDEXP_OVERFLOW;   // data too long
+      return MICROSDEXP_OVERFLOW;   // data too long for the TX buffer
     case 5:
       return MICROSDEXP_TIMEOUT;    // bus timeout
     default:
       return MICROSDEXP_CARD_ERR;
   }
+#else
+  switch (wireErr) {  // USI_TWI_Master.h state codes (renumbered from Atmel's)
+    case 0:
+      return MICROSDEXP_OK;
+    case 1:
+      return MICROSDEXP_NO_MODULE;  // USI_TWI_NO_ACK_ON_ADDRESS
+    case 2:
+      return MICROSDEXP_INVALID;    // USI_TWI_NO_ACK_ON_DATA
+    case 5:
+      return MICROSDEXP_TIMEOUT;    // data collision, the bus was lost
+    default:
+      // 3/4 started or stopped uncleanly, 8/9 staging-buffer state. Keeping
+      // these out of the jump table matters on an 8 KB part.
+      return MICROSDEXP_CARD_ERR;
+  }
+#endif
 }
 
 bool I2CmicroSD::readStatus(StatusFrame &out) {
@@ -315,15 +362,15 @@ bool I2CmicroSD::validPath(const char *path) {
 
 // Store path via 0x01; the next operation command consumes it.
 bool I2CmicroSD::submitFilename(const char *path) {
-  TinyWireM.beginTransmission(_addr);
-  TinyWireM.write(MICROSDEXP_CMD_FILENAME);
+  I2C_BUS.beginTransmission(_addr);
+  I2C_BUS.write(MICROSDEXP_CMD_FILENAME);
   size_t i = 0;
   while (path[i] != '\0' && i < (size_t)(I2CMICROSD_PATH_MAX - 1)) {
-    TinyWireM.write((uint8_t)path[i]);
+    I2C_BUS.write((uint8_t)path[i]);
     i++;
   }
-  TinyWireM.write((uint8_t)0);
-  uint8_t err = TinyWireM.endTransmission(true);
+  I2C_BUS.write((uint8_t)0);
+  uint8_t err = I2C_BUS.endTransmission(true);
   _wireErrLast = err;
   _lastError = normalizeWire(err);
   return err == 0;
@@ -374,13 +421,13 @@ bool I2CmicroSD::openWrite(const char *path) {
     uint8_t doneBefore = 0;
     if (!readOpDone(doneBefore)) return false;
 
-    TinyWireM.beginTransmission(_addr);
-    TinyWireM.write(MICROSDEXP_CMD_OPEN_WRITE);
+    I2C_BUS.beginTransmission(_addr);
+    I2C_BUS.write(MICROSDEXP_CMD_OPEN_WRITE);
     for (size_t i = 0; path[i] != '\0' && i < (size_t)(I2CMICROSD_PATH_MAX - 1); i++) {
-      TinyWireM.write((uint8_t)path[i]);
+      I2C_BUS.write((uint8_t)path[i]);
     }
-    TinyWireM.write((uint8_t)0);
-    uint8_t err = TinyWireM.endTransmission(true);
+    I2C_BUS.write((uint8_t)0);
+    uint8_t err = I2C_BUS.endTransmission(true);
     _wireErrLast = err;
     _lastError = normalizeWire(err);
     if (err != 0) {
@@ -414,13 +461,13 @@ bool I2CmicroSD::openRead(const char *path) {
     uint8_t doneBefore = 0;
     if (!readOpDone(doneBefore)) return false;
 
-    TinyWireM.beginTransmission(_addr);
-    TinyWireM.write(MICROSDEXP_CMD_OPEN_READ);
+    I2C_BUS.beginTransmission(_addr);
+    I2C_BUS.write(MICROSDEXP_CMD_OPEN_READ);
     for (size_t i = 0; path[i] != '\0' && i < (size_t)(I2CMICROSD_PATH_MAX - 1); i++) {
-      TinyWireM.write((uint8_t)path[i]);
+      I2C_BUS.write((uint8_t)path[i]);
     }
-    TinyWireM.write((uint8_t)0);
-    uint8_t err = TinyWireM.endTransmission(true);
+    I2C_BUS.write((uint8_t)0);
+    uint8_t err = I2C_BUS.endTransmission(true);
     _wireErrLast = err;
     _lastError = normalizeWire(err);
     if (err != 0) {
@@ -826,5 +873,7 @@ void I2CmicroSD::savePINMode() {
 }
 
 #endif  // I2CMICROSD_TINY_PINS
+
+#undef I2C_BUS
 
 #endif  // Tinyi2cStorage

@@ -11,7 +11,9 @@ filenames, 16-byte chunks, and a reduced file-core API. It builds at 4720 bytes
 of flash and 147 bytes of SRAM on an ATtiny85 at 8 MHz internal.
 
 The flavor needs `-DTinyi2cStorage` for the whole build, not just the `#define`
-at the top of the sketch. Two switches change what it compiles:
+at the top of the sketch. On a board without USI the same core runs on `Wire`:
+build with `-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1`. Two switches
+change what it compiles:
 `-DI2CMICROSD_TINY_APPEND=0` drops the append calls (this sketch uses none, and
 the build falls to 4478 bytes / 122 bytes of SRAM), and
 `-DI2CMICROSD_TINY_PINS=1` adds expansion-pin control so a sketch can blink an

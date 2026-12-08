@@ -432,8 +432,10 @@ Build flavors
 * Default build: full API.
 * ``I2CSDMODULE_MINIMAL``: keeps only ``begin``, the file core and directory
   queries with a small RAM footprint.
-* ``Tinyi2cStorage``: uses ``TinyWireM`` instead of ``Wire`` for ATtiny85 and
-  builds a separate reduced implementation
+* ``Tinyi2cStorage``: uses ``TinyWireM`` on the ATtiny85/84 USI parts, or
+  ``Wire`` when built with ``-DI2CMICROSD_TINY_TRANSPORT_WIRE=1`` on a board
+  without USI (Nano/Uno, ESP8266, ESP32), and builds a separate reduced
+  implementation
   (``src/I2C_microSD_Expansion_Tiny.cpp``) with the file core only: ``begin``,
   ``openWrite``/``openRead``/``openAppend``, ``write``/``read``,
   ``sync``/``close``, ``exists``/``fileSize``/``remove``, the one-shot helpers,
@@ -450,8 +452,8 @@ Build flavors
 Tiny switches
 ~~~~~~~~~~~~~
 
-Two switches change what the tiny flavor compiles when ``Tinyi2cStorage`` is
-defined. Both go in the same build property as the flavor flag, for example
+Three settings change what the tiny flavor compiles or which transport object
+it drives. All go in the same build property as the flavor flag, for example
 ``-DTinyi2cStorage -DI2CMICROSD_TINY_PINS=1``:
 
 .. list-table::
@@ -468,11 +470,19 @@ defined. Both go in the same build property as the flavor flag, for example
      - 0
      - set ``1`` to add ``setPinMode()``, ``writePin()``, ``pwmWrite()``,
        ``savePINMode()``
+   * - ``I2CMICROSD_TINY_TRANSPORT_WIRE``
+     - 0
+     - set ``1`` to run the tiny file core on ``Wire`` instead of
+       ``TinyWireM`` (Nano/Uno, ESP8266, ESP32, anything without a USI)
 
-A call to a dropped function is a compile error, never a silent stub. Both
-switches exist only in the tiny flavor; a full or minimal build always has the
-whole API and ignores a value set on the command line. Measured on an ATtiny85
+A call to a dropped function is a compile error, never a silent stub. These
+settings exist only in the tiny flavor; a full or minimal build always has the
+whole API and ignores a value set on the command line. Defining the flavor on a
+target without USI, with no transport override, stops the build with an
+``#error`` naming ``I2CMICROSD_TINY_TRANSPORT_WIRE``. Measured on an ATtiny85
 at 8 MHz internal: ``-DI2CMICROSD_TINY_APPEND=0`` takes
 ``examples/Tiny85_16B`` from 4720 to 4478 bytes of flash and from 147 to 122
 bytes of SRAM, and the pin group costs 284 bytes in a sketch that uses all four
-calls.
+calls. On an ESP8266 ESP-01s the tiny core on ``Wire`` passes the same 64-byte
+write, read-back and remove sequence, with ``Wire.begin(0, 2)`` called before
+``begin()``.

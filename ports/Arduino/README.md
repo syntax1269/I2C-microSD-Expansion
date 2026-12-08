@@ -479,7 +479,7 @@ matters more than the card's capacity or FAT type.
 |---|---|---|
 | Full (default) | — | Complete API; 64 B write chunks, 259-char paths |
 | Minimal | `-DI2CSDMODULE_MINIMAL` | Core I/O + exists/fileSize/isDirectory; 16 B chunks, 31-char paths — fits an Uno/Nano (ATmega328P) |
-| Tiny | `-DTinyi2cStorage` | ATtiny85/84 via TinyWireM; own reduced file core, 8.3 filenames, 16 B chunks |
+| Tiny | `-DTinyi2cStorage` | ATtiny85/84 via TinyWireM, or any `Wire` board with `-DI2CMICROSD_TINY_TRANSPORT_WIRE=1`; own reduced file core, 8.3 filenames, 16 B chunks |
 
 In the full and minimal flavors the pin and bit-bang API is compiled in; only
 the bytes per workspace write change with the host's I²C buffer
@@ -499,16 +499,32 @@ directory listing, `diagnostics()`, the clock, `version()`, `format()`,
 `reboot()`, the ADC/temperature queries, bit-bang and the non-blocking API are
 not part of it.
 
-Two switches change what it compiles when the flavor is defined. Both go in the
-same build property as the flavor flag, e.g.
+Three settings change what it compiles or which transport object it uses. All
+go in the same build property as the flavor flag, e.g.
 `-DTinyi2cStorage -DI2CMICROSD_TINY_PINS=1`:
 
 | Switch | Default | Effect |
 |---|---|---|
 | `I2CMICROSD_TINY_APPEND` | 1 | set `0` to drop `openAppend()`, `appendFile()`, `appendText()` and the 25-byte saved append path |
 | `I2CMICROSD_TINY_PINS` | 0 | set `1` to **add** `setPinMode()`, `writePin()`, `pwmWrite()`, `savePINMode()` |
+| `I2CMICROSD_TINY_TRANSPORT_WIRE` | 0 | set `1` to run the tiny core on `Wire` instead of `TinyWireM` (Nano/Uno, ESP8266, ESP32, anything without a USI) |
 
-A call to a dropped function is a compile error, never a silent stub. Both
+`I2CMICROSD_TINY_TRANSPORT_WIRE` changes the transport, not the feature set: the
+same reduced file core, 8.3 names and 16-byte chunks run on `Wire`, which is what
+a board with no USI has. The header picks the include and the implementation
+picks the object, so nothing in the sketch changes. Built that way for an Uno,
+`Tiny85_16B` measures 7094 bytes of flash and 341 bytes of SRAM; the full and
+minimal builds remain the usual choice there, because the tiny core is for when
+flash and SRAM matter more than the rest of the API.
+
+The same build is verified on an ESP8266 ESP-01s (1 MB): 243,780 bytes of flash,
+and the 64-byte write, read-back and remove sequence passes with SDA on GPIO0
+and SCL on GPIO2. Where the core lets you choose the pins, start the bus from the
+sketch before `begin()` — `Wire.begin(0, 2)` on an ESP-01s, whose only spare pins
+those are. The core keeps the pins it was given, so the library's own `begin()`
+re-opens the same two lines.
+
+A call to a dropped function is a compile error, never a silent stub. All three
 switches exist only in the Tiny flavor: a full or minimal build always has the
 whole API and ignores a value set on the command line.
 
@@ -535,16 +551,26 @@ fails, nothing warns, and the build is the `Wire` one. That is what "silently
 links the `Wire` implementation" means — not that the library reaches for
 `Wire` by itself. The flag picks the transport, and the library follows it:
 
-- with `-DTinyi2cStorage`, every translation unit includes `<TinyWireM.h>` and
+- with `-DTinyi2cStorage` and no override, every translation unit includes
+  `<TinyWireM.h>` and
   compiles `src/I2C_microSD_Expansion_Tiny.cpp`;
 - without it, every translation unit includes `<Wire.h>` and the full core is
   the only implementation built.
+- with `-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1`, every translation
+  unit includes `<Wire.h>` and still compiles the tiny core.
 
 No sketch needs its own `#include <Wire.h>` for either case: the library header
 names the transport it was compiled against, which is also what makes the
 builder compile that driver. On AVR, `Wire` is part of the core, so nothing
 extra is installed either way; what changes is which implementation of the
 library ends up in the image.
+
+A mismatched pairing stops the build at the include: with
+`-DTinyi2cStorage` on a board that has no USI (Nano, ESP8266, ESP32) and no
+override, the header raises an `#error` that names `I2CMICROSD_TINY_TRANSPORT_WIRE`,
+instead of a missing `TinyWireM.h` that reads like a library bug. It is an
+error, never a silent fallback to the other transport. On a USI part without
+TinyWireM installed, the compiler reports the missing header itself.
 
 Measured on an ATtiny85 at 8 MHz internal with `examples/Tiny85_16B`:
 

@@ -60,10 +60,12 @@
 #define I2CMICROSD_VERSION_BANNER_BYTES 112
 #define I2CMICROSD_PATH_MAX 260          // normal (LFN) — Tinyi2cStorage overrides below
 
-// Tinyi2cStorage (bare-bones USI tiny build).
+// Tinyi2cStorage (bare-bones tiny build).
 // I2C_microSD_Expansion_Tiny.cpp implements this flavor: file core only
 // (begin, open/write/read/append, close, exists/fileSize/remove), 8.3 names,
 // 16-byte chunks, and fixed poll budgets instead of millis()-scaled timeouts.
+// The transport is TinyWireM on the USI parts, or Wire with
+// I2CMICROSD_TINY_TRANSPORT_WIRE=1; the limits below stay the same either way.
 #ifdef Tinyi2cStorage
 #undef I2CMICROSD_CHUNK_BYTES
 #define I2CMICROSD_CHUNK_BYTES 16        // USI tiny: 16-B chunks (<<4 indexing, no div)
@@ -83,17 +85,21 @@
 #define I2CMICROSD_TINY_FLOW_POLLS   400u   // rxFree re-check while write-blocked
 #endif
 
-// ---- Tinyi2cStorage feature switches --------------------------------------
+// ---- Tinyi2cStorage switches ----------------------------------------------
 // The tiny build is assembled per sketch. Two switches measurably change its
-// size, so they are the only ones kept: everything else in this flavor is
-// present, and the linker already drops what a sketch never calls.
+// size, so they are the only feature switches kept: everything else in this
+// flavor is present, and the linker already drops what a sketch never calls.
+// A third setting picks the transport, for boards that have no USI.
 //
 //   -DI2CMICROSD_TINY_APPEND=0   drop openAppend(), appendFile()/appendText()
 //                                and the 25-byte saved append path
 //   -DI2CMICROSD_TINY_PINS=1     add setPinMode()/writePin()/pwmWrite()/
 //                                savePINMode() on the module's spare pins
+//   -DI2CMICROSD_TINY_TRANSPORT_WIRE=1  drive the same core through Wire
+//                                instead of TinyWireM (Nano/Uno, ESP8266,
+//                                ESP32, anything without a USI)
 //
-// Outside the tiny flavor both are fixed at 1: a value passed on the command
+// Outside the tiny flavor none of them applies: a value passed on the command
 // line is ignored, so nothing about a full or minimal build changes.
 //
 // A logger that appends one reading and drives an LED on an expansion pin is
@@ -105,11 +111,16 @@
 #  ifndef I2CMICROSD_TINY_PINS
 #    define I2CMICROSD_TINY_PINS 0
 #  endif
+#  ifndef I2CMICROSD_TINY_TRANSPORT_WIRE
+#    define I2CMICROSD_TINY_TRANSPORT_WIRE 0
+#  endif
 #else
 #  undef I2CMICROSD_TINY_APPEND
 #  undef I2CMICROSD_TINY_PINS
+#  undef I2CMICROSD_TINY_TRANSPORT_WIRE
 #  define I2CMICROSD_TINY_APPEND 1
 #  define I2CMICROSD_TINY_PINS 1
+#  define I2CMICROSD_TINY_TRANSPORT_WIRE 0
 #endif
 
 // I2CSDMODULE_MINIMAL — sketch-compiled memory-optimized build for 328p (Nano/Uno).

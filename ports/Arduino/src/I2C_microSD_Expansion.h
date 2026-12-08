@@ -11,7 +11,25 @@
 #include "protocol.h"
 #include "I2C_microSD_Expansion_Config.h"
 
-#if defined(Tinyi2cStorage)
+// ---- Transport ------------------------------------------------------------
+// The flavor names the transport, because the tiny core drives the bus through
+// whichever I2C object this header includes. The ATtiny USI parts need
+// TinyWireM; a board whose core already supplies Wire (Nano/Uno, ESP8266,
+// ESP32) can still build the tiny file core with
+// -DI2CMICROSD_TINY_TRANSPORT_WIRE=1. A flag on a target with no USI stops
+// here with the reason, instead of a bare missing-header error from a driver.
+//
+// The TinyWireM include stays unconditional on USI parts: arduino-cli decides
+// which libraries to compile by preprocessing this header, so a has_include()
+// guard around it would hide the dependency and the library would never reach
+// the include path. On a USI part without TinyWireM installed, the compiler
+// reports the missing header itself.
+#if defined(Tinyi2cStorage) && I2CMICROSD_TINY_TRANSPORT_WIRE
+#include <Wire.h>
+#elif defined(Tinyi2cStorage)
+#if !defined(USIDR)
+#error Tinyi2cStorage drives the bus with TinyWireM, which needs a USI AVR (ATtiny85 or ATtiny84). For a Wire board such as the Nano, ESP8266 or ESP32 build with -DI2CMICROSD_TINY_TRANSPORT_WIRE=1; for the full API instead, drop Tinyi2cStorage.
+#endif
 #include <TinyWireM.h>
 #else
 #include <Wire.h>

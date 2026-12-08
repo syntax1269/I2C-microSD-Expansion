@@ -4,6 +4,36 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.58] - 2026-12-08
+
+### Added
+
+- **`I2CMICROSD_TINY_TRANSPORT_WIRE` — the tiny file core on `Wire`.** The
+  flavor no longer needs a USI part: build with
+  `-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1` and the same reduced
+  core (8.3 names, 16-byte chunks, poll budgets) drives `Wire`, which is what a
+  Nano/Uno, ESP8266 or ESP32 already has. The switch changes the transport
+  object, not the API; on an Uno, `examples/Tiny85_16B` builds at 7094 bytes of
+  flash and 341 bytes of SRAM. Verified on an ESP8266 ESP-01s (1 MB, SDA on
+  GPIO0 and SCL on GPIO2): 243,780 bytes of flash, and a 64-byte write,
+  read-back and remove round trip passes.
+- **A wrong pairing fails at the include.** `-DTinyi2cStorage` on a target with
+  no USI now stops on a header `#error` that names the supported part class and
+  `I2CMICROSD_TINY_TRANSPORT_WIRE`, instead of a missing `TinyWireM.h` that
+  reads like a library bug. The USI path is unchanged: TinyWireM is included
+  unconditionally there, so arduino-cli still discovers the dependency.
+
+### Fixed
+
+- **Tiny error codes come from the transport that produced them.** Wire numbers
+  its failures 1 = data too long, 2 = NACK on address, 3 = NACK on data, 5 =
+  timeout; USI/TinyWireM numbers them 1 = NACK on address, 2 = NACK on data, 5
+  = data collision, with 3/4/8/9 as other bus or staging-buffer states. The
+  tiny core had the Wire table hard-coded, so an absent module on an ATtiny
+  reported `MICROSDEXP_OVERFLOW` where it should report `MICROSDEXP_NO_MODULE`.
+  Each transport now maps its own table; the ATtiny example is unchanged at
+  4720 bytes of flash and 147 bytes of SRAM.
+
 ## [0.1.57] - 2026-12-08
 
 ### Added
