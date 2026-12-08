@@ -809,13 +809,14 @@ def open_server(port):
 
 
 def open_module():
-    """The module on a bus built at SCL_HZ, labelled with the clock it got.
+    """The module on a bus built at SCL_HZ.
 
     qwiic_i2c builds the bus itself and defaults to 100 kHz, while this
     library's default label says 400 kHz. The label is what timeout scaling
-    reads, so it has to describe the wire: ask for SCL_HZ, then take the rate
-    the driver reports. A backend that builds its own bus keeps its own rate,
-    and the label follows that instead of guessing.
+    reads, so it has to describe the wire: the driver is asked for SCL_HZ,
+    and where the firmware lets the bus report its clock the label is taken
+    from the bus instead. CircuitPython 10 no longer exposes it, so there the
+    label is the rate the driver was asked to build.
     """
     try:
         driver = qwiic_i2c.getI2CDriver(freq=SCL_HZ)
