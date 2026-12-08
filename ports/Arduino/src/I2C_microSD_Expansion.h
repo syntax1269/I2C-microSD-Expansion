@@ -35,7 +35,10 @@ typedef enum {
   MICROSDEXP_UNSUPPORTED      // Module does not implement the command (older firmware)
 } MicroSDExpError;
 
-// ---- Capability discovery ------------------------------------------------
+// ---- Capability discovery (full builds only) -----------------------------
+// The Tiny build is the reduced file-core implementation and has no room for
+// discovery; it is compiled out of that flavor entirely.
+#if !defined(Tinyi2cStorage)
 // Fields are PARSED from frame bytes 0..29 (not overlaid on the wire buffer),
 // so no packing attributes are required. Bytes 30..31 hold the frame CRC16.
 struct Capabilities {
@@ -78,6 +81,7 @@ enum : uint32_t {
   MICROSDEXP_CAPB_EXFAT          = (1UL << 24),
   MICROSDEXP_CAPB_NEO_LOOP       = (1UL << 26)   // bit-bang NeoPixel loop profile (0x03)
 };
+#endif  // !Tinyi2cStorage
 
 // File handle returned by openFile(). One active file per I2CmicroSD instance.
 // Declared before the host class so it can be held as a per-instance member.
@@ -127,10 +131,16 @@ typedef enum {
 // setClock() changes the timing of every device on the bus. Configure the bus
 // once with configureBus(), then begin() each module. All instances read the
 // same bus rate for timeout scaling.
+//
+// The Tinyi2cStorage flavor is the reduced file core implemented in
+// I2C_microSD_Expansion_Tiny.cpp: no bus configuration, no capability
+// discovery, no non-blocking API, and fixed poll budgets in place of the
+// millisecond timeouts, because the USI runs at one fixed clock.
 class I2CmicroSD {
  public:
   I2CmicroSD();
 
+#if !defined(Tinyi2cStorage)
   // ---- Bus configuration (shared by every instance) ----
   // Set the I2C clock for the whole bus and remember it for timeout scaling.
   // Call once when more than one device shares the bus, or let the first
@@ -139,6 +149,7 @@ class I2CmicroSD {
   static void configureBus(uint32_t clockHz);
   // Clock last configured through this library (0 = never configured).
   static uint32_t busClockHz();
+#endif
 
   // Probe the module at the given I2C address. Keeps the bus clock already
   // set by configureBus(), or applies 400 kHz when none has been configured
@@ -148,6 +159,7 @@ class I2CmicroSD {
   // affected; use configureBus() + begin(address) for multiple modules.
   bool begin(uint8_t address, uint32_t clockHz);
   uint8_t address() const;  // address actually bound by begin() (incl. fallback)
+#if !defined(Tinyi2cStorage)
   void setPollInterval(uint16_t ms);
   // Bytes requested per READ drain, clamped to 1..I2CMICROSD_READ_CHUNK_MAX.
   // Raise to 256 only after the host Wire receive buffer is enlarged
@@ -155,37 +167,48 @@ class I2CmicroSD {
   // buffer holds a full chunk. Defaults to I2CMICROSD_READ_CHUNK_BYTES.
   void setReadChunkBytes(size_t n);
   size_t readChunkBytes() const;
+#endif
 
   // ---- Low-level transport (advanced use) ----
+#if !defined(Tinyi2cStorage)
   // Best-effort recovery for a stuck bus. Sends 9 general-call writes to
   // address 0x00, which other general-call-capable slaves may respond to;
   // cores that reject 0x00 simply report errors. NOT called by begin().
   // A true 9-clock + STOP recovery needs raw SDA/SCL pin control that Wire
   // does not expose. Call only when you know the bus is stuck.
   void recoverBus();
+#endif
   bool readStatus(StatusFrame &out);
+#if !defined(Tinyi2cStorage)
   // Capability frame. Cached by begin(); a NACK from older firmware is
   // non-fatal and reports MICROSDEXP_UNSUPPORTED (not INVALID).
   bool capabilities(Capabilities *out);
   bool supports(uint32_t featureBit) const;  // bitmap A 0..15, bitmap B 16..31
   bool supportsA(CapABit bit) const;         // bitmap A 16..31 (wire numbering)
   bool supportsB(uint32_t bitMask) const;    // bitmap B, its own bits (1<<8 = EXFAT)
+#endif
   // Raw card-detect query used only to classify a failed command; does not
   // touch _lastError (so it cannot recurse through sendCmd()). Declared in
   // every build because sendCmd() calls it even in minimal/Tiny builds.
   bool cardPresentRaw();
   // scale=false uses timeoutMs verbatim (FORMAT's dedicated 300 s budget must
-  // bypass the 120 s cap in scaleTimeout()).
+  // bypass the 120 s cap in scaleTimeout()). The Tinyi2cStorage flavor ignores
+  // both budgets and polls a fixed number of STATUS transactions instead, since
+  // the USI runs at one clock (see I2CMICROSD_TINY_*_POLLS).
   int waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs = I2CMICROSD_OP_TIMEOUT_MS,
                         bool scale = true);
   bool waitForCommitted(uint32_t target, uint32_t timeoutMs = I2CMICROSD_COMMIT_TIMEOUT_MS);
 
-  // ---- Async file core ----
+  // ---- File core ----
+  // Present in every build. The tiny flavor can drop append with
+  // -DI2CMICROSD_TINY_APPEND=0 (see the switches in the config header).
   bool openWrite(const char *path);   // create/truncate and open for write
   bool openRead(const char *path);    // open for read
-  // Append mode commits each 64 B chunk as its own operation; a multi-chunk
+#if I2CMICROSD_TINY_APPEND
+  // Append mode commits each chunk as its own operation; a multi-chunk
   // call is not transactional and can leave a committed prefix on failure.
   bool openAppend(const char *path);
+#endif
   size_t write(const uint8_t *buf, size_t len);
   size_t read(uint8_t *buf, size_t len);
   bool sync();                        // wait until all writes are committed to card
@@ -196,14 +219,18 @@ class I2CmicroSD {
   // Streaming stays available through openWrite/openAppend/write/read/close.
   bool writeText(const char *path, const char *text);   // create/truncate
   bool writeFile(const char *path, const uint8_t *data, size_t len);
+#if I2CMICROSD_TINY_APPEND
   bool appendText(const char *path, const char *text);  // whole row if it fits one chunk
-  // Appends in 64 B chunks; returns false on failure, possibly after a prefix.
+  // Appends chunk by chunk; returns false on failure, possibly after a prefix.
   bool appendFile(const char *path, const uint8_t *data, size_t len);
+#endif
 
   // ---- Directory and query operations ----
-#ifndef I2CSDMODULE_MINIMAL
+#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
   bool mkdir(const char *path);       // create directory
   bool rmdir(const char *path);       // remove empty directory
+#endif
+#ifndef I2CSDMODULE_MINIMAL
   bool remove(const char *path);      // delete file
 #endif
   bool exists(const char *path);      // true if path exists
@@ -281,6 +308,7 @@ class I2CmicroSD {
   bool volumeName(char *buf, uint8_t buflen);          // false, buf[0] = '\0'
 #endif
 
+#if !defined(Tinyi2cStorage)
   // ---- NeoPixel (WS2812B) output ----
   // The module bit-bangs a data pin to drive a WS2812B strip. Frames are
   // pushed as raw GRB bytes (one byte per channel, green first).
@@ -290,7 +318,12 @@ class I2CmicroSD {
   void bitbangClear();                                               // CMD_BITBANG_CLEAR
   // Convenience: push a whole GRB frame and latch it in one call.
   bool showNeoPixels(uint8_t pin, const uint8_t *grb, uint16_t pixelCount);
+#endif  // !Tinyi2cStorage
+
   // Expansion-pin control (digital out / PWM on the module's spare pins).
+  // Always present outside the tiny flavor; in the tiny flavor it is opt-in
+  // with -DI2CMICROSD_TINY_PINS=1.
+#if I2CMICROSD_TINY_PINS
   bool setPinMode(uint8_t pin, uint8_t mode);
   bool writePin(uint8_t pin, uint8_t value);
   // PWM output: put the pin in MICROSDEXP_PIN_MODE_PWM_OUTPUT first, then send
@@ -306,6 +339,7 @@ class I2CmicroSD {
   // wearing the EEPROM on dev-loop churn. A redundant call is a no-op when
   // nothing changed since the last save.
   void savePINMode();
+#endif  // I2CMICROSD_TINY_PINS
 
   MicroSDExpError lastError() const;   // result of the most recent call
   bool lastCallOk() const { return _lastError == MICROSDEXP_OK; }
@@ -314,7 +348,9 @@ class I2CmicroSD {
   // One-page health report for troubleshooting. Writes to any Print stream
   // (Serial, a file, ...): no String, no Serial dependency. Safe to call even
   // when begin() failed — fields that could not be read show up as n/a.
+#if !defined(Tinyi2cStorage)
   void diagnostics(Print &out);
+#endif
   bool fileOpen() const;
   // Handle used by openFile()/fileWrite()/fileRead()/fileClose(). Points at
   // this instance's active file (the shared handle in GLOBAL_STATE builds).
@@ -337,9 +373,11 @@ class I2CmicroSD {
 #endif
 
  private:
+#if !defined(Tinyi2cStorage)
   bool readCapabilitiesRaw(Capabilities *out);
   Capabilities _caps;
   bool _capsOk;
+#endif
   bool readOpDone(uint8_t &opDone);
 #if !I2CMICROSD_NO_ASYNC
   // Clear an abandoned op plus the optimistic file state set at submit time.
@@ -351,10 +389,12 @@ class I2CmicroSD {
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
   uint8_t  _addr;
+#if !defined(Tinyi2cStorage)
   static uint32_t _busHz;  // shared controller clock, 0 = not configured yet
   uint16_t _pollMs;
   uint16_t _flowPollMs;
   size_t   _readChunk;
+#endif
   // Last result plus the first failure since clearError(). Internal
   // calls can overwrite lastError(), but cannot hide a real fault here.
   struct ErrorSlot {
@@ -385,19 +425,23 @@ class I2CmicroSD {
   uint8_t _wireErrLast;
   uint32_t _baseWritten;
   uint32_t _written;
-  uint32_t _lastActiveMs;
+#if I2CMICROSD_TINY_APPEND
   char _appendPath[I2CMICROSD_PATH_MAX];
+#endif
+#if !defined(Tinyi2cStorage)
+  uint32_t _lastActiveMs;
   // Last mode applied per expansion pin (0xFF = "none yet"), so a redundant
   // setPinMode(pin, same) is a library-side no-op: no bus transaction, no
   // module EEPROM write. Indexed by MICROSDEXP_PIN_* value.
   uint8_t _pinLastMode[8];
+  uint32_t scaleTimeout(uint32_t base) const;
+  void barrierIfGap();
+#endif
 
   uint8_t sendCmd(uint8_t cmd, const uint8_t *data, size_t len, bool stop);
   size_t receiveBytes(uint8_t *buf, size_t len);
-  uint32_t scaleTimeout(uint32_t base) const;
   MicroSDExpError normalizeWire(uint8_t wireErr) const;
   bool barrierCloseFlush();
-  void barrierIfGap();
   bool pushWriteBlock(const uint8_t *data, size_t len);
   bool submitFilename(const char *path);
   int legacyOp(uint8_t cmd, const char *path, uint32_t *resultOut);

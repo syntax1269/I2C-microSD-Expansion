@@ -12,7 +12,9 @@
      * the TinyWireM library (Library Manager: "TinyWireM"),
      * the module and a FAT card, 2-wire I2C wiring,
      * PB0 = SDA, PB2 = SCL, plus GND and power to the module,
-     * build flag -DTinyi2cStorage (the #define below does it for the IDE).
+     * build flag -DTinyi2cStorage for the whole build. The #define below only
+       keeps this file in agreement; it does not reach the library's own
+       sources, so a build without the flag links the Wire implementation.
 
    HOW IT REPORTS
      There is no serial console on this board (PB2 is the clock line), so the
@@ -20,6 +22,13 @@
        * off                 = started, module found,
        * solid on            = a failure (the sketch stops where it happened),
        * three short blinks  = every check passed.
+
+   BUILD SWITCHES
+     The flavor itself needs -DTinyi2cStorage for the whole build. Two switches
+     change what it compiles: -DI2CMICROSD_TINY_APPEND=0 drops openAppend() and
+     the append helpers (this sketch uses neither: 4478 bytes of flash and 122
+     bytes of SRAM instead of 4720 / 147), and -DI2CMICROSD_TINY_PINS=1 adds
+     expansion-pin control. See the README's "Tiny build switches".
 
    WHY 16-BYTE CHUNKS
      The Tiny build moves 16 bytes per write and uses 8.3 names ("T.BIN"),

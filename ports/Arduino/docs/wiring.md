@@ -55,8 +55,10 @@ See [Expansion Pins](../wiki/Expansion-Pins.md) for the raw commands.
   For 256-byte reads, call `Wire.setBufferSize(256)` before `Wire.begin()`.
 - **ESP8266:** default SDA = GPIO4 (D2), SCL = GPIO5 (D1). The slim web example
   in `examples/WebSDModuleEsp8266/` shows a complete setup.
-- **ATtiny85/84:** use TinyWireM and `#define Tinyi2cStorage`; filenames are 8.3
-  only. See `examples/Tiny85_16B/`.
+- **ATtiny85/84:** use TinyWireM and build with `-DTinyi2cStorage` for the whole
+  sketch (not only a `#define` in it); filenames are 8.3 only. Add
+  `-DI2CMICROSD_TINY_PINS=1` to drive the module's own pins, or
+  `-DI2CMICROSD_TINY_APPEND=0` to drop append. See `examples/Tiny85_16B/`.
 - **Other boards (SAMD, RP2040, etc.):** call `Wire.begin()` (or the platform's
   equivalent) before `microSDexp.begin()`.
 

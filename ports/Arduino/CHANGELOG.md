@@ -4,6 +4,52 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.57] - 2026-12-08
+
+### Added
+
+- **`I2CMICROSD_TINY_PINS` — expansion-pin control in the tiny flavor.**
+  Opt-in with `-DI2CMICROSD_TINY_PINS=1`: `setPinMode()`, `writePin()`,
+  `pwmWrite()` and `savePINMode()` then drive the module's six spare pins, so a
+  tiny sketch can blink an LED without spending one of its own five GPIO pins.
+  Measured on an ATtiny85 at 8 MHz internal: 284 bytes of flash in a sketch that
+  sets a mode, drives a pin, writes a PWM duty and saves the configuration
+  (1262 → 1546 bytes), and no SRAM.
+- **`I2CMICROSD_TINY_APPEND` — drop append from the tiny flavor.** Set `0` to
+  remove `openAppend()`, `appendFile()`, `appendText()` and the saved append
+  path. Measured on the same part with `examples/Tiny85_16B`: 4720 → 4478 bytes
+  of flash and 147 → 122 bytes of SRAM.
+
+### Changed
+
+- **The `Tinyi2cStorage` flavor is its own reduced implementation**
+  (`src/I2C_microSD_Expansion_Tiny.cpp`) instead of the full protocol core with
+  pieces switched off. It keeps the file core — `begin()`, `openWrite()`,
+  `openRead()`, `openAppend()`, `write()`, `read()`, `sync()`, `close()`,
+  `exists()`, `fileSize()`, `remove()`, the one-shot helpers, the error accessors
+  and the C-style file API — and leaves out capability discovery, directory
+  listing, `diagnostics()`, `version()`/`moduleClockHz()`, `setClock()`,
+  `format()`, `reboot()`, the ADC/temperature queries, bit-bang and the
+  non-blocking API. The wire protocol is unchanged: repeated-START reads, an
+  `opDone` baseline before every command, the CLOSE_FLUSH barrier and the
+  commit-byte target before `close()` returns. `examples/Tiny85_16B` drops from
+  6624 to 4720 bytes of flash and from 209 to 147 bytes of static RAM, and a
+  DS18B20 logger that appends each reading and shows live status on a 128×64
+  SSD1306 fits in 7932 bytes (96%).
+- **Tiny timeouts are fixed poll budgets instead of `millis()` scaling.** The USI
+  runs at one fixed clock and TinyWireM has no `setClock()`, so
+  `I2CMICROSD_TINY_OP_POLLS` (12000 STATUS polls, about 17 s at 100 kHz) and
+  `I2CMICROSD_TINY_COMMIT_POLLS` (24000, about 34 s) replace the wall-clock
+  scaler. The tiny build calls neither `millis()` nor `delay()`.
+- **Tiny staging buffer is 16 bytes** (`I2CMICROSD_SCRATCH_BYTES`), enough for
+  the 12-byte STATUS frame and one 16-byte chunk.
+
+The flavor must be defined for the whole build (`-DTinyi2cStorage`), not only in
+the sketch: a `#define` in the `.ino` does not reach the library's own
+translation units, so the link resolves to the full `Wire` core and the tiny
+implementation is never compiled. `examples/Tiny85_16B` built that way measures
+7536 bytes of flash and 171 bytes of SRAM instead of 4720 / 147.
+
 ## [0.1.56] - 2026-12-05
 
 ### Fixed

@@ -479,11 +479,98 @@ matters more than the card's capacity or FAT type.
 |---|---|---|
 | Full (default) | — | Complete API; 64 B write chunks, 259-char paths |
 | Minimal | `-DI2CSDMODULE_MINIMAL` | Core I/O + exists/fileSize/isDirectory; 16 B chunks, 31-char paths — fits an Uno/Nano (ATmega328P) |
-| Tiny | `#define Tinyi2cStorage` | ATtiny85/84 via TinyWireM; 8.3 filenames, 16 B chunks |
+| Tiny | `-DTinyi2cStorage` | ATtiny85/84 via TinyWireM; own reduced file core, 8.3 filenames, 16 B chunks |
 
-The pin and bit-bang API is compiled in every flavor; only the bytes per
-workspace write change with the host's I²C buffer
+In the full and minimal flavors the pin and bit-bang API is compiled in; only
+the bytes per workspace write change with the host's I²C buffer
 (`I2CMICROSD_BITBANG_MAX`: 12 B TinyWireM / 26 B AVR Wire / 120 B elsewhere).
+The Tiny flavor is the file core alone, and takes expansion-pin control as an
+opt-in switch (below).
+
+### Tiny build switches
+
+The Tiny flavor is a separate implementation
+(`src/I2C_microSD_Expansion_Tiny.cpp`) rather than the full core with pieces
+switched off. It keeps `begin()`, `openWrite()`, `openRead()`, `openAppend()`,
+`write()`, `read()`, `sync()`, `close()`, `exists()`, `fileSize()`, `remove()`,
+the one-shot helpers, `lastError()`/`stickyError()`/`clearError()`,
+`fileOpen()`/`activeFile()` and the C-style file API. Capability discovery,
+directory listing, `diagnostics()`, the clock, `version()`, `format()`,
+`reboot()`, the ADC/temperature queries, bit-bang and the non-blocking API are
+not part of it.
+
+Two switches change what it compiles when the flavor is defined. Both go in the
+same build property as the flavor flag, e.g.
+`-DTinyi2cStorage -DI2CMICROSD_TINY_PINS=1`:
+
+| Switch | Default | Effect |
+|---|---|---|
+| `I2CMICROSD_TINY_APPEND` | 1 | set `0` to drop `openAppend()`, `appendFile()`, `appendText()` and the 25-byte saved append path |
+| `I2CMICROSD_TINY_PINS` | 0 | set `1` to **add** `setPinMode()`, `writePin()`, `pwmWrite()`, `savePINMode()` |
+
+A call to a dropped function is a compile error, never a silent stub. Both
+switches exist only in the Tiny flavor: a full or minimal build always has the
+whole API and ignores a value set on the command line.
+
+Measured on an ATtiny85 at 8 MHz internal: `-DI2CMICROSD_TINY_APPEND=0` takes
+the `Tiny85_16B` example from 4720 to 4478 bytes of flash and from 147 to
+122 bytes of SRAM; the pin group costs 284 bytes in a sketch that sets a mode,
+drives a pin, writes a PWM duty and saves the configuration (1262 → 1546 bytes),
+and nothing when it is left off. `examples/Tiny85_16B` ships with the defaults.
+
+#### Defining the flavor for the whole build
+
+The flavor must be defined for every file in the build (`-DTinyi2cStorage`), not
+only in the sketch. Arduino compiles the `.ino` and each library `.cpp` as
+separate translation units, and a `#define` at the top of the sketch reaches the
+sketch's own file only. The result is not one flavor but two: the sketch sees
+the reduced tiny class, while `I2C_microSD_Expansion.cpp` is compiled without
+the define, so it still builds the full protocol core and takes `<Wire.h>` from
+the header's `#else`; `I2C_microSD_Expansion_Tiny.cpp` compiles to an object
+with no code in it.
+
+The link then succeeds, because the tiny class is a subset of the full one:
+every call a tiny sketch can make is already defined by the full core. Nothing
+fails, nothing warns, and the build is the `Wire` one. That is what "silently
+links the `Wire` implementation" means — not that the library reaches for
+`Wire` by itself. The flag picks the transport, and the library follows it:
+
+- with `-DTinyi2cStorage`, every translation unit includes `<TinyWireM.h>` and
+  compiles `src/I2C_microSD_Expansion_Tiny.cpp`;
+- without it, every translation unit includes `<Wire.h>` and the full core is
+  the only implementation built.
+
+No sketch needs its own `#include <Wire.h>` for either case: the library header
+names the transport it was compiled against, which is also what makes the
+builder compile that driver. On AVR, `Wire` is part of the core, so nothing
+extra is installed either way; what changes is which implementation of the
+library ends up in the image.
+
+Measured on an ATtiny85 at 8 MHz internal with `examples/Tiny85_16B`:
+
+| `Tinyi2cStorage` defined | Flash | SRAM | Driver in the image |
+|---|---|---|---|
+| for the whole build (`--build-property`) | 4720 B (57%) | 147 B | TinyWireM (`USI_TWI`) |
+| in the sketch only | 7536 B (91%) | 171 B | `Wire` (`TwoWire`) |
+
+The sketch-only image also contains `I2CmicroSD::readCapabilitiesRaw()` and the
+rest of the full core and calls `TwoWire`; the whole-build image contains
+neither a `TwoWire` symbol nor the decoder. On an 8 KB part that is 91% of the
+flash instead of 57%, for a sketch that never asks for the extra API.
+
+Put the define where it reaches the library, and give it to every file the same
+way:
+
+```sh
+arduino-cli compile -b ATTinyCore:avr:attinyx5:chip=85,clock=8internal \
+  --build-property "compiler.cpp.extra_flags=-DTinyi2cStorage" \
+  --library <path-to-this-port> examples/Tiny85_16B
+```
+
+A `build_opt.h` in the sketch folder is not a substitute: it is applied to the
+sketch's translation unit and produces the same 7536-byte `Wire` build. The
+define has to reach `I2C_microSD_Expansion.cpp` and
+`I2C_microSD_Expansion_Tiny.cpp` as well as the `.ino`.
 
 ---
 
@@ -649,8 +736,9 @@ Available calls: `beginOpenWrite`, `beginOpenRead`, `beginClose`, `beginFormat`,
 `beginQuery`, `pollOp`, `writeNow`, `readNow`, `committedBytes`.
 
 The API is **included by default on full builds** and **excluded by default on
-`I2CSDMODULE_MINIMAL` / `Tinyi2cStorage`** to save flash. Override explicitly
-with `-DI2CMICROSD_NO_ASYNC=0` or `=1`. See `examples/AsyncWrite`.
+`I2CSDMODULE_MINIMAL`** to save flash; override explicitly with
+`-DI2CMICROSD_NO_ASYNC=0` or `=1`. The `Tinyi2cStorage` flavor does not have it.
+See `examples/AsyncWrite`.
 
 ## Checked queries (return semantics)
 
@@ -727,8 +815,9 @@ Communication:     OK
 The three banner lines are printed verbatim, one per row, with no extra prefix.
 `Current Date/Time` is the module's software RTC (see above) printed as
 `YYYY-MM-DD HH:MM:SS`, or `n/a` when the read fails; `0xFF` pin modes print as
-`absent`. In `I2CSDMODULE_MINIMAL` / `Tinyi2cStorage` builds the new fields
-print `n/a (build flavor)`. It is safe to call when `begin()` failed; unreadable
+`absent`. In `I2CSDMODULE_MINIMAL` builds the new fields print
+`n/a (build flavor)`; the `Tinyi2cStorage` flavor does not compile
+`diagnostics()` at all. It is safe to call when `begin()` failed; unreadable
 fields show as `n/a`.
 
 ## Documentation

@@ -167,9 +167,9 @@ Card and module information
    filesystem, volume name, capacity and free space, I²C address/speed, module
    clock, the six pin modes, and a communication verdict. Any ``Print`` stream
    works; there is no ``String``/``Serial`` dependency. Safe before ``begin()``
-   (unreadable fields show as ``n/a``). In ``I2CSDMODULE_MINIMAL`` /
-   ``Tinyi2cStorage`` builds the new fields (including the date/time row)
-   print ``n/a (build flavor)``.
+   (unreadable fields show as ``n/a``). In ``I2CSDMODULE_MINIMAL`` builds the
+   new fields (including the date/time row) print ``n/a (build flavor)``; the
+   ``Tinyi2cStorage`` flavor does not compile the report at all.
 
 .. cpp:function:: uint8_t I2CmicroSD::version(char *buf, uint8_t buflen)
 
@@ -257,6 +257,9 @@ Expansion pins and bit-bang
    mode ``1``, call ``pwmWrite()`` with a duty of ``0..255``; the value is
    sent through as the raw Control byte. Redundant calls with the same mode
    are a library-side no-op.
+
+   In the ``Tinyi2cStorage`` flavor these calls are opt-in with
+   ``-DI2CMICROSD_TINY_PINS=1``, and the bit-bang calls are not available.
 
 .. cpp:function:: bool I2CmicroSD::readPinMode(uint8_t pin, uint8_t *mode)
 .. cpp:function:: bool I2CmicroSD::readAllPinModes(uint8_t modes[6])
@@ -420,8 +423,8 @@ sleep.
    the number of bytes you pushed to know when the data is really on the card.
 
 The non-blocking API is present in full builds and compiled out of
-``I2CSDMODULE_MINIMAL`` / ``Tinyi2cStorage`` to save flash; override with
-``-DI2CMICROSD_NO_ASYNC=0`` or ``=1``.
+``I2CSDMODULE_MINIMAL`` to save flash; override with ``-DI2CMICROSD_NO_ASYNC=0``
+or ``=1``. The ``Tinyi2cStorage`` flavor does not have it.
 
 Build flavors
 -------------
@@ -429,4 +432,47 @@ Build flavors
 * Default build: full API.
 * ``I2CSDMODULE_MINIMAL``: keeps only ``begin``, the file core and directory
   queries with a small RAM footprint.
-* ``Tinyi2cStorage``: uses ``TinyWireM`` instead of ``Wire`` for ATtiny85.
+* ``Tinyi2cStorage``: uses ``TinyWireM`` instead of ``Wire`` for ATtiny85 and
+  builds a separate reduced implementation
+  (``src/I2C_microSD_Expansion_Tiny.cpp``) with the file core only: ``begin``,
+  ``openWrite``/``openRead``/``openAppend``, ``write``/``read``,
+  ``sync``/``close``, ``exists``/``fileSize``/``remove``, the one-shot helpers,
+  ``lastError``/``stickyError``/``clearError``, ``fileOpen``/``activeFile`` and
+  the C-style file API. Define the flavor for the whole build
+  (``-DTinyi2cStorage``) as a build property, not with a ``#define`` in the
+  sketch: the sketch and each library ``.cpp`` are compiled as separate
+  translation units, so a sketch-only define still leaves the library sources
+  built as the full core. The link succeeds anyway, because the tiny class is a
+  subset of the full one, and nothing warns; ``examples/Tiny85_16B`` measures
+  7536 bytes of flash and 171 bytes of SRAM that way, against 4720 / 147 with
+  the flag in the build.
+
+Tiny switches
+~~~~~~~~~~~~~
+
+Two switches change what the tiny flavor compiles when ``Tinyi2cStorage`` is
+defined. Both go in the same build property as the flavor flag, for example
+``-DTinyi2cStorage -DI2CMICROSD_TINY_PINS=1``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Switch
+     - Default
+     - Effect
+   * - ``I2CMICROSD_TINY_APPEND``
+     - 1
+     - set ``0`` to drop ``openAppend()``, ``appendFile()``, ``appendText()``
+       and the 25-byte saved append path
+   * - ``I2CMICROSD_TINY_PINS``
+     - 0
+     - set ``1`` to add ``setPinMode()``, ``writePin()``, ``pwmWrite()``,
+       ``savePINMode()``
+
+A call to a dropped function is a compile error, never a silent stub. Both
+switches exist only in the tiny flavor; a full or minimal build always has the
+whole API and ignores a value set on the command line. Measured on an ATtiny85
+at 8 MHz internal: ``-DI2CMICROSD_TINY_APPEND=0`` takes
+``examples/Tiny85_16B`` from 4720 to 4478 bytes of flash and from 147 to 122
+bytes of SRAM, and the pin group costs 284 bytes in a sketch that uses all four
+calls.

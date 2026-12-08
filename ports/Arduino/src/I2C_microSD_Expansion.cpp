@@ -4,11 +4,14 @@
 // LE via shifts. Library never calls Serial — sketch owns output.
 #include "I2C_microSD_Expansion.h"
 
-#if defined(Tinyi2cStorage)
-#define I2C_BUS TinyWireM
-#else
+// Exactly one implementation is built for a given configuration: this full
+// protocol core, or the reduced Tinyi2cStorage file core in
+// I2C_microSD_Expansion_Tiny.cpp. Keeping them in separate translation units
+// means the full build carries no tiny-only branches and the tiny build links
+// none of this code.
+#if !defined(Tinyi2cStorage)
+
 #define I2C_BUS Wire
-#endif
 
 // One I2C controller, one clock: this is bus state, not module state. begin()
 // and configureBus() are the only writers, so timeout scaling in every
@@ -25,7 +28,7 @@ MicroSDExpFile I2CmicroSD::_activeFile;
 // Cheap plausibility check for the CMD_VERSION identification answer; avoids
 // string.h. The banner always contains a '.' and a digit (e.g. "v1.0.0"),
 // which is enough to reject an unrelated device answering the address probe.
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
 static bool hasVersionToken(const char *s) {
   bool dot = false;
   bool digit = false;
@@ -35,7 +38,7 @@ static bool hasVersionToken(const char *s) {
   }
   return dot && digit;
 }
-#endif  // !Tinyi2cStorage && !I2CSDMODULE_MINIMAL
+#endif  // !I2CSDMODULE_MINIMAL
 
 
 I2CmicroSD::I2CmicroSD()
@@ -145,25 +148,6 @@ uint8_t I2CmicroSD::sendCmd(uint8_t cmd, const uint8_t *data, size_t len, bool s
 }
 
 size_t I2CmicroSD::receiveBytes(uint8_t *buf, size_t len) {
-#if defined(Tinyi2cStorage)
-  // TinyWireM.requestFrom(addr, qty) returns 0 on success (Wire returns count).
-  // Cap each request at 16 B (USI buffer-safe, 16 B tiny chunk).
-  size_t n = 0;
-  while (n < len) {
-    size_t remaining = len - n;
-    uint8_t req = (remaining > 16) ? 16 : (uint8_t)remaining;
-    uint8_t err = TinyWireM.requestFrom(_addr, req);
-    if (err != 0) break;
-    // Drain whatever is actually available.
-    size_t before = n;
-    while (TinyWireM.available() > 0) {
-      if (n >= len) break;
-      buf[n++] = (uint8_t)TinyWireM.read();
-    }
-    if (n == before) break;  // no progress (short bus response)
-  }
-  return n;
-#else
   size_t got = I2C_BUS.requestFrom((int)_addr, (int)len);
   // Some cores (notably ESP32) clamp requestFrom() to the Wire receive
   // buffer and return 0 when the ask is larger than bufferSize. Fall back to
@@ -177,7 +161,6 @@ size_t I2CmicroSD::receiveBytes(uint8_t *buf, size_t len) {
     buf[n++] = (uint8_t)I2C_BUS.read();
   }
   return n;
-#endif
 }
 
 // Wire error normalization. AVR/Pico/SAMD/esp core codes:
@@ -234,11 +217,9 @@ void I2CmicroSD::recoverBus() {
 void I2CmicroSD::configureBus(uint32_t clockHz) {
   if (clockHz == 0) return;  // 0 = "leave the bus as it is"
   _busHz = clockHz;
-#if !defined(Tinyi2cStorage)
   // TinyWireM has no setClock in v1.1.4 (USI fixed); normal: use it. begin()
   // re-applies this after Wire.begin(), which can reset the divider.
   I2C_BUS.setClock(clockHz);
-#endif
 }
 
 uint32_t I2CmicroSD::busClockHz() {
@@ -277,11 +258,9 @@ bool I2CmicroSD::begin(uint8_t address, uint32_t clockHz) {
   } else if (busClockHz() == 0) {
     configureBus(400000);
   }
-#if !defined(Tinyi2cStorage)
   if (busClockHz() != 0) {
     I2C_BUS.setClock(busClockHz());  // Wire.begin() may have reset the divider
   }
-#endif
 
   // Address scan probe: configured address first, then 0x6A-0x6F (I2C_SET_ADDR
   // live range per wiring doc). Keeps sketches honest about the default 0x6E.
@@ -308,7 +287,7 @@ bool I2CmicroSD::begin(uint8_t address, uint32_t clockHz) {
     bool plausible = readStatus(st) && st.rev == 2 &&
                      st.state <= MICROSDEXP_ST_OVERFLOW &&
                      st.error <= MICROSDEXP_ERR_OVERFLOW;
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
     if (plausible) {
       char ver[I2CMICROSD_VERSION_BANNER_BYTES];
       plausible = version(ver, sizeof(ver)) > 0 && hasVersionToken(ver);
@@ -506,8 +485,6 @@ void I2CmicroSD::barrierIfGap() {
 // Path table: the module's filesystem handles case/`/`/LFN; the library only
 // length-checks (no silent truncation). Valid: "DIR/FILE", "/DIR", trailing
 // "/" (directory), LFN <=259. Invalid: NULL/empty/overlong (no I2C sent).
-// Tinyi2cStorage: strict 8.3 only (FILENAME.EXT or DIR/FILENAME.EXT, one '/'
-// max, each component <=12 chars (8+dot+3), path <=24 incl. NUL=25).
 bool I2CmicroSD::validPath(const char *path) {
   if (!path || path[0] == '\0') {
     _lastError = MICROSDEXP_INVALID;
@@ -521,45 +498,6 @@ bool I2CmicroSD::validPath(const char *path) {
       return false;
     }
   }
-#if defined(Tinyi2cStorage)
-  // Strict 8.3, one '/' maximum, leading '/' rejected.
-  if (path[0] == '/') {
-    _lastError = MICROSDEXP_INVALID;
-    return false;
-  }
-  uint8_t slashes = 0;
-  uint8_t compLen = 0;
-  uint8_t dotSeen = 0;
-  for (size_t i = 0; i < n; i++) {
-    char c = path[i];
-    if (c == '/') {
-      if (compLen == 0) {
-        _lastError = MICROSDEXP_INVALID;
-        return false;  // empty component
-      }
-      slashes++;
-      if (slashes > 1) {
-        _lastError = MICROSDEXP_INVALID;
-        return false;  // more than one '/'
-      }
-      compLen = 0;
-      dotSeen = 0;
-    } else if (c == '.') {
-      compLen++;
-      dotSeen++;
-      if (compLen > 12 || dotSeen > 1) {
-        _lastError = MICROSDEXP_INVALID;
-        return false;
-      }
-    } else {
-      compLen++;
-      if (compLen > 12) {
-        _lastError = MICROSDEXP_INVALID;
-        return false;  // 8.3 component too long (8+dot+3)
-      }
-    }
-  }
-#endif
   return true;
 }
 
@@ -653,7 +591,6 @@ bool I2CmicroSD::exists(const char *path) {
   return found;
 }
 
-#ifndef Tinyi2cStorage
 bool I2CmicroSD::isDirectory(const char *path, bool *out) {
   if (out) *out = false;
   if (!validPath(path)) return false;
@@ -668,7 +605,6 @@ bool I2CmicroSD::isDirectory(const char *path) {
   (void)isDirectory(path, &isdir);
   return isdir;
 }
-#endif
 
 bool I2CmicroSD::fileSize(const char *path, uint32_t *out) {
   if (out) *out = 0;
@@ -685,7 +621,7 @@ uint32_t I2CmicroSD::fileSize(const char *path) {
   return size;
 }
 
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
 uint8_t I2CmicroSD::firmwareBanner(char *buf, uint8_t buflen) {
   if (!buf || buflen < 2) {
     _lastError = MICROSDEXP_INVALID;
@@ -1077,7 +1013,7 @@ uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
         break;
       }
       size_t want = st.txAvail > I2CMICROSD_SCRATCH_BYTES ? I2CMICROSD_SCRATCH_BYTES : st.txAvail;
-#if defined(__AVR__) && !defined(Tinyi2cStorage)
+#if defined(__AVR__)
       if (want > 32) want = 32;
 #endif
       size_t n = receiveBytes(_scratch, want);
@@ -1161,7 +1097,7 @@ uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
   if (count > outCap) count = outCap;
   return count;
 }
-#endif  // !Tinyi2cStorage && !I2CSDMODULE_MINIMAL
+#endif  // !I2CSDMODULE_MINIMAL
 
 #if defined(I2CSDMODULE_MINIMAL)
 // Minimal builds have no room for these query commands. Keep the names
@@ -1759,7 +1695,7 @@ extern "C" bool fileClose(MicroSDExpFile *f) {
 
 // ---- diagnostics -----------------------------------------------------------
 // Format a byte count like the module's diagnostics report: "X MiB / Y GiB".
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
 static void diagPrintBytes (Print &out, uint64_t bytes) {
   out.print(bytes / 1048576.0, 1);
   out.print(F(" MiB / "));
@@ -1804,7 +1740,7 @@ static void diagPrintPinLine (Print &out, uint8_t index, uint8_t mode, bool know
     default:                                 out.println(F("unknown")); break;
   }
 }
-#endif  // !Tinyi2cStorage && !I2CSDMODULE_MINIMAL
+#endif  // !I2CSDMODULE_MINIMAL
 
 
 void I2CmicroSD::diagnostics (Print &out) {
@@ -1817,7 +1753,7 @@ void I2CmicroSD::diagnostics (Print &out) {
   out.println(statusOk ? F("yes") : F("no"));
 
   out.print(F("Current Date/Time: "));
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
   {
     uint16_t yr = 0;
     uint8_t mo = 0, da = 0, hr = 0, mi = 0, se = 0;
@@ -1842,7 +1778,7 @@ void I2CmicroSD::diagnostics (Print &out) {
   if (statusOk) out.println((unsigned int)st.rev);
   else out.println(F("n/a"));
 
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
   char ver[I2CMICROSD_VERSION_BANNER_BYTES];
   uint8_t vlen = version(ver, sizeof(ver));
   out.print(F("Firmware version:  "));
@@ -1920,7 +1856,7 @@ void I2CmicroSD::diagnostics (Print &out) {
   out.print(busClockHz() / 1000UL);
   out.println(F(" kHz (shared bus)"));
 
-#if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
+#if !defined(I2CSDMODULE_MINIMAL)
   uint32_t mhz = moduleClockHz();
   out.print(F("Module Clock:      "));
   if (mhz != 0) {
@@ -2134,3 +2070,5 @@ uint32_t I2CmicroSD::committedBytes() {
   return st.result;
 }
 #endif  // !I2CMICROSD_NO_ASYNC
+
+#endif  // !Tinyi2cStorage

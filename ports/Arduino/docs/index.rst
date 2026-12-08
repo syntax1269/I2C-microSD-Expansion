@@ -133,8 +133,8 @@ token; ``pollOp()`` does one STATUS read and returns
 "try again later"), and ``committedBytes()`` reports the commit counter.
 
 Only one async operation may be pending at a time. The API is compiled out by
-default in ``I2CSDMODULE_MINIMAL`` and ``Tinyi2cStorage`` builds; override with
-``I2CMICROSD_NO_ASYNC=0/1``.
+default in ``I2CSDMODULE_MINIMAL`` builds; override with
+``I2CMICROSD_NO_ASYNC=0/1``. The ``Tinyi2cStorage`` flavor does not include it.
 
 .. literalinclude:: ../examples/AsyncWrite/AsyncWrite.ino
     :caption: examples/AsyncWrite/AsyncWrite.ino

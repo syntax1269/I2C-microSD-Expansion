@@ -11,10 +11,12 @@ actually use, so you can pick a build flavor with confidence.
 |---|---|---|
 | **Default** | Any board with 2 KB+ SRAM and 32 KB+ flash | Full API: streaming files, directories, card info, pins, bit-bang, diagnostics, non-blocking calls |
 | **`I2CSDMODULE_MINIMAL`** | Uno/Nano, or flash is tight | File core plus `exists`/`fileSize`/`isDirectory`; 16-byte blocks, 31-character paths |
-| **`Tinyi2cStorage`** | ATtiny85/84 with TinyWireM | 8.3 names, 16-byte blocks, static buffers only |
+| **`Tinyi2cStorage`** | ATtiny85/84 with TinyWireM | File core only (open/write/read/append/close, exists/fileSize/remove); 8.3 names, 16-byte blocks, static buffers only |
 
-The pin and bit-bang API is present in every flavor. Only the workspace size per
-write changes with the host's I2C buffer.
+The pin and bit-bang API is present in the default and minimal flavors; the Tiny
+flavor is the file core alone and takes expansion-pin control as an opt-in
+switch. Where it is present, only the workspace size per write changes with the
+host's I2C buffer.
 
 ## Typical footprint
 
@@ -32,10 +34,19 @@ application.
 | ESP8266 | Default | ~31 KB with web stack | ~279 KB with web stack | depends on the sketch |
 | RP2040 (Pico) | Default | ~41 KB with SDK | ~4 KB | megabytes |
 | SAMD21 | Default | ~3.5 KB | ~13 KB | ~29 KB SRAM |
-| ATtiny85 | `Tinyi2cStorage` | ~185 B with the example | ~6 KB with the example | ~327 B SRAM, ~2 KB flash |
+| ATtiny85 | `Tinyi2cStorage` | 147 B with the example | ~4.6 KB with the example | 365 B SRAM, ~3.4 KB flash |
 
-The ATtiny85 row is the tightest real case: an 8 KB part running the full
-example with 327 bytes of SRAM left. That is why the Tiny flavor exists.
+The ATtiny85 row is the tightest real case: an 8 KB part running the example
+with 365 bytes of SRAM left. That is why the Tiny flavor exists, and why it is a
+separate reduced implementation rather than the full core with pieces switched
+off. Two switches in the config header tune it per sketch:
+`-DI2CMICROSD_TINY_APPEND=0` drops `openAppend()` and the append helpers (4720
+to 4478 bytes of flash, 147 to 122 bytes of SRAM on the example), and
+`-DI2CMICROSD_TINY_PINS=1` adds expansion-pin control for 284 bytes in a sketch
+that uses all four calls. On the same part, a sketch that logs DS18B20 readings
+and drives a 128×64 status display builds at 7932 bytes, which only the reduced
+implementation leaves room for. Timeouts there are fixed poll budgets rather
+than `millis()` scaling, because the USI runs at one clock.
 
 ## Rules of thumb
 

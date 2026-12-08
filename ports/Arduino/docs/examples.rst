@@ -213,7 +213,9 @@ What ``I2CSDMODULE_MINIMAL`` keeps and drops, on a 2 KB-RAM board.
 Tiny85_16B — the smallest host
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The ``Tinyi2cStorage`` flavor on an ATtiny85, with an LED as the console.
+The ``Tinyi2cStorage`` flavor on an ATtiny85, with an LED as the console: 8.3
+names, 16-byte chunks and the reduced file core. The sketch header lists the two
+build switches that tune the flavor.
 
 .. literalinclude:: ../examples/Tiny85_16B/Tiny85_16B.ino
     :caption: examples/Tiny85_16B/Tiny85_16B.ino
