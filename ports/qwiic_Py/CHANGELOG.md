@@ -2,6 +2,43 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.20] - 2026-12-08
+
+### Fixed
+
+- **A read that timed out looked like the end of the file.** `read()` set
+  `last_error` to `OK` whenever it returned any bytes, even when its wait had
+  expired, so a caller could not tell "the stream ended" from "the host gave up
+  waiting". It now reports `OK` only when it returned everything it asked for or
+  the module reported the stream complete, and leaves `TIMEOUT` in place
+  otherwise.
+- **`Webi2cmicroSD.py` no longer cuts a download short.** The example treated an
+  empty read as the end of the stream: it closed a handle that was still open,
+  reopened the file and re-walked it from byte zero, and after four such events
+  closed the socket with part of the body promised by `Content-Length` unsent,
+  which `curl` reports as exit 18 at a size that is not the file's. It now keeps
+  reading the same open stream while `last_error` is `TIMEOUT`, bounded by
+  `STALL_LIMIT`, and reopens only when the stream has really ended. The response
+  body also goes out non-blocking and every wait polls the module's `STATUS`, so
+  a slow client no longer lets the module close a stream that is still being
+  read.
+
+### Changed
+
+- **The explorer builds its Qwiic bus at 400 kHz and reads 256 bytes per call.**
+  `qwiic_i2c` creates the bus at 100 kHz, so the example's `scl_hz` label
+  described a clock the bus never ran at, and it asked for 128 bytes where the
+  driver's read chunk is 256. A 512 KiB download now runs at about 22.8 KiB/s
+  instead of 7.6. The label is taken from `bus.frequency` where the bus reports
+  one, and is otherwise the rate the driver was asked to build.
+- **`free_bytes` is a property.** It derives the cluster size from
+  `sector_count` and `cluster_count` and answers `None` until the FAT has been
+  scanned, instead of a method that only restated the raw cluster count.
+- **The download names the file it saves.** `/download` answers with
+  `Content-Disposition: attachment` and the file's own base name, so the browser
+  no longer saves every download as "download".
+- The package metadata uses the project address.
+
 ## [1.0.19] - 2026-12-05
 
 ### Changed
