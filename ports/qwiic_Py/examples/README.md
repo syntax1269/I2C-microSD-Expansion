@@ -44,7 +44,7 @@ it is a web server, so it needs a network. It is still one file - the style
 sheet that gives the page its look is part of the program - and it runs on both
 runtimes this library supports: a Blinka/CPython host (`pip install .`, then
 `python examples/Webi2cmicroSD.py`, and the address it prints is
-`http://localhost:80/`) or a CircuitPython board with the driver in `/lib`,
+`http://<HOST IP>/`) or a CircuitPython board with the driver in `/lib`,
 where it also joins Wi-Fi using the SSID and password at the top of the file.
 
 Routes, for curl or a browser: `GET /` and `GET /listSDCard?DIR=`, `GET
