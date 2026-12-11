@@ -46,6 +46,34 @@ def test_begin():
     print("test_begin PASS")
 
 
+def test_read_now_keeps_card_error():
+    """D2: a failed drain must not report OK."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.open_write("ERRNOW.TXT")
+    assert b.write(b"ABCDEFGH") == 8
+    assert b.close()
+    assert b.open_read("ERRNOW.TXT")
+    b._device.nack_read_cmds = [protocol.MICROSDEXP_CMD_READ]
+    assert b.read_now(4) == b""
+    assert b.last_error == MicroSDExpError.CARD_ERR
+    print("test_read_now_keeps_card_error PASS")
+
+
+def test_open_read_prime_nack_is_not_success():
+    """D2: a NACKed prime is not a primed stream and not OK."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.open_write("PRIME.TXT")
+    assert b.write(b"hello") == 5
+    assert b.close()
+    # The write command is the STOP prime; NACK it once.
+    b._device.nack_cmds = [protocol.MICROSDEXP_CMD_READ]
+    assert b.open_read("PRIME.TXT") is False
+    assert b.last_error == MicroSDExpError.NO_FILE
+    print("test_open_read_prime_nack_is_not_success PASS")
+
+
 def test_roundtrip_64k():
     b = make_microSDexp()
     assert b.begin()
@@ -805,6 +833,8 @@ if __name__ == "__main__":
     test_bad_banner_is_invalid()
     test_non_ascii_path_roundtrip()
     test_error_slot_needs_no_instance_dict()
+    test_read_now_keeps_card_error()
+    test_open_read_prime_nack_is_not_success()
     print("ALL PASS")
 
 

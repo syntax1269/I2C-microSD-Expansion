@@ -965,5 +965,34 @@ class TestCompletionBaseline(unittest.TestCase):
         self.assertEqual(len(sent), before)
 
 
+class TestReadCompletion(unittest.TestCase):
+    """D2: a read failure must survive the return, and a NACKed prime is a
+    failure, not a primed stream."""
+
+    def test_read_now_keeps_card_error(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("ERRNOW.TXT"))
+        self.assertEqual(dev.write(b"ABCDEFGH"), 8)
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("ERRNOW.TXT"))
+        bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
+        self.assertEqual(dev.read_now(4), b"")
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR)
+
+    def test_open_read_prime_nack_is_not_success(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("PRIME.TXT"))
+        self.assertEqual(dev.write(b"hello"), 5)
+        self.assertTrue(dev.close())
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
+        self.assertFalse(dev.open_read("PRIME.TXT"))
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
+
+
 if __name__ == "__main__":
     unittest.main()

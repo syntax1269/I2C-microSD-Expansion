@@ -1159,8 +1159,10 @@ class I2CmicroSD:
                 )
             got_bytes = bytes(got)
         except OSError:
+            # A bus error mid-drain is a card-side failure, not an empty answer:
+            # keep it and return nothing. Only a clean drain reports OK.
             self._last_error = MicroSDExpError.CARD_ERR
-            got_bytes = b""
+            return b""
         self._last_error = MicroSDExpError.OK
         return got_bytes
 
@@ -1593,9 +1595,15 @@ class I2CmicroSD:
         """OPEN_READ + prime the TX stream (0x23 with STOP)."""
         if not self._open_via_cmd(protocol.MICROSDEXP_CMD_OPEN_READ, path):
             return False
-        # Prime the read stream (C++ openRead does this STOP).
+        # Prime the read stream (C++ openRead does this STOP). A prime the
+        # module NACKs must not leave a stream that looks started: report the
+        # failure, release the module's one open file, and keep NO_FILE.
         if not self._write(bytes([protocol.MICROSDEXP_CMD_READ])):
+            self._write(bytes([protocol.MICROSDEXP_CMD_CLOSE_FLUSH]))
+            self._file_open = False
+            self._read_started = False
             self._last_error = MicroSDExpError.NO_FILE
+            return False
         self._read_started = True
         st = self.read_status()
         if st is not None:

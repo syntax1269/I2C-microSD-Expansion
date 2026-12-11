@@ -488,6 +488,18 @@ def test_timeout_scales_with_bus_clock():
     assert I2CmicroSD(object()).scale_timeout(15000) == 15000  # no freq(): unscaled
 
 
+def test_list_dir_drain_error_is_not_cleared():
+    """D2: a card error during the LIST_DIR drain must survive the parse."""
+    bus = _FakeBus(status_seq=[
+        _status_frame(op_done=4, state=0),
+        _status_frame(op_done=5, state=5),          # wait_op sees the completion
+        _status_frame(op_done=5, state=6, error=3),  # drain sees ST_ERROR
+    ])
+    sd = I2CmicroSD(bus)
+    assert sd.list_dir("/") == []
+    assert sd.last_error == MicroSDExpError.CARD_ERR
+
+
 if __name__ == "__main__":
     # The publish workflow runs this file directly (no pytest on the job), so
     # discover and call every test_* function here and fail the job loudly.

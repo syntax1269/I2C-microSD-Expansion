@@ -94,6 +94,10 @@ class MockMicroSDExp(object):
         self.status_reads = 0
         # Test hook: fail this many CMD_WRITE transactions before accepting.
         self.nack_writes = 0
+        # Test hooks: NACK one command byte on the write path, or one
+        # repeated-START read, so a bus error can be injected at a chosen point.
+        self.nack_cmds = []
+        self.nack_read_cmds = []
 
     # ---- helpers ----
     def _norm(self, path):
@@ -163,6 +167,9 @@ class MockMicroSDExp(object):
 
     # ---- STOP transactions (writeCommand / writeBlock) ----
     def handle_write(self, cmd, data):
+        if cmd in self.nack_cmds:
+            self.nack_cmds.remove(cmd)
+            raise OSError(3, "NACK injected")
         self.transactions += 1
         if len(data) > self.max_block_write:
             raise OSError(3, "NACK: block write over %d bytes" % self.max_block_write)
@@ -392,6 +399,9 @@ class MockMicroSDExp(object):
     # ---- repeated-START reads (writeReadBlock) ----
     def handle_read(self, cmd, want):
         self.transactions += 1
+        if cmd in self.nack_read_cmds:
+            self.nack_read_cmds.remove(cmd)
+            raise OSError(3, "NACK injected (read)")
         if cmd == protocol.MICROSDEXP_CMD_STATUS:
             self.status_reads += 1
             data = self._status_bytes()

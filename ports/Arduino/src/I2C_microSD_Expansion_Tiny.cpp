@@ -592,6 +592,7 @@ size_t I2CmicroSD::read(uint8_t *buf, size_t len) {
     return 0;
   }
   size_t got = 0;
+  bool complete = false;
   for (uint16_t poll = 0; poll < I2CMICROSD_TINY_COMMIT_POLLS && got < len; poll++) {
     StatusFrame st;
     if (!readStatus(st)) continue;
@@ -612,7 +613,16 @@ size_t I2CmicroSD::read(uint8_t *buf, size_t len) {
       got += receiveBytes(buf + got, want);
       continue;
     }
-    if (st.state == MICROSDEXP_ST_COMPLETE) break;  // EOF
+    if (st.state == MICROSDEXP_ST_COMPLETE) {
+      complete = true;
+      break;  // EOF
+    }
+  }
+  if (!complete && got < len) {
+    // The poll budget ran out before the module said COMPLETE: this is a
+    // truncated read, not a short file. The bytes already copied stay valid.
+    _lastError = MICROSDEXP_TIMEOUT;
+    return got;
   }
   _lastError = MICROSDEXP_OK;
   return got;  // read length is the return value

@@ -1791,12 +1791,12 @@ class QwiicSDExpansion(object):
         want = min(st.tx_avail, n, self._read_chunk)
         chunk = self._read(MICROSDEXP_CMD_READ, want)
         if chunk is None:
+            # A bus error mid-drain is a card-side failure, not an empty answer:
+            # keep it and return nothing. Only a clean drain reports OK.
             self._last_error = MicroSDExpError.CARD_ERR
-            got_bytes = b""
-        else:
-            got_bytes = bytes(chunk[:want])
+            return b""
         self._last_error = MicroSDExpError.OK
-        return got_bytes
+        return bytes(chunk[:want])
 
     def committed_bytes(self):
         """Committed byte count from one STATUS read (0 on I/O error)."""
@@ -2024,9 +2024,15 @@ class QwiicSDExpansion(object):
         """
         if not self._open_via_cmd(MICROSDEXP_CMD_OPEN_READ, path):
             return False
-        # Prime the read stream (the C++ openRead does this STOP).
+        # Prime the read stream (the C++ openRead does this STOP). A prime the
+        # module NACKs must not leave a stream that looks started: report the
+        # failure, release the module's one open file, and keep NO_FILE.
         if not self._write(bytes([MICROSDEXP_CMD_READ])):
+            self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH]))
+            self._file_open = False
+            self._read_started = False
             self._last_error = MicroSDExpError.NO_FILE
+            return False
         self._read_started = True
         st = self.read_status()
         if st is not None:

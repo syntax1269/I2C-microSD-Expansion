@@ -863,6 +863,7 @@ class I2CmicroSD:
             return []
 
         buf = bytearray()
+        err = 0
         deadline = time.ticks_ms() + self.scale_timeout(COMMIT_TIMEOUT_MS)
         while True:
             st = self.read_status()
@@ -870,7 +871,7 @@ class I2CmicroSD:
                 time.sleep_ms(self.poll_ms)
                 continue
             if st.state == ST_ERROR:
-                self.last_error = MicroSDExpError.CARD_ERR
+                err = MicroSDExpError.CARD_ERR
                 break
             if st.tx_avail > 0:
                 data = self._read(CMD_READ, min(st.tx_avail, 256))
@@ -879,7 +880,7 @@ class I2CmicroSD:
             if buf.find(LIST_END_BYTE) >= 0 or st.state == ST_COMPLETE:
                 break
             if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
-                self.last_error = MicroSDExpError.TIMEOUT
+                err = MicroSDExpError.TIMEOUT
                 break
             time.sleep_ms(self.poll_ms)
 
@@ -908,7 +909,9 @@ class I2CmicroSD:
             entries.append(DirEntry(is_dir=is_dir, name=name,
                                     size=0 if is_dir else size))
             i = j + 4
-        self.last_error = MicroSDExpError.OK
+        # A card error or a budget expiry during the drain is not a clean
+        # listing: keep the error and return the entries parsed so far.
+        self.last_error = err if err else MicroSDExpError.OK
         return entries
 
     # ---- identity and card info --------------------------------------------------

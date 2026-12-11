@@ -612,6 +612,10 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
   }
   const uint32_t start = millis();
   size_t offset = 0;
+  // A read ends in one of three clean ways: the module says COMPLETE, the
+  // caller's capacity is full, or the buffer is. A budget expiry is none of
+  // them, so it is tracked separately and reported as a failure.
+  bool complete = false;
   while (millis() - start < kOpTimeoutMs) {
     StatusFrame frame;
     if (!this->read_status_(&frame)) {
@@ -623,12 +627,14 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
     }
     if (frame.tx_avail == 0) {
       if (frame.state == ST_COMPLETE) {
+        complete = true;
         break;
       }
       delay(kPollDelayMs);
       continue;
     }
     if (offset >= capacity) {
+      complete = true;  // the caller asked for this many bytes and got them
       break;
     }
     size_t available = frame.tx_avail;
@@ -656,6 +662,13 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
   }
 
   *read_len = offset;
+  if (!complete) {
+    // The bytes read so far are valid, but the stream was cut short: a slow
+    // card or a busy module must not look like the end of the file.
+    ESP_LOGW(TAG, "Read stopped at the timeout after %u bytes", static_cast<unsigned>(offset));
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
   return true;
 }
 
