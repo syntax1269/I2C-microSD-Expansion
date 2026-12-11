@@ -32,6 +32,7 @@ the entry.
 | `sync_clock_from_time()` | `bool` | Sets the module clock from the configured `time` source |
 | `reboot()` | `bool` | Restarts the module; it stops answering for a moment |
 | `save_config()` | `bool` | Persists pin modes and the I²C address to EEPROM |
+| `change_address(new_address)` | `bool` | Moves the module to `0x6A`–`0x6F`, follows it there and saves the address. Discovery finds it at the new address on the next boot |
 | `format_card(mode)` | `bool` | **Destructive.** `0` = automatic, `1` = force FAT. Up to 300 s |
 
 ## Expansion pins

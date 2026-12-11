@@ -1,0 +1,115 @@
+# Move the module from the default address 0x6E to 0x6B, and back, from ESPHome.
+#
+# Why move it: two modules on one bus need two different addresses, and a module
+# beside another 0x6E device (an IMU, a display) has to make room.
+#
+# The new address is stored in the module's own EEPROM, so it survives a power
+# cycle. The component still needs no `address:` line afterwards: discovery scans
+# 0x6A-0x6F and takes whatever answers.
+#
+# Copy this file into your ESPHome configuration folder and run:
+#   esphome run address_change.yaml
+
+esphome:
+  name: sd-address
+  friendly_name: microSD address
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# A networked node also has these:
+#
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
+#   api:
+#   ota:
+#     - platform: esphome
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 100kHz
+
+# No address: discovery finds the module at 0x6E now and at 0x6B after the move.
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Card free space"
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Module firmware"
+
+  # What the hub is talking to right now. Watch this after a move.
+  - platform: template
+    name: "Module address"
+    id: module_address
+    update_interval: 10s
+    lambda: |-
+      uint8_t address = id(microsd).module_address();
+      if (address == 0) {
+        return std::string("not found");
+      }
+      char text[8];
+      snprintf(text, sizeof(text), "0x%02X", address);
+      return std::string(text);
+
+button:
+  # A button is the simplest trigger on a node with no Home Assistant: press it
+  # in the ESPHome dashboard, or call it from an automation.
+  - platform: template
+    name: "Move module to 0x6B"
+    on_press:
+      - lambda: |-
+          if (id(microsd).change_address(0x6B)) {
+            ESP_LOGI("sd_address", "the module now answers at 0x6B");
+          } else {
+            ESP_LOGE("sd_address", "the move failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+          }
+
+  - platform: template
+    name: "Move module back to 0x6E"
+    on_press:
+      - lambda: |-
+          if (id(microsd).change_address(0x6E)) {
+            ESP_LOGI("sd_address", "the module now answers at 0x6E");
+          } else {
+            ESP_LOGE("sd_address", "the move failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+          }
+
+# The same move from Home Assistant, if the node has an api:
+#
+#   api:
+#     services:
+#       - service: set_module_address
+#         variables:
+#           address: int
+#         then:
+#           - lambda: |-
+#               if (address < 0x6A || address > 0x6F) {
+#                 ESP_LOGE("sd_address", "0x%02X is outside 0x6A-0x6F", address);
+#                 return;
+#               }
+#               id(microsd).change_address(static_cast<uint8_t>(address));

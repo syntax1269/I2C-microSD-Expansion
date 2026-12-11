@@ -22,7 +22,9 @@ uses [semantic versioning](https://semver.org/).
 - Automatic FAT timestamp clock: with a `time` source configured, the module
   clock is set at start-up and once an hour.
 - Automatic recovery: a module that stops answering is rediscovered on a later
-  poll instead of needing a node restart.
+  poll instead of needing a node restart. A module that is absent at boot is not
+  fatal either: discovery keeps running on every update, so a module connected
+  or powered later is found without a restart.
 - Entities: `card_free_space`, `card_capacity`, `card_used`, `card_sck`,
   `temperature` and `module_clock` sensors; `card_present` binary sensor;
   `firmware_version`, `card_type`, `volume_name` and `features` text sensors;
@@ -33,10 +35,17 @@ uses [semantic versioning](https://semver.org/).
   `format_card`, `set_pin_mode`, `write_pin`, `pwm_write`, `card_present`,
   `card_info`, `firmware_banner`, `module_present`, `module_address`,
   `capabilities` and `last_error`.
+- Address change from ESPHome: `change_address()` sends `0x16`, proves the
+  move by probing the new address (with a settle window, because the module
+  restarts its I²C peripheral), follows the module there and saves the address
+  to EEPROM, so discovery finds it at the new address on the next boot.
 - Flow-paced writes sized by the module's reported block limits, and a
   completion algorithm that reads `STATUS.op_done` before submitting and waits
   for it to advance.
-- Example configuration covering every entity, plus Sphinx documentation for
-  the component, its entities and its lambda API.
+- Examples with walkthroughs: `examples/quickstart.yaml` (discovery and every
+  entity), `examples/address-change/` (move the module off `0x6E`) and
+  `examples/data-logger/` (one CSV row per interval), plus an example index.
+- Sphinx documentation for the component, its entities, its lambda API and the
+  address change.
 
 [0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0

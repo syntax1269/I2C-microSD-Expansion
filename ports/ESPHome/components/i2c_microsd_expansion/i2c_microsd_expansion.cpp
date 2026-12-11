@@ -29,6 +29,8 @@ constexpr uint32_t kFormatTimeoutMs = 300000;
 constexpr uint32_t kPollDelayMs = 2;
 constexpr uint32_t kClockSyncIntervalMs = 3600000;
 constexpr uint8_t kFailureLimit = 3;
+constexpr uint8_t kAddressSettleTries = 20;
+constexpr uint32_t kAddressSettleDelayMs = 20;
 constexpr size_t kBannerBytes = 96;
 constexpr size_t kBannerCapacity = 112;
 constexpr size_t kCapabilityBytes = 32;
@@ -99,7 +101,9 @@ void I2CMicroSDExpansion::setup() {
     return;
   }
   if (!this->discover_()) {
-    this->mark_failed(LOG_STR("No module answered at 0x6A-0x6F"));
+    // Not fatal: a module can be connected or powered after boot, and a failed
+    // component is never polled again. update() keeps scanning instead.
+    ESP_LOGW(TAG, "No module answered yet; discovery continues on every update");
     return;
   }
   if (this->sync_time_) {
@@ -228,6 +232,19 @@ bool I2CMicroSDExpansion::probe_(uint8_t address) {
     return false;
   }
   return true;
+}
+
+bool I2CMicroSDExpansion::probe_settled_(uint8_t address) {
+  // An address change restarts the module's I2C peripheral. It needs a moment
+  // before the first frame at the new address lands, so a single probe is not
+  // proof that the move failed.
+  for (uint8_t attempt = 0; attempt < kAddressSettleTries; attempt++) {
+    if (this->probe_(address)) {
+      return true;
+    }
+    delay(kAddressSettleDelayMs);
+  }
+  return false;
 }
 
 bool I2CMicroSDExpansion::read_capabilities_() {
@@ -670,9 +687,17 @@ bool I2CMicroSDExpansion::reboot() {
   if (!this->ready_()) {
     return false;
   }
-  // The module stops answering while it restarts, so a short budget is enough
-  // to know the command arrived.
-  return this->submit_command_(CMD_REBOOT, 1000);
+  // A bare write, not a queued command: the module stops answering while it
+  // restarts, and this is also the way back when the command queue is latched
+  // after bad traffic and every other command returns an error.
+  this->tx_[0] = CMD_REBOOT;
+  if (!this->write_raw_(this->tx_, 1)) {
+    return false;
+  }
+  // The module is gone for a moment; discovery finds it again on a later poll.
+  this->found_ = false;
+  this->failures_ = 0;
+  return true;
 }
 
 bool I2CMicroSDExpansion::save_config() {
@@ -680,6 +705,48 @@ bool I2CMicroSDExpansion::save_config() {
     return false;
   }
   return this->submit_command_(CMD_SAVE_EEPROM, kCommitTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
+  if (new_address < kAddressMin || new_address > kAddressMax) {
+    ESP_LOGW(TAG, "0x%02X is outside the address range 0x%02X-0x%02X", static_cast<unsigned>(new_address),
+             static_cast<unsigned>(kAddressMin), static_cast<unsigned>(kAddressMax));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->ready_()) {
+    return false;
+  }
+  if (new_address == this->address_) {
+    ESP_LOGI(TAG, "Module is already at 0x%02X", static_cast<unsigned>(new_address));
+    return true;
+  }
+  const uint8_t previous = this->address_;
+  this->tx_[0] = CMD_SET_ADDRESS;
+  this->tx_[1] = new_address;
+  // No completion wait here: the module answers at the old address for the last
+  // time in this very write, so a STATUS poll would miss it. The new address is
+  // proven by probing it instead.
+  if (!this->write_raw_(this->tx_, 2)) {
+    ESP_LOGW(TAG, "Module did not accept the move to 0x%02X", static_cast<unsigned>(new_address));
+    return false;
+  }
+  if (!this->probe_settled_(new_address)) {
+    // A module that refused the command is still at the old address. Say where
+    // it is instead of leaving the hub pointing at a silent address.
+    this->found_ = this->probe_settled_(previous);
+    ESP_LOGW(TAG, "No answer at 0x%02X after the move; the module is %s at 0x%02X",
+             static_cast<unsigned>(new_address), this->found_ ? "still" : "not", static_cast<unsigned>(previous));
+    return false;
+  }
+  this->address_fixed_ = true;
+  if (!this->submit_command_(CMD_SAVE_EEPROM, kCommitTimeoutMs)) {
+    ESP_LOGW(TAG, "Moved to 0x%02X but the save failed; a module reset returns it to the old address",
+             static_cast<unsigned>(new_address));
+    return false;
+  }
+  ESP_LOGI(TAG, "Module moved to 0x%02X and the address was saved", static_cast<unsigned>(new_address));
+  return true;
 }
 
 bool I2CMicroSDExpansion::format_card(uint8_t mode) {

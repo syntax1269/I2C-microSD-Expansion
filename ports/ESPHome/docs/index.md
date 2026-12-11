@@ -128,6 +128,34 @@ text_sensor:
     name: "Module firmware"
 ```
 
+## Examples
+
+The `examples/` folder of the repository holds complete configurations with
+walkthroughs:
+
+| File | What it shows |
+|---|---|
+| `examples/quickstart.yaml` | Discovery, the card sensors and the module entities |
+| `examples/address-change/` | Move the module from `0x6E` to `0x6B` from ESPHome, with buttons and an entity that shows the live address |
+| `examples/data-logger/` | Append one CSV row per interval and publish the result of the last write |
+
+## Changing the I²C address
+
+The module answers at `0x6E` from the factory. Call `change_address()` from a
+lambda to move it:
+
+```yaml
+- lambda: |-
+    if (id(microsd).change_address(0x6B)) {
+      ESP_LOGI("sd_address", "the module now answers at 0x6B");
+    }
+```
+
+The call sends command `0x16`, probes the new address, then saves the address
+to the module's EEPROM. The hub follows the move, so the same configuration file
+keeps working. Discovery scans `0x6A`–`0x6F`, so no `address:` line is needed
+after the move.
+
 ## Design notes
 
 * **One file open per module.** That is the module's design; the helpers close

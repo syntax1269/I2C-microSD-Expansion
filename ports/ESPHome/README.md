@@ -36,6 +36,21 @@ module. The same wire protocol, revision 2, is implemented by the
 Everything is done with fixed buffers: the component allocates nothing at run
 time.
 
+## Hardware check
+
+On an ESP8266 (ESP-01S, SDA = GPIO2, SCL = GPIO0, 100 kHz) this component was
+run against a module with a FAT card:
+
+* discovery found the module at `0x6E`, without an `address:` line;
+* the CAPABILITIES frame passed its CRC-16 (`path 259 B`, write and read block
+  `128 B`, one open file);
+* `append_file()` wrote CSV rows to the card, each call returning `true`;
+* `change_address(0x6B)` moved the module, and the next boot discovered it at
+  `0x6B` — the saved address survived the reset.
+
+The ESP32, ESP32-S3 and ESP32-C3 paths are covered by the compile checks in the
+publish workflow, not by a bench run.
+
 ## Requirements
 
 * ESPHome **2026.11 or newer** (the component is built and validated against
@@ -182,6 +197,7 @@ interval:
 | `remove_file(path)` · `make_dir(path)` · `remove_dir(path)` | Directory and file housekeeping. |
 | `set_clock(...)` · `read_clock(...)` · `sync_clock_from_time()` | FAT timestamps. |
 | `reboot()` · `save_config()` · `format_card(mode)` | Module housekeeping. `format_card()` is destructive and uses a 300 s budget. |
+| `change_address(new_address)` | Move the module to `0x6A`–`0x6F`, follow it there and save the address to EEPROM. Discovery finds it there on the next boot, so no `address:` line is needed. |
 | `set_pin_mode(pin, mode)` · `write_pin(pin, level)` · `pwm_write(pin, duty)` | Expansion pins. |
 | `card_present(&present)` · `card_info(&info)` · `firmware_banner(buffer, size)` | Card and module information. |
 | `module_present()` · `module_address()` · `capabilities()` · `last_error()` | State of the hub. |
@@ -190,6 +206,18 @@ Pin numbers are the module's own: `0` = PA0, `1` = PA1, `2` = PB2, `3` = PB3,
 `4` = PA4, `5` = PA5. Pin modes are `0` digital output, `1` PWM, `2` digital
 input, `3` input with pull-up, `4` analog input. PA0 is digital only; PA5, PB2,
 PA1 and PA4 add PWM.
+
+## Examples
+
+| File | What it shows |
+|---|---|
+| [`examples/README.md`](examples/README.md) | Index and the conventions every example shares |
+| [`examples/quickstart.yaml`](examples/quickstart.yaml) | Discovery, the card sensors and the module entities — the five-minute introduction |
+| [`examples/address-change/`](examples/address-change/) | Move the module from `0x6E` to `0x6B` and back from ESPHome, with a live address entity and the Home Assistant service form |
+| [`examples/data-logger/`](examples/data-logger/) | Append one CSV row per interval, check the result, publish the last write state |
+
+Each example is a standalone configuration: copy it into your ESPHome folder
+and run `esphome run <file>.yaml`.
 
 ## Design notes
 

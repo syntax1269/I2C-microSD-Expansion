@@ -40,6 +40,7 @@ enum Command : uint8_t {
   CMD_PB2_CONTROL = 0x13,
   CMD_PB3_SET_MODE = 0x14,
   CMD_PB3_CONTROL = 0x15,
+  CMD_SET_ADDRESS = 0x16,
   CMD_TEMP_READ = 0x17,
   CMD_SAVE_EEPROM = 0x1A,
   CMD_MODULE_CLOCK = 0x1B,
@@ -225,6 +226,13 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool save_config();
   bool format_card(uint8_t mode);
 
+  /// Move the module to another address in `0x6A`-`0x6F` and follow it there.
+  ///
+  /// The new address is written to the module's EEPROM, so the module keeps it
+  /// after a power cycle. A module that has already been moved is found again
+  /// by discovery, so no `address:` line is needed for the next boot.
+  bool change_address(uint8_t new_address);
+
   // Expansion pins.
   bool set_pin_mode(uint8_t pin, uint8_t mode);
   bool write_pin(uint8_t pin, bool level);
@@ -241,6 +249,7 @@ class I2CMicroSDExpansion : public PollingComponent {
  protected:
   bool discover_();
   bool probe_(uint8_t address);
+  bool probe_settled_(uint8_t address);
   bool read_capabilities_();
   bool read_status_(StatusFrame *frame);
   bool write_raw_(const uint8_t *data, size_t len);
