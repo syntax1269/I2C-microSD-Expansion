@@ -252,9 +252,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install esphome
+      - name: Install ESPHome
+        run: |
+          pip install "esphome>=2026.11"
+          esphome version
+      - name: Check the exported component
+        run: |
+          set -euo pipefail
+          component="components/i2c_microsd_expansion"
+          for file in __init__.py sensor.py text_sensor.py binary_sensor.py button.py \
+                      i2c_microsd_expansion.h i2c_microsd_expansion.cpp; do
+            if [ ! -f "${component}/${file}" ]; then
+              echo "::error::export is missing ${component}/${file}" >&2
+              exit 1
+            fi
+          done
+        working-directory: dist/${{ needs.export.outputs.name }}
       - name: Validate the example configuration
         run: esphome config examples/quickstart.yaml
+        working-directory: dist/${{ needs.export.outputs.name }}
+      - name: Compile the example
+        run: esphome compile examples/quickstart.yaml
         working-directory: dist/${{ needs.export.outputs.name }}
 
   publish:
@@ -286,7 +304,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${TOKEN}" ]; then
-            echo "missing PUBLISH_TOKEN secret: add a token with contents:write on the six distribution repositories" >&2
+            echo "missing PUBLISH_TOKEN secret: add a token with contents:write on the seven distribution repositories" >&2
             exit 1
           fi
           git clone "https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git" target
@@ -318,6 +336,25 @@ jobs:
                               f"::error::exported library.properties says {found}, "
                               f"expected {version}"
                           )
+
+          conf = target / "docs" / "conf.py"
+          if conf.is_file():
+              match = re.search(r"^version\s*=\s*['\"]([^'\"]+)['\"]",
+                                conf.read_text(encoding="utf-8"), re.M)
+              found = match.group(1) if match else "missing"
+              if found != version:
+                  sys.exit(f"::error::exported docs/conf.py says {found}, expected {version}")
+
+          changelog = target / "CHANGELOG.md"
+          if changelog.is_file():
+              match = re.search(r"^##\s*\[?v?([0-9][^\]\s]*)",
+                                changelog.read_text(encoding="utf-8"), re.M)
+              found = match.group(1) if match else "missing"
+              if found != version:
+                  sys.exit(
+                      f"::error::exported CHANGELOG.md starts at {found}, "
+                      f"expected {version}"
+                  )
 
           print(f"exported tree declares {version}")
           PY
