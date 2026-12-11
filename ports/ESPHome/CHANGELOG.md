@@ -43,9 +43,34 @@ uses [semantic versioning](https://semver.org/).
   completion algorithm that reads `STATUS.op_done` before submitting and waits
   for it to advance.
 - Examples with walkthroughs: `examples/quickstart.yaml` (discovery and every
-  entity), `examples/address-change/` (move the module off `0x6E`) and
-  `examples/data-logger/` (one CSV row per interval), plus an example index.
+  entity), `examples/address-change/` (move the module off `0x6E`),
+  `examples/data-logger/` (one CSV row per interval), `examples/file-manager/`
+  (write, append, read, check and delete from entities), `examples/expansion-pins/`
+  (a PWM dimmer and a heartbeat output on the module's pins) and
+  `examples/card-maintenance/` (card details, a guarded format and a restart),
+  plus an example index.
 - Sphinx documentation for the component, its entities, its lambda API and the
   address change.
+
+### Fixed
+
+- File writes, file queries and the pin, clock and EEPROM commands waited for
+  the module's completion counter. Only commands that start an operation
+  advance that counter, so these calls held the bus for their full timeout and
+  then reported failure. Each command is now awaited on the mechanism the
+  protocol defines for it: the counter for operations and queries, the bus
+  answer for state changes.
+- The read stream asks for a block and drains it in one transaction, and the
+  drain length comes from the module's `txAvail` field. Earlier the read never
+  requested a block, so a file read returned zero bytes.
+- `read_file()` closes the file when it returns, including when the caller's
+  buffer filled early. An open file blocked the next file call.
+- A filename is sent with its NUL terminator, as the protocol requires.
+- A write block is capped at 127 bytes, so the command byte and the block fit
+  the 128-byte I2C transaction buffer of the bus component.
+- A write checks the module's committed-byte counter after `CLOSE_FLUSH`, so a
+  short commit is reported instead of a success.
+- An operation timeout logs the module's last state and error code, so a stalled
+  call says what the module was doing.
 
 [0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0

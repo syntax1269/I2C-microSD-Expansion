@@ -36,6 +36,9 @@ constexpr size_t kBannerCapacity = 112;
 constexpr size_t kCapabilityBytes = 32;
 constexpr size_t kCardInfoBytes = 24;
 constexpr size_t kMaxPathBytes = 259;
+// The largest payload in one transaction: the I2C bus buffer holds 128 bytes
+// and the command byte takes one of them.
+constexpr size_t kMaxBlockBytes = 127;
 
 uint16_t crc16_ccitt(const uint8_t *data, size_t len) {
   uint16_t crc = 0xFFFF;
@@ -343,11 +346,17 @@ bool I2CMicroSDExpansion::read_status_(StatusFrame *frame) {
 
 bool I2CMicroSDExpansion::wait_op_(uint8_t baseline, uint32_t timeout_ms) {
   const uint32_t start = millis();
+  // The last frame the module sent, so a timeout can say what it was doing
+  // instead of only that the wait ended.
+  uint8_t last_state = 0xFF;
+  uint8_t last_error = ERR_NONE;
   while (millis() - start < timeout_ms) {
     StatusFrame frame;
     if (!this->read_status_(&frame)) {
       return false;
     }
+    last_state = frame.state;
+    last_error = frame.error;
     if (frame.op_done != baseline) {
       if (frame.state == ST_COMPLETE && frame.error == ERR_NONE) {
         this->last_error_ = ERR_NONE;
@@ -364,9 +373,21 @@ bool I2CMicroSDExpansion::wait_op_(uint8_t baseline, uint32_t timeout_ms) {
     }
     delay(kPollDelayMs);
   }
-  ESP_LOGW(TAG, "Operation did not complete within %u ms", static_cast<unsigned>(timeout_ms));
+  ESP_LOGW(TAG, "Operation did not complete within %u ms (state %u, error %u)",
+           static_cast<unsigned>(timeout_ms), static_cast<unsigned>(last_state), static_cast<unsigned>(last_error));
   this->last_error_ = ERR_CARD;
   return false;
+}
+
+bool I2CMicroSDExpansion::send_ack_(const uint8_t *data, size_t len) {
+  // Commands that only change module state or stage bytes complete no
+  // operation. Their whole result is the bus answer: ACK means the module took
+  // them, NACK means it did not.
+  if (!this->write_raw_(data, len)) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  return true;
 }
 
 bool I2CMicroSDExpansion::submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms) {
@@ -403,9 +424,23 @@ bool I2CMicroSDExpansion::open_(uint8_t command, const char *path) {
     this->last_error_ = ERR_INVALID;
     return false;
   }
+  if (len + 2 > sizeof(this->tx_)) {
+    ESP_LOGW(TAG, "Path is %u bytes; the transaction buffer holds %u", static_cast<unsigned>(len),
+             static_cast<unsigned>(sizeof(this->tx_) - 2));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  // The path is a NUL-terminated string; the module takes the NUL as its end.
   this->tx_[0] = command;
   memcpy(this->tx_ + 1, path, len);
-  return this->submit_(this->tx_, len + 1, kOpTimeoutMs);
+  this->tx_[len + 1] = 0;
+  if (command == CMD_FILENAME) {
+    // FILENAME only stores the path for the query that follows. It starts no
+    // operation, so no completion counter ever advances for it: waiting for
+    // one would hold every file query until its timeout.
+    return this->send_ack_(this->tx_, len + 2);
+  }
+  return this->submit_(this->tx_, len + 2, kOpTimeoutMs);
 }
 
 bool I2CMicroSDExpansion::legacy_query_(uint8_t command, const char *path, uint32_t *result) {
@@ -435,16 +470,50 @@ bool I2CMicroSDExpansion::ready_() const {
 // File API
 // ---------------------------------------------------------------------------
 
+bool I2CMicroSDExpansion::write_block_(const uint8_t *data, size_t len) {
+  // A WRITE only stages bytes: it completes no operation, so there is no
+  // counter to wait for. The module NACKs a block while its RX buffers are
+  // full, which is flow control and not a failure, so the same block is sent
+  // again until the module takes it.
+  const uint32_t start = millis();
+  while (!this->write_raw_(data, len)) {
+    StatusFrame frame;
+    if (this->read_status_(&frame) && (frame.state == ST_ERROR || frame.error != ERR_NONE)) {
+      this->last_error_ = frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD);
+      ESP_LOGW(TAG, "Write stopped: state %u, error %u", static_cast<unsigned>(frame.state),
+               static_cast<unsigned>(frame.error));
+      return false;
+    }
+    if (millis() - start >= kOpTimeoutMs) {
+      ESP_LOGW(TAG, "The module did not take a write block within %u ms", static_cast<unsigned>(kOpTimeoutMs));
+      this->last_error_ = ERR_QUEUE;
+      return false;
+    }
+    delay(kPollDelayMs);
+  }
+  return true;
+}
+
 bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size_t len) {
   if (!this->ready_()) {
     return false;
   }
+  // The module's committed-byte counter is cumulative, so its value before the
+  // write is the baseline a complete commit must pass.
+  StatusFrame before;
+  if (!this->read_status_(&before)) {
+    return false;
+  }
+  const uint32_t base = before.result;
   if (!this->open_(CMD_OPEN_WRITE, path)) {
     return false;
   }
+  // One transaction carries the command byte and the block. The ESPHome I2C bus
+  // refuses a transaction longer than its 128-byte buffer, and a refused write
+  // only looks like a full module, so the block is capped one byte short of it.
   size_t chunk = this->caps_.max_rx_block;
-  if (chunk == 0 || chunk > sizeof(this->tx_) - 1) {
-    chunk = sizeof(this->tx_) - 1;
+  if (chunk == 0 || chunk > kMaxBlockBytes) {
+    chunk = kMaxBlockBytes;
   }
   size_t offset = 0;
   while (offset < len) {
@@ -454,12 +523,24 @@ bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size
     }
     this->tx_[0] = CMD_WRITE;
     memcpy(this->tx_ + 1, data + offset, block);
-    if (!this->submit_(this->tx_, block + 1, kOpTimeoutMs)) {
+    if (!this->write_block_(this->tx_, block + 1)) {
       return false;
     }
     offset += block;
   }
-  return this->submit_command_(CMD_CLOSE_FLUSH, kCommitTimeoutMs);
+  if (!this->submit_command_(CMD_CLOSE_FLUSH, kCommitTimeoutMs)) {
+    return false;
+  }
+  // CLOSE_FLUSH closes the file, so the counter now reports what reached the
+  // card. A short commit is a failed write, not a slow one.
+  StatusFrame after;
+  if (this->read_status_(&after) && static_cast<uint32_t>(after.result - base) < static_cast<uint32_t>(len)) {
+    ESP_LOGW(TAG, "The module committed %lu of %u bytes",
+             static_cast<unsigned long>(after.result - base), static_cast<unsigned>(len));
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  return true;
 }
 
 bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
@@ -467,8 +548,8 @@ bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, siz
     return false;
   }
   size_t chunk = this->caps_.max_rx_block;
-  if (chunk == 0 || chunk > sizeof(this->tx_) - 1) {
-    chunk = sizeof(this->tx_) - 1;
+  if (chunk == 0 || chunk > kMaxBlockBytes) {
+    chunk = kMaxBlockBytes;
   }
   size_t offset = 0;
   do {
@@ -504,6 +585,17 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
     return false;
   }
 
+  // The stream is drained in chunks, and every chunk starts with a request:
+  // READ carries no payload, the module stages the next block, and the block
+  // size is the txAvail field of STATUS. Asking first and draining second is
+  // the order the protocol requires; a read of the bus without a request only
+  // returns empty staging.
+  // A bare request starts the stream, so the first block is staged before the
+  // first drain.
+  this->tx_[0] = CMD_READ;
+  if (!this->send_ack_(this->tx_, 1)) {
+    return false;
+  }
   const uint32_t start = millis();
   size_t offset = 0;
   while (millis() - start < kOpTimeoutMs) {
@@ -512,52 +604,41 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
       return false;
     }
     if (frame.state == ST_ERROR) {
-      if (frame.error != ERR_NONE) {
-        this->last_error_ = frame.error;
-      } else {
-        this->last_error_ = static_cast<uint8_t>(ERR_CARD);
-      }
+      this->last_error_ = frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD);
       return false;
     }
-    if (frame.state == ST_COMPLETE) {
-      break;
-    }
-
-    size_t demand = this->caps_.max_tx_block;
-    if (demand == 0) {
-      demand = 256;
-    }
-    if (demand > 256) {
-      demand = 256;
+    if (frame.tx_avail == 0) {
+      if (frame.state == ST_COMPLETE) {
+        break;
+      }
+      delay(kPollDelayMs);
+      continue;
     }
     if (offset >= capacity) {
       break;
     }
-    if (demand > capacity - offset) {
-      demand = capacity - offset;
-    }
-
-    this->tx_[0] = CMD_READ;
-    this->tx_[1] = static_cast<uint8_t>(demand & 0xFF);
-    this->tx_[2] = static_cast<uint8_t>(demand >> 8);
-    if (!this->write_raw_(this->tx_, 3)) {
-      return false;
-    }
-    if (!this->read_status_(&frame)) {
-      return false;
-    }
     size_t available = frame.tx_avail;
-    if (available == 0) {
-      delay(kPollDelayMs);
-      continue;
+    if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
+      available = this->caps_.max_tx_block;
     }
-    if (available > demand) {
-      available = demand;
+    if (available > capacity - offset) {
+      available = capacity - offset;
     }
-    if (this->bus_->read(this->address_, buffer + offset, available) != i2c::ERROR_OK) {
+    // The request and the drain are one transaction with a repeated START: the
+    // module serves the staged block there, and a plain read returns nothing.
+    if (!this->read_raw_(CMD_READ, buffer + offset, available)) {
+      this->last_error_ = ERR_CARD;
       return false;
     }
     offset += available;
+  }
+
+  // OPEN_READ leaves the file open, and the module holds one file at a time, so
+  // close it even when the buffer filled before the end of the file. The data
+  // already read stays valid when the close fails.
+  this->tx_[0] = CMD_CLOSE_FLUSH;
+  if (!this->submit_(this->tx_, 1, kCommitTimeoutMs)) {
+    ESP_LOGW(TAG, "Read finished but the file did not close");
   }
 
   *read_len = offset;
@@ -635,7 +716,8 @@ bool I2CMicroSDExpansion::set_clock(uint16_t year, uint8_t month, uint8_t day, u
   this->tx_[4] = hour;
   this->tx_[5] = minute;
   this->tx_[6] = second;
-  return this->submit_(this->tx_, 7, kOpTimeoutMs);
+  // The clock write is state only: it completes no operation.
+  return this->send_ack_(this->tx_, 7);
 }
 
 bool I2CMicroSDExpansion::read_clock(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute,
@@ -678,7 +760,7 @@ bool I2CMicroSDExpansion::sync_clock_from_time() {
   this->last_clock_sync_ = millis();
   return this->set_clock(now.year, now.month, now.day_of_month, now.hour, now.minute, now.second);
 #else
-  ESP_LOGW(TAG, "No time component is configured");
+  ESP_LOGD(TAG, "No time component is configured; the module clock is left alone");
   return false;
 #endif
 }
@@ -704,7 +786,9 @@ bool I2CMicroSDExpansion::save_config() {
   if (!this->ready_()) {
     return false;
   }
-  return this->submit_command_(CMD_SAVE_EEPROM, kCommitTimeoutMs);
+  // The EEPROM write completes no operation on the module's op counter.
+  this->tx_[0] = CMD_SAVE_EEPROM;
+  return this->send_ack_(this->tx_, 1);
 }
 
 bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
@@ -740,7 +824,8 @@ bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
     return false;
   }
   this->address_fixed_ = true;
-  if (!this->submit_command_(CMD_SAVE_EEPROM, kCommitTimeoutMs)) {
+  this->tx_[0] = CMD_SAVE_EEPROM;
+  if (!this->send_ack_(this->tx_, 1)) {
     ESP_LOGW(TAG, "Moved to 0x%02X but the save failed; a module reset returns it to the old address",
              static_cast<unsigned>(new_address));
     return false;
@@ -792,7 +877,8 @@ bool I2CMicroSDExpansion::pin_command_(uint8_t pin, bool control, uint8_t value)
   }
   this->tx_[0] = command;
   this->tx_[1] = value;
-  return this->submit_(this->tx_, 2, kOpTimeoutMs);
+  // Pin commands apply immediately and complete no operation.
+  return this->send_ack_(this->tx_, 2);
 }
 
 bool I2CMicroSDExpansion::set_pin_mode(uint8_t pin, uint8_t mode) {

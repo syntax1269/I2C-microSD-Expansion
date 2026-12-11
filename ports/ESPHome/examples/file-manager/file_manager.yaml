@@ -1,0 +1,248 @@
+# Write, append, read, check and delete a file on the card from Home Assistant.
+#
+# The two text entities hold the arguments of the next call, so a file
+# operation is a form in the dashboard instead of a reflash. The card is the
+# storage; nothing is kept in the ESP32.
+#
+# Copy this file into your ESPHome configuration folder and run:
+#   esphome run file_manager.yaml
+esphome:
+  name: sd-file-manager
+  friendly_name: microSD file manager
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# Add these to reach the entities from Home Assistant:
+#
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
+#   api:
+#   ota:
+#     - platform: esphome
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+# The arguments. Both are kept across a reboot, so the form comes back as you
+# left it. The 8.3 form is the safest name to use, because the module matches
+# short names case-insensitively and long names exactly as stored.
+text:
+  - platform: template
+    name: "File name"
+    id: file_name
+    mode: text
+    optimistic: true
+    min_length: 1
+    max_length: 32
+    initial_value: "notes.txt"
+    restore_value: true
+
+  - platform: template
+    name: "File contents"
+    id: file_contents
+    mode: text
+    optimistic: true
+    min_length: 0
+    max_length: 120
+    initial_value: "hello from ESPHome"
+    restore_value: true
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_type
+    name: "Card filesystem"
+
+  # What the last Read button got back. Not printable bytes are shown as
+  # spaces, so a binary file still reads as text and not as a broken entity.
+  - platform: template
+    name: "Read back"
+    id: read_back
+
+  # The answer of the last Check button.
+  - platform: template
+    name: "File state"
+    id: file_state
+
+  # The result of the last call, so a failure is visible instead of silent.
+  - platform: template
+    name: "Last action"
+    id: last_action
+
+binary_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_present
+    name: "Card present"
+
+button:
+  # Create the file, or replace it.
+  - platform: template
+    name: "Save file"
+    on_press:
+      - lambda: |-
+          std::string name = id(file_name).state;
+          std::string body = id(file_contents).state;
+          if (name.empty() || body.empty()) {
+            id(last_action).publish_state("set a name and contents first");
+            return;
+          }
+          if (id(microsd).write_file(name.c_str(),
+                                     reinterpret_cast<const uint8_t *>(body.data()),
+                                     body.size())) {
+            char message[64];
+            snprintf(message, sizeof(message), "saved %s, %u bytes",
+                     name.c_str(), static_cast<unsigned>(body.size()));
+            id(last_action).publish_state(message);
+            ESP_LOGI("sd_files", "%s", message);
+          } else {
+            char message[48];
+            snprintf(message, sizeof(message), "save failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(last_action).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+          }
+
+  # Add the contents as one more line. One line per call means a power cut
+  # costs the line being written and nothing before it.
+  - platform: template
+    name: "Append line"
+    on_press:
+      - lambda: |-
+          std::string name = id(file_name).state;
+          std::string line = id(file_contents).state + "\n";
+          if (name.empty()) {
+            id(last_action).publish_state("set a name first");
+            return;
+          }
+          if (id(microsd).append_file(name.c_str(),
+                                      reinterpret_cast<const uint8_t *>(line.data()),
+                                      line.size())) {
+            char message[64];
+            snprintf(message, sizeof(message), "appended %u bytes to %s",
+                     static_cast<unsigned>(line.size()), name.c_str());
+            id(last_action).publish_state(message);
+            ESP_LOGI("sd_files", "%s", message);
+          } else {
+            char message[48];
+            snprintf(message, sizeof(message), "append failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(last_action).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+          }
+
+  # Read the first 160 bytes back into an entity.
+  - platform: template
+    name: "Read back"
+    on_press:
+      - lambda: |-
+          std::string name = id(file_name).state;
+          if (name.empty()) {
+            id(last_action).publish_state("set a name first");
+            return;
+          }
+          char buffer[161];
+          size_t read_len = 0;
+          if (!id(microsd).read_file(name.c_str(),
+                                     reinterpret_cast<uint8_t *>(buffer),
+                                     sizeof(buffer) - 1, &read_len)) {
+            char message[48];
+            snprintf(message, sizeof(message), "read failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(last_action).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+            return;
+          }
+          buffer[read_len] = '\0';
+          for (size_t i = 0; i < read_len; ++i) {
+            unsigned char c = static_cast<unsigned char>(buffer[i]);
+            if (c < 0x20 || c > 0x7E) {
+              buffer[i] = ' ';
+            }
+          }
+          id(read_back).publish_state(buffer);
+          char message[64];
+          snprintf(message, sizeof(message), "read %u bytes from %s",
+                   static_cast<unsigned>(read_len), name.c_str());
+          id(last_action).publish_state(message);
+          ESP_LOGI("sd_files", "%s", message);
+
+  # Two calls, two answers: a failed query is not the same as a missing file.
+  - platform: template
+    name: "Check file"
+    on_press:
+      - lambda: |-
+          std::string name = id(file_name).state;
+          if (name.empty()) {
+            id(last_action).publish_state("set a name first");
+            return;
+          }
+          bool exists = false;
+          if (!id(microsd).file_exists(name.c_str(), &exists)) {
+            char message[48];
+            snprintf(message, sizeof(message), "check failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(file_state).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+            return;
+          }
+          if (!exists) {
+            id(file_state).publish_state("missing");
+            ESP_LOGI("sd_files", "%s is not on the card", name.c_str());
+            return;
+          }
+          uint32_t size = 0;
+          if (!id(microsd).file_size(name.c_str(), &size)) {
+            char message[48];
+            snprintf(message, sizeof(message), "size failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(file_state).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+            return;
+          }
+          char message[64];
+          snprintf(message, sizeof(message), "%u bytes", static_cast<unsigned>(size));
+          id(file_state).publish_state(message);
+          ESP_LOGI("sd_files", "%s holds %u bytes", name.c_str(), static_cast<unsigned>(size));
+
+  - platform: template
+    name: "Delete file"
+    on_press:
+      - lambda: |-
+          std::string name = id(file_name).state;
+          if (name.empty()) {
+            id(last_action).publish_state("set a name first");
+            return;
+          }
+          if (id(microsd).remove_file(name.c_str())) {
+            char message[64];
+            snprintf(message, sizeof(message), "deleted %s", name.c_str());
+            id(last_action).publish_state(message);
+            ESP_LOGI("sd_files", "%s", message);
+          } else {
+            char message[48];
+            snprintf(message, sizeof(message), "delete failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(last_action).publish_state(message);
+            ESP_LOGE("sd_files", "%s", message);
+          }

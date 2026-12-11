@@ -253,9 +253,12 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool read_capabilities_();
   bool read_status_(StatusFrame *frame);
   bool write_raw_(const uint8_t *data, size_t len);
+  /// Send a command that completes no operation, and accept only the ACK.
+  bool send_ack_(const uint8_t *data, size_t len);
   bool read_raw_(uint8_t command, uint8_t *data, size_t len);
   bool wait_op_(uint8_t baseline, uint32_t timeout_ms);
   bool submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms);
+  bool write_block_(const uint8_t *data, size_t len);
   bool submit_command_(uint8_t command, uint32_t timeout_ms);
   bool open_(uint8_t command, const char *path);
   bool legacy_query_(uint8_t command, const char *path, uint32_t *result);
@@ -290,9 +293,10 @@ class I2CMicroSDExpansion : public PollingComponent {
   sensor::Sensor *card_sck_{nullptr};
   binary_sensor::BinarySensor *card_present_{nullptr};
 
-  /// One transaction buffer: a command byte plus the longest path the module
-  /// accepts. Fixed size, so the component never allocates.
-  uint8_t tx_[260]{};
+  /// One transaction buffer: a command byte, the longest path the module
+  /// accepts and its NUL terminator. Fixed size, so the component never
+  /// allocates.
+  uint8_t tx_[261]{};
 };
 
 }  // namespace esphome::i2c_microsd_expansion

@@ -44,9 +44,21 @@ run against a module with a FAT card:
 * discovery found the module at `0x6E`, without an `address:` line;
 * the CAPABILITIES frame passed its CRC-16 (`path 259 B`, write and read block
   `128 B`, one open file);
+* `write_file()` wrote 100 bytes and 200 bytes, and `read_file()` read each one
+  back byte for byte; a 5-byte append then read back as the same 205 bytes;
+* `file_size()`, `file_exists()` and `remove_file()` gave the right answers;
+* `set_pin_mode()`, `pwm_write()` and `write_pin()` ran on PB2, PB3 and PA5, the
+  three pins this board breaks out; PA0, PA1 and PA4 read as absent and their
+  commands were refused;
+* `set_clock()`, `read_clock()`, `save_config()` and `firmware_banner()`
+  returned what the module reported;
 * `append_file()` wrote CSV rows to the card, each call returning `true`;
 * `change_address(0x6B)` moved the module, and the next boot discovered it at
   `0x6B` — the saved address survived the reset.
+
+The example configurations ran on the same bench with no crash and no failed
+call. The log holds one timing note: a card write takes tens of milliseconds,
+which is longer than the 50 ms ESPHome expects from a lambda.
 
 The ESP32, ESP32-S3 and ESP32-C3 paths are covered by the compile checks in the
 publish workflow, not by a bench run.
@@ -198,7 +210,7 @@ interval:
 | `set_clock(...)` · `read_clock(...)` · `sync_clock_from_time()` | FAT timestamps. |
 | `reboot()` · `save_config()` · `format_card(mode)` | Module housekeeping. `format_card()` is destructive and uses a 300 s budget. |
 | `change_address(new_address)` | Move the module to `0x6A`–`0x6F`, follow it there and save the address to EEPROM. Discovery finds it there on the next boot, so no `address:` line is needed. |
-| `set_pin_mode(pin, mode)` · `write_pin(pin, level)` · `pwm_write(pin, duty)` | Expansion pins. |
+| `set_pin_mode(pin, mode)` · `write_pin(pin, level)` · `pwm_write(pin, duty)` | Expansion pins. These return the bus answer: a pin the module does not have is refused. |
 | `card_present(&present)` · `card_info(&info)` · `firmware_banner(buffer, size)` | Card and module information. |
 | `module_present()` · `module_address()` · `capabilities()` · `last_error()` | State of the hub. |
 
@@ -215,6 +227,9 @@ PA1 and PA4 add PWM.
 | [`examples/quickstart.yaml`](examples/quickstart.yaml) | Discovery, the card sensors and the module entities — the five-minute introduction |
 | [`examples/address-change/`](examples/address-change/) | Move the module from `0x6E` to `0x6B` and back from ESPHome, with a live address entity and the Home Assistant service form |
 | [`examples/data-logger/`](examples/data-logger/) | Append one CSV row per interval, check the result, publish the last write state |
+| [`examples/file-manager/`](examples/file-manager/) | Write, append, read, check and delete a file from text entities and buttons |
+| [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PB2 and a heartbeat output on PA0, with the pin modes written once |
+| [`examples/card-maintenance/`](examples/card-maintenance/) | `card_info()` details, a guarded `format_card()` and the restart button |
 
 Each example is a standalone configuration: copy it into your ESPHome folder
 and run `esphome run <file>.yaml`.

@@ -138,6 +138,9 @@ walkthroughs:
 | `examples/quickstart.yaml` | Discovery, the card sensors and the module entities |
 | `examples/address-change/` | Move the module from `0x6E` to `0x6B` from ESPHome, with buttons and an entity that shows the live address |
 | `examples/data-logger/` | Append one CSV row per interval and publish the result of the last write |
+| `examples/file-manager/` | Write, append, read, check and delete a file from text entities and buttons |
+| `examples/expansion-pins/` | A PWM dimmer and a heartbeat output on the module's expansion pins |
+| `examples/card-maintenance/` | Card geometry, a guarded format and the module restart button |
 
 ## Changing the I²C address
 

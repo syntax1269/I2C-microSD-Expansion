@@ -14,18 +14,19 @@ esphome run quickstart.yaml
 different board is a two-line change. The module's 3.3 kΩ pull-ups mean you
 normally do not need to add any.
 
-## Start here
+## The set
 
 | Example | What it shows |
 |---|---|
 | [`quickstart.yaml`](quickstart.yaml) | Find the module, read the card and the module state — the five-minute introduction |
-| [`address-change/`](address-change/) | Move the module to another I²C address from ESPHome, and keep it there |
-
-## Files and pins
-
-| Example | What it shows |
-|---|---|
 | [`data-logger/`](data-logger/) | Append a CSV row to the card on a schedule and keep a running error count |
+| [`address-change/`](address-change/) | Move the module to another I²C address from ESPHome, and keep it there |
+| [`file-manager/`](file-manager/) | Write, append, read, check and delete a file from entities — a card form in the dashboard |
+| [`expansion-pins/`](expansion-pins/) | Use the module's own pins as a PWM dimmer and a heartbeat output |
+| [`card-maintenance/`](card-maintenance/) | Read the card geometry, format with a two-step guard, restart the module |
+
+Every folder has a `README.md` in the same shape: what you will learn, the
+hardware, how to run it, the expected output, and the limits.
 
 ## Common conventions
 
@@ -40,7 +41,22 @@ These examples deliberately share a shape, so you can move between them:
 * **Every call is checked.** The file calls return a `bool`; the examples log the
   reason from `last_error()` instead of ignoring it.
 * **Comments explain the why**, including the mistake each example avoids.
+* **A card call takes time.** One file call holds the lambda for tens of
+  milliseconds, which is longer than the 50 ms ESPHome expects from a lambda, so
+  a log line about a long interval is normal for a card write. It is a timing
+  note, not a fault.
 
 When an example needs a network, the `wifi:` and `api:` blocks are shown as
 comments, so `esphome config` and `esphome compile` work on a desk with no
 secrets file.
+
+## Which example to start from
+
+| Your goal | Start with |
+|---|---|
+| "Does it work?" | `quickstart.yaml` |
+| Record sensor values over time | `data-logger/` |
+| Two modules, or a name clash at `0x6E` | `address-change/` |
+| Put a file on the card and read it again | `file-manager/` |
+| Drive an LED, a relay or a strip clock | `expansion-pins/` |
+| Empty or check a card in the field | `card-maintenance/` |

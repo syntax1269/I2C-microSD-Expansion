@@ -10,7 +10,7 @@ yours.
 |---|---|---|
 | `write_file(path, data, len)` | `bool` | Create or truncate, write in blocks sized by the module's reported limit, flush and close |
 | `append_file(path, data, len)` | `bool` | Append in blocks; each block is one append-and-close on the module |
-| `read_file(path, buffer, capacity, &read_len)` | `bool` | Open, stream until end of file, close; `read_len` is the byte count written into `buffer` |
+| `read_file(path, buffer, capacity, &read_len)` | `bool` | Open, stream until end of file, close; `read_len` is the byte count written into `buffer`. A smaller `capacity` stops the read early and still closes the file |
 | `file_exists(path, &exists)` | `bool` | `false` means the query failed, not "the file is missing" |
 | `file_size(path, &size)` | `bool` | Byte size in `size` |
 | `remove_file(path)` | `bool` | Delete a file |
@@ -45,6 +45,12 @@ the entry.
 
 Pin numbers are the module's own: `0` = PA0, `1` = PA1, `2` = PB2, `3` = PB3,
 `4` = PA4, `5` = PA5. PA0 is digital only.
+
+These calls report the bus answer: `true` means the module took the command.
+A pin that the board does not break out reads as absent (`0xFF` in
+`PIN_MODE_READ`) and its command is refused with `false` and `ERR_INVALID` (5).
+A module with PA5, PB2 and PB3 only is common, so check which pins answer before
+you rely on one.
 
 Pin modes take effect in module RAM immediately. Nothing is written to EEPROM
 until you press `save_config` or call it.

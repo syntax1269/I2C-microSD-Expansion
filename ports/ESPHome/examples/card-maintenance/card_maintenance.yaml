@@ -1,0 +1,195 @@
+# Look after the card and the module: read the card geometry, format the card
+# only when it is armed, and restart the module when the bus needs it.
+#
+# Formatting erases every file on the card. The two-step guard is there so one
+# wrong tap in the dashboard cannot do it.
+#
+# Copy this file into your ESPHome configuration folder and run:
+#   esphome run card_maintenance.yaml
+esphome:
+  name: sd-maintenance
+  friendly_name: microSD maintenance
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# Add these to use the entities from Home Assistant:
+#
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
+#   api:
+#   ota:
+#     - platform: esphome
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_capacity
+    name: "Card capacity"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Card free space"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_used
+    name: "Card used"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: temperature
+    name: "Module temperature"
+
+binary_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_present
+    name: "Card present"
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_type
+    name: "Card filesystem"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: volume_name
+    name: "Volume name"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Module firmware"
+
+  # The CARD_INFO frame, in one line.
+  - platform: template
+    name: "Card details"
+    id: card_details
+
+  - platform: template
+    name: "Last action"
+    id: last_action
+
+# The safety catch. It is always off after a reboot, so a stale dashboard
+# cannot format a card without a fresh tap.
+switch:
+  - platform: template
+    name: "Confirm format"
+    id: confirm_format
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+
+button:
+  # One read of the whole CARD_INFO frame: mount state, FAT type, sectors,
+  # clusters and the card's SPI clock.
+  - platform: template
+    name: "Show card details"
+    on_press:
+      - lambda: |-
+          esphome::i2c_microsd_expansion::CardInfo info;
+          if (!id(microsd).card_info(&info)) {
+            char message[48];
+            snprintf(message, sizeof(message), "info failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(card_details).publish_state(message);
+            ESP_LOGE("sd_maint", "%s", message);
+            return;
+          }
+          char text[160];
+          snprintf(text, sizeof(text),
+                   "%s, FAT type %u, %lu sectors, %lu/%lu clusters free, %lu Hz",
+                   info.mounted ? "mounted" : "not mounted",
+                   static_cast<unsigned>(info.fat_type),
+                   static_cast<unsigned long>(info.sector_count),
+                   static_cast<unsigned long>(info.free_clusters),
+                   static_cast<unsigned long>(info.cluster_count),
+                   static_cast<unsigned long>(info.sck_hz));
+          id(card_details).publish_state(text);
+          ESP_LOGI("sd_maint", "%s", text);
+
+  # Destructive, and it blocks the bus while it runs: up to 300 s in the
+  # component, and the node looks offline in the dashboard until it returns.
+  - platform: template
+    name: "Format the card"
+    on_press:
+      - lambda: |-
+          if (!id(confirm_format).state) {
+            id(last_action).publish_state("turn on Confirm format first");
+            ESP_LOGW("sd_maint", "format refused, the confirmation is off");
+            return;
+          }
+          // One format per confirmation, whatever the outcome.
+          id(confirm_format).turn_off();
+          id(last_action).publish_state("formatting, the node will pause");
+          ESP_LOGI("sd_maint", "formatting the card, this can take minutes");
+          if (id(microsd).format_card(0)) {
+            id(last_action).publish_state("card formatted");
+            ESP_LOGI("sd_maint", "the card is formatted and empty");
+          } else {
+            char message[48];
+            snprintf(message, sizeof(message), "format failed, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+            id(last_action).publish_state(message);
+            ESP_LOGE("sd_maint", "%s", message);
+          }
+
+  # Persist pin modes and the I2C address to the module's EEPROM.
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: save_config
+    name: "Save module settings"
+
+  # The way back when a bad exchange latched the module's command state.
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: reboot
+    name: "Restart module"
+
+# A slow refresh keeps the details current without a tap.
+interval:
+  - interval: 300s
+    then:
+      - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(card_details).publish_state("no module");
+            return;
+          }
+          esphome::i2c_microsd_expansion::CardInfo info;
+          if (!id(microsd).card_info(&info)) {
+            return;
+          }
+          char text[160];
+          snprintf(text, sizeof(text),
+                   "%s, FAT type %u, %lu sectors, %lu/%lu clusters free, %lu Hz",
+                   info.mounted ? "mounted" : "not mounted",
+                   static_cast<unsigned>(info.fat_type),
+                   static_cast<unsigned long>(info.sector_count),
+                   static_cast<unsigned long>(info.free_clusters),
+                   static_cast<unsigned long>(info.cluster_count),
+                   static_cast<unsigned long>(info.sck_hz));
+          id(card_details).publish_state(text);
