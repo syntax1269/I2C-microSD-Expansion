@@ -8,9 +8,14 @@
 #include "esphome/components/i2c/i2c_bus.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
-#include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
+
+// Forward declared: the time component is optional, and its header only exists
+// in a build that loaded it.
+namespace esphome::time {
+class RealTimeClock;
+}  // namespace esphome::time
 
 namespace esphome::i2c_microsd_expansion {
 

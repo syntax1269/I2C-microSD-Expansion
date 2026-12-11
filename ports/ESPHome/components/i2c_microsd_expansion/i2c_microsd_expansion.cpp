@@ -6,6 +6,10 @@
 
 #include "esphome/core/log.h"
 
+#ifdef USE_TIME
+#include "esphome/components/time/real_time_clock.h"
+#endif
+
 namespace esphome::i2c_microsd_expansion {
 
 static const char *const TAG = "i2c_microsd_expansion";
@@ -332,7 +336,11 @@ bool I2CMicroSDExpansion::wait_op_(uint8_t baseline, uint32_t timeout_ms) {
         this->last_error_ = ERR_NONE;
         return true;
       }
-      this->last_error_ = frame.error != ERR_NONE ? frame.error : ERR_CARD;
+      if (frame.error != ERR_NONE) {
+        this->last_error_ = frame.error;
+      } else {
+        this->last_error_ = static_cast<uint8_t>(ERR_CARD);
+      }
       ESP_LOGW(TAG, "Operation failed: state %u, error %u", static_cast<unsigned>(frame.state),
                static_cast<unsigned>(frame.error));
       return false;
@@ -487,7 +495,11 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
       return false;
     }
     if (frame.state == ST_ERROR) {
-      this->last_error_ = frame.error != ERR_NONE ? frame.error : ERR_CARD;
+      if (frame.error != ERR_NONE) {
+        this->last_error_ = frame.error;
+      } else {
+        this->last_error_ = static_cast<uint8_t>(ERR_CARD);
+      }
       return false;
     }
     if (frame.state == ST_COMPLETE) {
@@ -637,6 +649,7 @@ bool I2CMicroSDExpansion::read_clock(uint16_t *year, uint8_t *month, uint8_t *da
 }
 
 bool I2CMicroSDExpansion::sync_clock_from_time() {
+#ifdef USE_TIME
   if (this->time_ == nullptr || !this->found_) {
     return false;
   }
@@ -647,6 +660,10 @@ bool I2CMicroSDExpansion::sync_clock_from_time() {
   }
   this->last_clock_sync_ = millis();
   return this->set_clock(now.year, now.month, now.day_of_month, now.hour, now.minute, now.second);
+#else
+  ESP_LOGW(TAG, "No time component is configured");
+  return false;
+#endif
 }
 
 bool I2CMicroSDExpansion::reboot() {
