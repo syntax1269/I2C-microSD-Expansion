@@ -178,7 +178,7 @@ after the move.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `No module answered at 0x6A-0x6F` | Wiring or power | Check SDA, SCL, GND and one supply; enable `scan: true` and read the log |
+| `No module answered in 0x6A-0x6F` | Wiring or power | Check SDA, SCL, GND and one supply; enable `scan: true` and read the log. The paragraph is logged once per absence |
 | Reads fail after discovery | Bus clock too high for the wiring | Set `frequency: 100kHz` |
 | `No usable capabilities frame` | Firmware predates the command | Not fatal: baseline limits are used |
 | Entities stay `unknown` | First interval not reached, or no card | Wait one interval; check `card_present` |

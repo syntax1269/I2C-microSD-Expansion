@@ -276,6 +276,9 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool sync_time_{true};
   uint8_t last_error_{ERR_NONE};
   uint8_t failures_{0};
+  /// True once the actionable discovery warning has been logged, so a missing
+  /// module does not repeat the same paragraph on every poll.
+  bool discovery_warned_{false};
   uint32_t last_clock_sync_{0};
 
   Capabilities caps_;

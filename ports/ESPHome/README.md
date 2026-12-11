@@ -257,7 +257,7 @@ and run `esphome run <file>.yaml`.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `No module answered at 0x6A-0x6F` | Wiring, no common ground, or both supplies connected | Check SDA/SCL/GND and power; run `i2c:` with `scan: true` and look for the address in the log |
+| `No module answered in 0x6A-0x6F` | Wiring, no common ground, or both supplies connected | Check SDA/SCL/GND and power; run `i2c:` with `scan: true` and look for the address in the log. The paragraph is logged once per absence; discovery keeps running. |
 | The module is found but reads fail | Bus clock too high for the wiring | Lower `frequency` to `100kHz` |
 | `No usable capabilities frame` | Firmware older than the CAPABILITIES command | Not fatal: baseline limits are used and the rest of the API works |
 | Entities stay `unknown` | `update_interval` not reached yet, or no card | Wait one interval; check the `card_present` entity |

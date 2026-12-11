@@ -190,6 +190,7 @@ bool I2CMicroSDExpansion::discover_() {
     ESP_LOGI(TAG, "Found the module at 0x%02X", candidates[i]);
     this->found_ = true;
     this->failures_ = 0;
+    this->discovery_warned_ = false;
     if (this->read_capabilities_()) {
       ESP_LOGI(TAG, "Capabilities: path %u B, write block %u B, read block %u B",
                static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
@@ -202,11 +203,24 @@ bool I2CMicroSDExpansion::discover_() {
     return true;
   }
 
-  if (this->address_fixed_) {
-    ESP_LOGW(TAG, "Nothing answered at the configured address 0x%02X or in 0x%02X-0x%02X", this->address_, kAddressMin,
-             kAddressMax);
+  // Say what to check the first time discovery fails, then keep the log quiet
+  // until the module answers again: a node without a module must not print the
+  // same paragraph on every poll.
+  if (!this->discovery_warned_) {
+    this->discovery_warned_ = true;
+    if (this->address_fixed_) {
+      ESP_LOGW(TAG,
+               "Nothing answered at the configured address 0x%02X or in 0x%02X-0x%02X. Check SDA, SCL, GND and power, "
+               "and confirm the address saved in the module",
+               this->address_, kAddressMin, kAddressMax);
+    } else {
+      ESP_LOGW(TAG,
+               "No module answered in 0x%02X-0x%02X. Check SDA, SCL, GND and power, and look for an unexpected address "
+               "in the i2c scan",
+               kAddressMin, kAddressMax);
+    }
   } else {
-    ESP_LOGW(TAG, "No module answered in 0x%02X-0x%02X", kAddressMin, kAddressMax);
+    ESP_LOGD(TAG, "Still no module in 0x%02X-0x%02X", kAddressMin, kAddressMax);
   }
   this->found_ = false;
   return false;

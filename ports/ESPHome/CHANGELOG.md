@@ -4,6 +4,15 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-11
+
+### Changed
+
+- A failed discovery now says what to check: SDA, SCL, GND and power, and the
+  I2C scan for an unexpected address. The paragraph is logged once per absence
+  instead of on every poll. Discovery still runs on every update, so a module
+  connected or powered later is found without a restart.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
@@ -73,4 +82,5 @@ uses [semantic versioning](https://semver.org/).
 - An operation timeout logs the module's last state and error code, so a stalled
   call says what the module was doing.
 
+[0.1.1]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.1
 [0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0
