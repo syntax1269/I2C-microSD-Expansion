@@ -64,7 +64,7 @@ where `external_components` looks:
 
 ```yaml
 external_components:
-  - source: github://syntax1269/I2C_microSD_Expansion_ESPHome
+  - source: github://syntax1269/I2C-microSD-Expansion_ESPHome
     components: [i2c_microsd_expansion]
 ```
 

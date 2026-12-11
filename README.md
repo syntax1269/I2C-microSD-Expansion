@@ -119,7 +119,7 @@ storage layer — and why a library upgrade cannot break a card or a filesystem.
 | **MicroPython**<br>[`I2C_microSD_Expansion_MicroPython`](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) | MicroPython driver | Python | `mpremote`, `mip` |
 | **ESP-IDF**<br>[`I2C_microSD_Expansion_ESP-IDF`](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) | ESP-IDF component | C++ | ESP Component Registry |
 | **Zephyr**<br>[`I2C_microSD_Expansion_Zephyr`](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) | Zephyr module | C | West manifest / extra module |
-| **ESPHome**<br>[`I2C_microSD_Expansion_ESPHome`](https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome) | ESPHome component | C++ | `external_components` from the repository |
+| **ESPHome**<br>[`I2C-microSD-Expansion_ESPHome`](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) | ESPHome component | C++ | `external_components` from the repository |
 
 Each implementation follows its own ecosystem's naming, packaging, examples and
 release cadence. Current versions are listed in the

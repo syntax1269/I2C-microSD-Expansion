@@ -39,4 +39,4 @@ uses [semantic versioning](https://semver.org/).
 - Example configuration covering every entity, plus Sphinx documentation for
   the component, its entities and its lambda API.
 
-[0.1.0]: https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome/releases/tag/v0.1.0
+[0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0

@@ -55,7 +55,7 @@
     },
     "esphome": {
       "directory": "ESPHome",
-      "repository": "syntax1269/I2C_microSD_Expansion_ESPHome",
+      "repository": "syntax1269/I2C-microSD-Expansion_ESPHome",
       "version": "0.1.0",
       "language": "C++",
       "channel": "ESPHome external component",
