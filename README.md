@@ -7,11 +7,11 @@ single-board computers. It gives the host FAT file storage, up to six extra pins
 and a module-side bit-bang engine through two signal wires — no SD card wiring, no SPI
 bus, no filesystem stack in the host firmware at all.
 
-**One hardware platform. One I²C protocol. Six software implementations.**
+**One hardware platform. One I²C protocol. Seven software implementations.**
 
-Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF and Zephyr each get a
-library written for that ecosystem's conventions, talking to the same module and
-the same wire protocol.
+Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome
+each get a library written for that ecosystem's conventions, talking to the same
+module and the same wire protocol.
 
 **[Documentation](https://i2c-microsd-expansion.readthedocs.io/)** — the pages
 below, built with Sphinx and published on Read the Docs.
@@ -88,7 +88,7 @@ details.
  host application
        |
        v
- Arduino / CircuitPython / Qwiic Python / MicroPython / ESP-IDF / Zephyr
+ Arduino / CircuitPython / Qwiic Python / MicroPython / ESP-IDF / Zephyr / ESPHome
        |
        |  I²C wire protocol, revision 2
        v
@@ -106,7 +106,7 @@ its platform's idiom, translates them into protocol requests, and handles
 responses and timeouts.
 
 The host never mounts the card, drives SPI or parses FAT. That is why the same
-module works across six ecosystems without any platform-specific changes to the
+module works across seven ecosystems without any platform-specific changes to the
 storage layer — and why a library upgrade cannot break a card or a filesystem.
 
 ## Supported platforms and libraries
@@ -119,6 +119,7 @@ storage layer — and why a library upgrade cannot break a card or a filesystem.
 | **MicroPython**<br>[`I2C_microSD_Expansion_MicroPython`](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) | MicroPython driver | Python | `mpremote`, `mip` |
 | **ESP-IDF**<br>[`I2C_microSD_Expansion_ESP-IDF`](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) | ESP-IDF component | C++ | ESP Component Registry |
 | **Zephyr**<br>[`I2C_microSD_Expansion_Zephyr`](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) | Zephyr module | C | West manifest / extra module |
+| **ESPHome**<br>[`I2C_microSD_Expansion_ESPHome`](https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome) | ESPHome component | C++ | `external_components` from the repository |
 
 Each implementation follows its own ecosystem's naming, packaging, examples and
 release cadence. Current versions are listed in the
@@ -128,14 +129,14 @@ release cadence. Current versions are listed in the
 ## Source of truth and distribution
 
 This repository is the central development home and the authoritative source of
-truth for the whole software ecosystem: all six host implementations, their
+truth for the whole software ecosystem: all seven host implementations, their
 examples, their documentation and the protocol reference are maintained here.
 
 The standalone repositories linked above are distribution targets, not
 independent development branches. Each one carries a single implementation in
 the layout its ecosystem expects, with its own tags and releases.
 
-- Changes originate here, so the six ports stay on one protocol and one set of
+- Changes originate here, so the seven ports stay on one protocol and one set of
   behaviours; the publishing workflow synchronises them to the standalone
   repositories.
 - Each standalone repository is packaged for its own toolchain and released on
@@ -149,7 +150,7 @@ Publishing is reproducible from this repository:
 - [`ports.json`](ports.json) — each port's source directory, distribution
   repository and current version.
 - [`scripts/export_port.py`](scripts/export_port.py) — writes a clean standalone
-  tree for one port or all six, with the license and the authoritative protocol
+  tree for one port or all seven, with the license and the authoritative protocol
   page.
 - [`scripts/sync_protocol.py`](scripts/sync_protocol.py) — checks that every
   port's protocol copy still matches the canonical one.
@@ -161,7 +162,7 @@ Publishing is reproducible from this repository:
   which uploads the same version to PyPI.
 
 The workflow runs on demand (`workflow_dispatch`) and needs a `PUBLISH_TOKEN`
-repository secret with write access to the six distribution repositories.
+repository secret with write access to the seven distribution repositories.
 
 ## Hardware requirements
 
@@ -201,6 +202,7 @@ Four wires connect the host to the module:
 | MicroPython | ESP32, RP2040, Pyboard | Driver tests + example | Any board with `machine.I2C` or `machine.SoftI2C` |
 | ESP-IDF | ESP32, ESP32‑S3, ESP32‑C3 | Example maintained | Other ESP32-family targets on ESP-IDF 5.2+ |
 | Zephyr | `nucleo_f103rb` quickstart | Example maintained | Any board with an I²C controller (`CONFIG_I2C=y`) |
+| ESPHome | `esp32dev` configuration | Example maintained | Any ESP32, ESP32-S3, ESP32-C3 or ESP8266 board with the `i2c` component |
 
 **Reference targets** are the boards the examples and samples are written for.
 **Driver tests** means the port ships an automated suite that drives the real
@@ -278,7 +280,8 @@ Port guides: [Arduino](ports/Arduino/README.md) ·
 [CircuitPython](ports/CircuitPython/README.md) ·
 [Qwiic Python](ports/qwiic_Py/README.md) ·
 [MicroPython](ports/MicroPython/README.md) ·
-[ESP-IDF](ports/ESP-IDF/README.md) · [Zephyr](ports/Zephyr/README.md)
+[ESP-IDF](ports/ESP-IDF/README.md) · [Zephyr](ports/Zephyr/README.md) ·
+[ESPHome](ports/ESPHome/README.md)
 
 ## Quick start
 
@@ -357,7 +360,7 @@ Each port also includes its own API reference, wiki pages and runnable examples.
 
 ## Contributing
 
-Issues and pull requests for any of the six implementations belong in this
+Issues and pull requests for any of the seven implementations belong in this
 repository, so a fix lands in the shared source rather than in one distribution
 copy. Include the host, library version and firmware banner (`version()`) in a
 bug report, plus the protocol revision from the STATUS frame if you are working

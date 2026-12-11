@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to the ESPHome component are recorded here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
+uses [semantic versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- ESPHome external component (`i2c_microsd_expansion`) for the I²C microSD
+  Expansion module, as a polling hub on the ESPHome `i2c` component.
+- Address discovery: the hub scans `0x6A`–`0x6F`, and accepts a candidate only
+  when it answers with a revision-2 STATUS frame and an identification banner
+  that starts with `v<digit>` and names the product. No `address:` line is
+  required; a configured address is probed first and the scan continues after
+  it.
+- Automatic configuration from the CAPABILITIES frame: validated with its
+  CRC-16, the frame supplies the firmware triplet, both feature bitmaps, the
+  path limit and the read and write block sizes. A module that predates the
+  command falls back to the baseline protocol limits.
+- Automatic FAT timestamp clock: with a `time` source configured, the module
+  clock is set at start-up and once an hour.
+- Automatic recovery: a module that stops answering is rediscovered on a later
+  poll instead of needing a node restart.
+- Entities: `card_free_space`, `card_capacity`, `card_used`, `card_sck`,
+  `temperature` and `module_clock` sensors; `card_present` binary sensor;
+  `firmware_version`, `card_type`, `volume_name` and `features` text sensors;
+  `reboot`, `save_config` and `sync_clock` buttons.
+- Lambda-callable API: `write_file`, `append_file`, `read_file`,
+  `file_exists`, `file_size`, `remove_file`, `make_dir`, `remove_dir`,
+  `set_clock`, `read_clock`, `sync_clock_from_time`, `reboot`, `save_config`,
+  `format_card`, `set_pin_mode`, `write_pin`, `pwm_write`, `card_present`,
+  `card_info`, `firmware_banner`, `module_present`, `module_address`,
+  `capabilities` and `last_error`.
+- Flow-paced writes sized by the module's reported block limits, and a
+  completion algorithm that reads `STATUS.op_done` before submitting and waits
+  for it to advance.
+- Example configuration covering every entity, plus Sphinx documentation for
+  the component, its entities and its lambda API.
+
+[0.1.0]: https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome/releases/tag/v0.1.0

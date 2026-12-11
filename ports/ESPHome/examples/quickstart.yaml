@@ -1,0 +1,135 @@
+# I²C microSD Expansion on ESPHome, with discovery and no address to set.
+#
+# Copy this file into your ESPHome configuration directory, adjust the I²C pins,
+# then `esphome run quickstart.yaml`.
+
+esphome:
+  name: microsd-expansion
+  friendly_name: microSD Expansion
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# A networked node also has these, and then the module clock can follow a time
+# source:
+#
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
+#   api:
+#   ota:
+#     - platform: esphome
+#   time:
+#     - platform: homeassistant
+#       id: home_time
+#
+#   i2c_microsd_expansion:
+#     id: microsd
+#     time_id: home_time
+
+# The component lives in this repository under components/. From a copy of the
+# repository the path is relative to this file; from GitHub use the source URL
+# shown in the README instead.
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+# No address: the component scans 0x6A-0x6F and configures itself.
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Card free space"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_capacity
+    name: "Card capacity"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_used
+    name: "Card used"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_sck
+    name: "Card SPI clock"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: temperature
+    name: "Module temperature"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: module_clock
+    name: "Module CPU clock"
+
+binary_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_present
+    name: "Card present"
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Module firmware"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_type
+    name: "Card filesystem"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: volume_name
+    name: "Volume name"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: features
+    name: "Module features"
+
+button:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: reboot
+    name: "Restart module"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: save_config
+    name: "Save pin modes and address"
+
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: sync_clock
+    name: "Set module clock"
+
+# Writing a file from an automation does not need any extra YAML:
+#
+#     - lambda: |-
+#         const char *row = "living-room,21.5\n";
+#         id(microsd).append_file("log.csv",
+#                                 reinterpret_cast<const uint8_t *>(row),
+#                                 strlen(row));

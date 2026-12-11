@@ -1,16 +1,16 @@
 # Product architecture
 
-## One module, six host libraries
+## One module, seven host libraries
 
-The I²C microSD Expansion is a storage and I/O module with host libraries in six
-ecosystems. The host library is the public programming surface; the wire protocol
+The I²C microSD Expansion is a storage and I/O module with host libraries in
+seven ecosystems. The host library is the public programming surface; the wire protocol
 is the contract between that library and the module.
 
 ```text
  host application
        |
        v
- Arduino / CircuitPython / Qwiic Python / MicroPython / ESP-IDF / Zephyr
+ Arduino / CircuitPython / Qwiic Python / MicroPython / ESP-IDF / Zephyr / ESPHome
        |
        |  I²C wire protocol, revision 2
        v
@@ -52,19 +52,20 @@ voltage expectations.
 
 ## Native packaging
 
-Each host library is installable through its ecosystem's native channel. The six
-libraries share a protocol revision, not a source layout or API naming scheme.
+Each host library is installable through its ecosystem's native channel. The
+seven libraries share a protocol revision, not a source layout or API naming
+scheme.
 That lets each host use its normal package tooling while remaining interoperable
 with the same module firmware.
 
 ## Compatibility
 
-Protocol revision 2 is common to the six libraries. A host library release states
+Protocol revision 2 is common to the seven libraries. A host library release states
 the protocol revision it targets; the [compatibility matrix](compatibility.md)
 lists the current libraries and versions.
 
 ## Documentation scope
 
-This page covers the module storage model, the six host libraries, the wire
+This page covers the module storage model, the seven host libraries, the wire
 protocol and compatibility. Installation, API details and runnable examples live
 with each library; command-level details live in the protocol reference.

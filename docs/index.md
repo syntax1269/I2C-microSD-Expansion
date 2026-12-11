@@ -8,11 +8,11 @@ to six extra pins and a module-side bit-bang engine. The module owns the SD card
 the filesystem, the SPI timing and the LED-strip timing, so the host firmware
 carries none of it.
 
-**One hardware platform. One I²C protocol. Six software implementations.**
+**One hardware platform. One I²C protocol. Seven software implementations.**
 
-Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF and Zephyr each have a
-library written for that ecosystem's conventions. All six speak the same wire
-protocol, revision 2, to the same module.
+Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome
+each have a library written for that ecosystem's conventions. All seven speak
+the same wire protocol, revision 2, to the same module.
 
 ## What the module gives you
 
@@ -61,6 +61,7 @@ independently; the protocol revision is what they share.
 | MicroPython | Python | 1.0.7 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
 | ESP-IDF | C++ | 0.1.3 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
 | Zephyr | C | 1.0.3 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
+| ESPHome | C++ | 0.1.0 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome/tree/main/docs) | [I2C_microSD_Expansion_ESPHome](https://github.com/syntax1269/I2C_microSD_Expansion_ESPHome) |
 
 Install the current version of the library for your host from its package
 channel; the [compatibility matrix](compatibility.md) records the channels and
@@ -75,7 +76,7 @@ as
 
 The [I2C-microSD-Expansion repository](https://github.com/syntax1269/I2C-microSD-Expansion)
 holds the module documentation, the wire protocol reference and the source of all
-six host libraries. The standalone library repositories are distribution targets
+seven host libraries. The standalone library repositories are distribution targets
 built from it.
 
 - [Wire protocol reference](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/Protocol-Reference.md)

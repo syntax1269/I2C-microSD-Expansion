@@ -1,0 +1,939 @@
+#include "i2c_microsd_expansion.h"
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "esphome/core/log.h"
+
+namespace esphome::i2c_microsd_expansion {
+
+static const char *const TAG = "i2c_microsd_expansion";
+
+namespace {
+
+constexpr uint8_t kAddressDefault = 0x6E;
+constexpr uint8_t kAddressMin = 0x6A;
+constexpr uint8_t kAddressMax = 0x6F;
+
+// The module's own budgets. They are fixed because the component does not read
+// the host's bus clock: a slower bus means a longer wait, and these cover the
+// slowest supported rate with margin.
+constexpr uint32_t kOpTimeoutMs = 15000;
+constexpr uint32_t kCommitTimeoutMs = 30000;
+constexpr uint32_t kFormatTimeoutMs = 300000;
+constexpr uint32_t kPollDelayMs = 2;
+constexpr uint32_t kClockSyncIntervalMs = 3600000;
+constexpr uint8_t kFailureLimit = 3;
+constexpr size_t kBannerBytes = 96;
+constexpr size_t kBannerCapacity = 112;
+constexpr size_t kCapabilityBytes = 32;
+constexpr size_t kCardInfoBytes = 24;
+constexpr size_t kMaxPathBytes = 259;
+
+uint16_t crc16_ccitt(const uint8_t *data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= static_cast<uint16_t>(data[i]) << 8;
+    for (uint8_t bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x8000) ? static_cast<uint16_t>((crc << 1) ^ 0x1021) : static_cast<uint16_t>(crc << 1);
+    }
+  }
+  return crc;
+}
+
+uint16_t read_le16(const uint8_t *p) {
+  return static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
+}
+
+uint32_t read_le32(const uint8_t *p) {
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+         (static_cast<uint32_t>(p[3]) << 24);
+}
+
+const char *fat_type_name(uint8_t fat_type) {
+  switch (fat_type) {
+    case 12:
+      return "FAT12";
+    case 16:
+      return "FAT16";
+    case 32:
+      return "FAT32";
+    case 64:
+      return "exFAT";
+    default:
+      return "none";
+  }
+}
+
+struct FeatureBit {
+  uint32_t mask;
+  bool bitmap_b;
+  const char *name;
+};
+
+const FeatureBit kFeatureBits[] = {
+    {1u << 0, false, "rename"},          {1u << 1, false, "atomic_replace"},
+    {1u << 2, false, "seek"},            {1u << 3, false, "tell"},
+    {1u << 4, false, "crc16"},           {1u << 24, false, "card_present"},
+    {1u << 25, false, "crc32"},          {1u << 27, false, "copy_progress"},
+    {1u << 16, true, "packet_crc16"},    {1u << 17, true, "file_crc32"},
+    {1u << 22, true, "utf8_names"},      {1u << 23, true, "two_open_files"},
+    {1u << 24, true, "exfat"},           {1u << 26, true, "neo_loop"},
+};
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Component lifecycle
+// ---------------------------------------------------------------------------
+
+void I2CMicroSDExpansion::setup() {
+  ESP_LOGCONFIG(TAG, "Setting up I2C microSD Expansion...");
+  if (this->bus_ == nullptr) {
+    this->mark_failed(LOG_STR("No I2C bus"));
+    return;
+  }
+  if (!this->discover_()) {
+    this->mark_failed(LOG_STR("No module answered at 0x6A-0x6F"));
+    return;
+  }
+  if (this->sync_time_) {
+    this->sync_clock_from_time();
+  }
+}
+
+void I2CMicroSDExpansion::update() {
+  if (!this->found_ && !this->discover_()) {
+    return;
+  }
+  StatusFrame frame;
+  if (!this->read_status_(&frame)) {
+    if (++this->failures_ >= kFailureLimit) {
+      ESP_LOGW(TAG, "Module stopped answering; it will be discovered again");
+      this->found_ = false;
+      this->failures_ = 0;
+      if (this->card_present_ != nullptr) {
+        this->card_present_->publish_state(false);
+      }
+    }
+    return;
+  }
+  this->failures_ = 0;
+
+  if (this->sync_time_ && this->time_ != nullptr &&
+      (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs) {
+    this->sync_clock_from_time();
+  }
+  this->publish_card_();
+}
+
+void I2CMicroSDExpansion::dump_config() {
+  ESP_LOGCONFIG(TAG, "I2C microSD Expansion:");
+  if (!this->found_) {
+    ESP_LOGCONFIG(TAG, "  Module: not found");
+    return;
+  }
+  ESP_LOGCONFIG(TAG, "  Address: 0x%02X (%s)", this->address_, this->address_fixed_ ? "configured" : "discovered");
+  ESP_LOGCONFIG(TAG, "  Identification: %s", this->banner_);
+  ESP_LOGCONFIG(TAG, "  Capabilities frame: %s", this->caps_.valid ? "valid" : "not reported, baseline limits");
+  ESP_LOGCONFIG(TAG, "  Limits: path %u B, write block %u B, read block %u B, open files %u",
+                static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
+                static_cast<unsigned>(this->caps_.max_tx_block), static_cast<unsigned>(this->caps_.max_open_files));
+  if (this->caps_.valid) {
+    ESP_LOGCONFIG(TAG, "  Reported firmware: %u.%u.%u", this->caps_.fw_major, this->caps_.fw_minor, this->caps_.fw_patch);
+  }
+  ESP_LOGCONFIG(TAG, "  Clock sync: %s", this->sync_time_ && this->time_ != nullptr ? "on" : "off");
+}
+
+// ---------------------------------------------------------------------------
+// Discovery and configuration
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::discover_() {
+  uint8_t candidates[8];
+  size_t count = 0;
+  if (this->address_fixed_ || this->found_) {
+    candidates[count++] = this->address_;
+  }
+  if (count == 0 || candidates[0] != kAddressDefault) {
+    candidates[count++] = kAddressDefault;
+  }
+  for (uint8_t address = kAddressMin; address <= kAddressMax; address++) {
+    bool seen = false;
+    for (size_t i = 0; i < count; i++) {
+      if (candidates[i] == address) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen && count < sizeof(candidates)) {
+      candidates[count++] = address;
+    }
+  }
+
+  for (size_t i = 0; i < count; i++) {
+    if (!this->probe_(candidates[i])) {
+      continue;
+    }
+    ESP_LOGI(TAG, "Found the module at 0x%02X", candidates[i]);
+    this->found_ = true;
+    this->failures_ = 0;
+    if (this->read_capabilities_()) {
+      ESP_LOGI(TAG, "Capabilities: path %u B, write block %u B, read block %u B",
+               static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
+               static_cast<unsigned>(this->caps_.max_tx_block));
+    } else {
+      ESP_LOGW(TAG, "No usable capabilities frame; using the baseline protocol limits");
+    }
+    this->publish_banner_();
+    this->publish_features_();
+    return true;
+  }
+
+  if (this->address_fixed_) {
+    ESP_LOGW(TAG, "Nothing answered at the configured address 0x%02X or in 0x%02X-0x%02X", this->address_, kAddressMin,
+             kAddressMax);
+  } else {
+    ESP_LOGW(TAG, "No module answered in 0x%02X-0x%02X", kAddressMin, kAddressMax);
+  }
+  this->found_ = false;
+  return false;
+}
+
+bool I2CMicroSDExpansion::probe_(uint8_t address) {
+  this->address_ = address;
+
+  StatusFrame frame;
+  if (!this->read_status_(&frame)) {
+    return false;
+  }
+  if (frame.rev != 2 || frame.state > ST_OVERFLOW || frame.error > ERR_OVERFLOW) {
+    return false;
+  }
+
+  if (!this->read_raw_(CMD_VERSION, reinterpret_cast<uint8_t *>(this->banner_), kBannerBytes)) {
+    return false;
+  }
+  this->banner_[kBannerCapacity - 1] = '\0';
+  this->banner_[kBannerBytes] = '\0';
+  if (this->banner_[0] != 'v' || this->banner_[1] < '0' || this->banner_[1] > '9') {
+    return false;
+  }
+  if (strstr(this->banner_, "microSD") == nullptr) {
+    return false;
+  }
+  return true;
+}
+
+bool I2CMicroSDExpansion::read_capabilities_() {
+  uint8_t frame[kCapabilityBytes];
+  if (!this->read_raw_(CMD_CAPABILITIES, frame, sizeof(frame))) {
+    this->caps_ = Capabilities{};
+    return false;
+  }
+  if (frame[0] != 2) {
+    ESP_LOGW(TAG, "Capabilities frame reports protocol revision %u", static_cast<unsigned>(frame[0]));
+    this->caps_ = Capabilities{};
+    return false;
+  }
+  if (crc16_ccitt(frame, 30) != read_le16(frame + 30)) {
+    ESP_LOGW(TAG, "Capabilities frame failed its CRC-16 check");
+    this->caps_ = Capabilities{};
+    return false;
+  }
+  if (frame[21] > 1 || frame[22] == 0) {
+    ESP_LOGW(TAG, "Capabilities frame is not self-consistent");
+    this->caps_ = Capabilities{};
+    return false;
+  }
+
+  Capabilities caps;
+  caps.valid = true;
+  caps.fw_major = frame[1];
+  caps.fw_minor = frame[2];
+  caps.fw_patch = frame[3];
+  caps.features_a = read_le32(frame + 4);
+  caps.features_b = read_le32(frame + 8);
+  caps.max_path = read_le16(frame + 12);
+  caps.max_rx_block = read_le16(frame + 14);
+  caps.max_tx_block = read_le16(frame + 16);
+  caps.expansion_pin_count = frame[18];
+  caps.card_detect = frame[19] != 0;
+  caps.max_open_files = frame[20];
+  caps.storage_mode = frame[21];
+  caps.max_name_bytes = frame[22];
+
+  if (caps.max_path == 0 || caps.max_path > kMaxPathBytes) {
+    caps.max_path = kMaxPathBytes;
+  }
+  if (caps.max_rx_block == 0) {
+    caps.max_rx_block = 64;
+  }
+  if (caps.max_rx_block > sizeof(this->tx_) - 1) {
+    caps.max_rx_block = sizeof(this->tx_) - 1;
+  }
+  if (caps.max_tx_block == 0) {
+    caps.max_tx_block = 256;
+  }
+  if (caps.max_tx_block > 256) {
+    caps.max_tx_block = 256;
+  }
+  if (caps.max_open_files == 0) {
+    caps.max_open_files = 1;
+  }
+  this->caps_ = caps;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Wire helpers
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::write_raw_(const uint8_t *data, size_t len) {
+  if (this->bus_ == nullptr) {
+    return false;
+  }
+  return this->bus_->write(this->address_, data, len) == i2c::ERROR_OK;
+}
+
+bool I2CMicroSDExpansion::read_raw_(uint8_t command, uint8_t *data, size_t len) {
+  if (this->bus_ == nullptr) {
+    return false;
+  }
+  // One transaction: the command byte, then a repeated START and the reply.
+  return this->bus_->write_readv(this->address_, &command, 1, data, len) == i2c::ERROR_OK;
+}
+
+bool I2CMicroSDExpansion::read_status_(StatusFrame *frame) {
+  uint8_t buffer[12];
+  if (!this->read_raw_(CMD_STATUS, buffer, sizeof(buffer))) {
+    return false;
+  }
+  frame->rev = buffer[0];
+  frame->state = buffer[1];
+  frame->op_done = buffer[2];
+  frame->error = buffer[3];
+  frame->rx_free = read_le16(buffer + 4);
+  frame->tx_avail = read_le16(buffer + 6);
+  frame->result = read_le32(buffer + 8);
+  return true;
+}
+
+bool I2CMicroSDExpansion::wait_op_(uint8_t baseline, uint32_t timeout_ms) {
+  const uint32_t start = millis();
+  while (millis() - start < timeout_ms) {
+    StatusFrame frame;
+    if (!this->read_status_(&frame)) {
+      return false;
+    }
+    if (frame.op_done != baseline) {
+      if (frame.state == ST_COMPLETE && frame.error == ERR_NONE) {
+        this->last_error_ = ERR_NONE;
+        return true;
+      }
+      this->last_error_ = frame.error != ERR_NONE ? frame.error : ERR_CARD;
+      ESP_LOGW(TAG, "Operation failed: state %u, error %u", static_cast<unsigned>(frame.state),
+               static_cast<unsigned>(frame.error));
+      return false;
+    }
+    delay(kPollDelayMs);
+  }
+  ESP_LOGW(TAG, "Operation did not complete within %u ms", static_cast<unsigned>(timeout_ms));
+  this->last_error_ = ERR_CARD;
+  return false;
+}
+
+bool I2CMicroSDExpansion::submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms) {
+  StatusFrame frame;
+  // A failed pre-read must never fall back to zero: a recovered module would
+  // then report the next operation's completion as this one's.
+  if (!this->read_status_(&frame)) {
+    ESP_LOGW(TAG, "Cannot read STATUS before submitting a command");
+    return false;
+  }
+  const uint8_t baseline = frame.op_done;
+  if (!this->write_raw_(buffer, len)) {
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  return this->wait_op_(baseline, timeout_ms);
+}
+
+bool I2CMicroSDExpansion::submit_command_(uint8_t command, uint32_t timeout_ms) {
+  this->tx_[0] = command;
+  return this->submit_(this->tx_, 1, timeout_ms);
+}
+
+bool I2CMicroSDExpansion::open_(uint8_t command, const char *path) {
+  const size_t len = strlen(path);
+  if (len == 0) {
+    ESP_LOGW(TAG, "Empty path");
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (len > this->caps_.max_path) {
+    ESP_LOGW(TAG, "Path is %u bytes; the module accepts %u", static_cast<unsigned>(len),
+             static_cast<unsigned>(this->caps_.max_path));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  this->tx_[0] = command;
+  memcpy(this->tx_ + 1, path, len);
+  return this->submit_(this->tx_, len + 1, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::legacy_query_(uint8_t command, const char *path, uint32_t *result) {
+  if (!this->open_(CMD_FILENAME, path)) {
+    return false;
+  }
+  if (!this->submit_command_(command, kOpTimeoutMs)) {
+    return false;
+  }
+  StatusFrame frame;
+  if (!this->read_status_(&frame)) {
+    return false;
+  }
+  *result = frame.result;
+  return true;
+}
+
+bool I2CMicroSDExpansion::ready_() const {
+  if (this->bus_ == nullptr || !this->found_) {
+    ESP_LOGW(TAG, "No module available");
+    return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// File API
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size_t len) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->open_(CMD_OPEN_WRITE, path)) {
+    return false;
+  }
+  size_t chunk = this->caps_.max_rx_block;
+  if (chunk == 0 || chunk > sizeof(this->tx_) - 1) {
+    chunk = sizeof(this->tx_) - 1;
+  }
+  size_t offset = 0;
+  while (offset < len) {
+    size_t block = len - offset;
+    if (block > chunk) {
+      block = chunk;
+    }
+    this->tx_[0] = CMD_WRITE;
+    memcpy(this->tx_ + 1, data + offset, block);
+    if (!this->submit_(this->tx_, block + 1, kOpTimeoutMs)) {
+      return false;
+    }
+    offset += block;
+  }
+  return this->submit_command_(CMD_CLOSE_FLUSH, kCommitTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
+  if (!this->ready_()) {
+    return false;
+  }
+  size_t chunk = this->caps_.max_rx_block;
+  if (chunk == 0 || chunk > sizeof(this->tx_) - 1) {
+    chunk = sizeof(this->tx_) - 1;
+  }
+  size_t offset = 0;
+  do {
+    size_t block = len - offset;
+    if (block > chunk) {
+      block = chunk;
+    }
+    // APPEND_FILE carries the payload alone and appends, writes and closes in
+    // one operation, so each chunk is durable when the operation completes.
+    if (block + 1 > sizeof(this->tx_)) {
+      ESP_LOGW(TAG, "Append block does not fit the transaction buffer");
+      return false;
+    }
+    this->tx_[0] = CMD_APPEND_FILE;
+    memcpy(this->tx_ + 1, data + offset, block);
+    if (!this->submit_(this->tx_, block + 1, kCommitTimeoutMs)) {
+      return false;
+    }
+    offset += block;
+  } while (offset < len);
+  return true;
+}
+
+bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t capacity, size_t *read_len) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (read_len == nullptr) {
+    return false;
+  }
+  *read_len = 0;
+  if (!this->open_(CMD_OPEN_READ, path)) {
+    return false;
+  }
+
+  const uint32_t start = millis();
+  size_t offset = 0;
+  while (millis() - start < kOpTimeoutMs) {
+    StatusFrame frame;
+    if (!this->read_status_(&frame)) {
+      return false;
+    }
+    if (frame.state == ST_ERROR) {
+      this->last_error_ = frame.error != ERR_NONE ? frame.error : ERR_CARD;
+      return false;
+    }
+    if (frame.state == ST_COMPLETE) {
+      break;
+    }
+
+    size_t demand = this->caps_.max_tx_block;
+    if (demand == 0) {
+      demand = 256;
+    }
+    if (demand > 256) {
+      demand = 256;
+    }
+    if (offset >= capacity) {
+      break;
+    }
+    if (demand > capacity - offset) {
+      demand = capacity - offset;
+    }
+
+    this->tx_[0] = CMD_READ;
+    this->tx_[1] = static_cast<uint8_t>(demand & 0xFF);
+    this->tx_[2] = static_cast<uint8_t>(demand >> 8);
+    if (!this->write_raw_(this->tx_, 3)) {
+      return false;
+    }
+    if (!this->read_status_(&frame)) {
+      return false;
+    }
+    size_t available = frame.tx_avail;
+    if (available == 0) {
+      delay(kPollDelayMs);
+      continue;
+    }
+    if (available > demand) {
+      available = demand;
+    }
+    if (this->bus_->read(this->address_, buffer + offset, available) != i2c::ERROR_OK) {
+      return false;
+    }
+    offset += available;
+  }
+
+  *read_len = offset;
+  return true;
+}
+
+bool I2CMicroSDExpansion::remove_file(const char *path) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->open_(CMD_FILENAME, path)) {
+    return false;
+  }
+  return this->submit_command_(CMD_REMOVE_FILE, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::make_dir(const char *path) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->open_(CMD_FILENAME, path)) {
+    return false;
+  }
+  return this->submit_command_(CMD_MAKE_DIR, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::remove_dir(const char *path) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->open_(CMD_FILENAME, path)) {
+    return false;
+  }
+  return this->submit_command_(CMD_REMOVE_DIR, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
+  if (exists == nullptr) {
+    return false;
+  }
+  uint32_t result = 0;
+  if (!this->legacy_query_(CMD_FILE_EXISTS, path, &result)) {
+    return false;
+  }
+  *exists = result != 0;
+  return true;
+}
+
+bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
+  if (size == nullptr) {
+    return false;
+  }
+  return this->legacy_query_(CMD_FILE_SIZE, path, size);
+}
+
+// ---------------------------------------------------------------------------
+// Housekeeping
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::set_clock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute,
+                                    uint8_t second) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (year < 2000 || year > 2255 || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 ||
+      second > 59) {
+    ESP_LOGW(TAG, "Date or time out of range");
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  this->tx_[0] = CMD_CLOCK;
+  this->tx_[1] = static_cast<uint8_t>(year - 2000);
+  this->tx_[2] = month;
+  this->tx_[3] = day;
+  this->tx_[4] = hour;
+  this->tx_[5] = minute;
+  this->tx_[6] = second;
+  return this->submit_(this->tx_, 7, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::read_clock(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute,
+                                     uint8_t *second) {
+  uint8_t buffer[6];
+  if (!this->read_raw_(CMD_CLOCK, buffer, sizeof(buffer))) {
+    return false;
+  }
+  if (year != nullptr) {
+    *year = static_cast<uint16_t>(2000 + buffer[0]);
+  }
+  if (month != nullptr) {
+    *month = buffer[1];
+  }
+  if (day != nullptr) {
+    *day = buffer[2];
+  }
+  if (hour != nullptr) {
+    *hour = buffer[3];
+  }
+  if (minute != nullptr) {
+    *minute = buffer[4];
+  }
+  if (second != nullptr) {
+    *second = buffer[5];
+  }
+  return true;
+}
+
+bool I2CMicroSDExpansion::sync_clock_from_time() {
+  if (this->time_ == nullptr || !this->found_) {
+    return false;
+  }
+  auto now = this->time_->now();
+  if (!now.is_valid()) {
+    ESP_LOGD(TAG, "Time source is not valid yet");
+    return false;
+  }
+  this->last_clock_sync_ = millis();
+  return this->set_clock(now.year, now.month, now.day_of_month, now.hour, now.minute, now.second);
+}
+
+bool I2CMicroSDExpansion::reboot() {
+  if (!this->ready_()) {
+    return false;
+  }
+  // The module stops answering while it restarts, so a short budget is enough
+  // to know the command arrived.
+  return this->submit_command_(CMD_REBOOT, 1000);
+}
+
+bool I2CMicroSDExpansion::save_config() {
+  if (!this->ready_()) {
+    return false;
+  }
+  return this->submit_command_(CMD_SAVE_EEPROM, kCommitTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::format_card(uint8_t mode) {
+  if (!this->ready_()) {
+    return false;
+  }
+  this->tx_[0] = CMD_FORMAT;
+  this->tx_[1] = static_cast<uint8_t>(mode & 0x01);
+  return this->submit_(this->tx_, 2, kFormatTimeoutMs);
+}
+
+// ---------------------------------------------------------------------------
+// Expansion pins
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::pin_command_(uint8_t pin, bool control, uint8_t value) {
+  uint8_t command = 0;
+  switch (pin) {
+    case PIN_PA5:
+      command = control ? CMD_PA5_CONTROL : CMD_PA5_SET_MODE;
+      break;
+    case PIN_PB2:
+      command = control ? CMD_PB2_CONTROL : CMD_PB2_SET_MODE;
+      break;
+    case PIN_PB3:
+      command = control ? CMD_PB3_CONTROL : CMD_PB3_SET_MODE;
+      break;
+    case PIN_PA0:
+      command = control ? CMD_PA0_CONTROL : CMD_PA0_SET_MODE;
+      break;
+    case PIN_PA1:
+      command = control ? CMD_PA1_CONTROL : CMD_PA1_SET_MODE;
+      break;
+    case PIN_PA4:
+      command = control ? CMD_PA4_CONTROL : CMD_PA4_SET_MODE;
+      break;
+    default:
+      ESP_LOGW(TAG, "Unknown pin %u", static_cast<unsigned>(pin));
+      return false;
+  }
+  if (!this->ready_()) {
+    return false;
+  }
+  this->tx_[0] = command;
+  this->tx_[1] = value;
+  return this->submit_(this->tx_, 2, kOpTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::set_pin_mode(uint8_t pin, uint8_t mode) {
+  if (mode > PIN_ANALOG_INPUT) {
+    ESP_LOGW(TAG, "Unknown pin mode %u", static_cast<unsigned>(mode));
+    return false;
+  }
+  return this->pin_command_(pin, false, mode);
+}
+
+bool I2CMicroSDExpansion::write_pin(uint8_t pin, bool level) {
+  return this->pin_command_(pin, true, level ? 1 : 0);
+}
+
+bool I2CMicroSDExpansion::pwm_write(uint8_t pin, uint8_t duty) {
+  if (pin != PIN_PA5 && pin != PIN_PB2 && pin != PIN_PA1 && pin != PIN_PA4) {
+    ESP_LOGW(TAG, "Pin %u has no PWM", static_cast<unsigned>(pin));
+    return false;
+  }
+  return this->pin_command_(pin, true, duty);
+}
+
+// ---------------------------------------------------------------------------
+// Module and card information
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::card_present(bool *present) {
+  uint8_t buffer[1];
+  if (!this->read_raw_(CMD_CARD_PRESENT, buffer, sizeof(buffer))) {
+    return false;
+  }
+  *present = buffer[0] != 0;
+  return true;
+}
+
+bool I2CMicroSDExpansion::card_info(CardInfo *info) {
+  if (info == nullptr) {
+    return false;
+  }
+  uint8_t frame[kCardInfoBytes];
+  if (!this->read_raw_(CMD_CARD_INFO, frame, sizeof(frame))) {
+    return false;
+  }
+  info->mounted = frame[0] != 0;
+  info->fat_type = frame[1];
+  info->card_type = frame[2];
+  info->sector_count = read_le32(frame + 4);
+  info->free_clusters = read_le32(frame + 8);
+  info->err_code = read_le16(frame + 12);
+  info->err_data = read_le16(frame + 14);
+  info->cluster_count = read_le32(frame + 16);
+  info->sck_hz = read_le32(frame + 20);
+  return true;
+}
+
+bool I2CMicroSDExpansion::firmware_banner(char *buffer, size_t capacity) {
+  if (buffer == nullptr || capacity == 0 || !this->found_) {
+    return false;
+  }
+  const size_t len = strlen(this->banner_);
+  const size_t copy = len < capacity - 1 ? len : capacity - 1;
+  memcpy(buffer, this->banner_, copy);
+  buffer[copy] = '\0';
+  return true;
+}
+
+bool I2CMicroSDExpansion::read_temperature_k(uint16_t *kelvin) {
+  uint8_t buffer[2];
+  if (kelvin == nullptr || !this->read_raw_(CMD_TEMP_READ, buffer, sizeof(buffer))) {
+    return false;
+  }
+  *kelvin = read_le16(buffer);
+  return true;
+}
+
+bool I2CMicroSDExpansion::module_clock_hz(uint32_t *hz) {
+  uint8_t buffer[4];
+  if (hz == nullptr || !this->read_raw_(CMD_MODULE_CLOCK, buffer, sizeof(buffer))) {
+    return false;
+  }
+  *hz = read_le32(buffer);
+  return true;
+}
+
+bool I2CMicroSDExpansion::volume_name(char *buffer, size_t capacity) {
+  if (buffer == nullptr || capacity == 0) {
+    return false;
+  }
+  uint8_t frame[16];
+  if (!this->read_raw_(CMD_VOLUME_NAME, frame, sizeof(frame))) {
+    return false;
+  }
+  frame[sizeof(frame) - 1] = '\0';
+  const size_t len = strlen(reinterpret_cast<const char *>(frame));
+  const size_t copy = len < capacity - 1 ? len : capacity - 1;
+  memcpy(buffer, frame, copy);
+  buffer[copy] = '\0';
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Published state
+// ---------------------------------------------------------------------------
+
+void I2CMicroSDExpansion::publish_banner_() {
+  if (this->firmware_version_ == nullptr || !this->found_) {
+    return;
+  }
+  size_t len = 0;
+  while (len < sizeof(this->banner_) && this->banner_[len] != '\0' && this->banner_[len] != '\n') {
+    len++;
+  }
+  this->firmware_version_->publish_state(std::string(this->banner_, len));
+}
+
+void I2CMicroSDExpansion::publish_features_() {
+  if (this->features_ == nullptr) {
+    return;
+  }
+  if (!this->caps_.valid) {
+    this->features_->publish_state("unknown");
+    return;
+  }
+  char text[160];
+  text[0] = '\0';
+  for (const auto &bit : kFeatureBits) {
+    const uint32_t bitmap = bit.bitmap_b ? this->caps_.features_b : this->caps_.features_a;
+    if ((bitmap & bit.mask) == 0) {
+      continue;
+    }
+    if (text[0] != '\0' && strlen(text) + 1 < sizeof(text)) {
+      strncat(text, ",", sizeof(text) - strlen(text) - 1);
+    }
+    strncat(text, bit.name, sizeof(text) - strlen(text) - 1);
+  }
+  if (text[0] == '\0') {
+    strncpy(text, "baseline", sizeof(text) - 1);
+  }
+  this->features_->publish_state(text);
+}
+
+void I2CMicroSDExpansion::publish_card_() {
+  if (this->card_present_ != nullptr) {
+    bool present = false;
+    if (this->card_present(&present)) {
+      this->card_present_->publish_state(present);
+    }
+  }
+
+  CardInfo info;
+  if (!this->card_info(&info)) {
+    return;
+  }
+
+  if (this->card_type_ != nullptr) {
+    char text[32];
+    snprintf(text, sizeof(text), "%s, type %u", fat_type_name(info.fat_type), info.card_type);
+    this->card_type_->publish_state(text);
+  }
+
+  if (this->volume_name_ != nullptr) {
+    char label[16];
+    if (this->volume_name(label, sizeof(label))) {
+      this->volume_name_->publish_state(label);
+    }
+  }
+
+  const uint32_t sector_bytes = 512;
+  if (this->card_capacity_ != nullptr && info.sector_count != 0) {
+    this->card_capacity_->publish_state(static_cast<float>(static_cast<double>(info.sector_count) * sector_bytes));
+  }
+  if (info.cluster_count != 0 && info.sector_count != 0) {
+    const uint32_t cluster_bytes = (info.sector_count / info.cluster_count) * sector_bytes;
+    if (this->card_free_space_ != nullptr) {
+      this->card_free_space_->publish_state(static_cast<float>(static_cast<double>(info.free_clusters) * cluster_bytes));
+    }
+    if (this->card_used_ != nullptr) {
+      const uint32_t total_clusters = info.cluster_count;
+      if (total_clusters != 0 && info.free_clusters <= total_clusters) {
+        const float used = 100.0f * static_cast<float>(total_clusters - info.free_clusters) /
+                           static_cast<float>(total_clusters);
+        this->card_used_->publish_state(used);
+      }
+    }
+  }
+  if (this->card_sck_ != nullptr && info.sck_hz != 0) {
+    this->card_sck_->publish_state(static_cast<float>(info.sck_hz));
+  }
+
+  if (this->temperature_ != nullptr) {
+    uint16_t kelvin = 0;
+    if (this->read_temperature_k(&kelvin)) {
+      this->temperature_->publish_state(static_cast<float>(kelvin) - 273.15f);
+    }
+  }
+  if (this->module_clock_ != nullptr) {
+    uint32_t hz = 0;
+    if (this->module_clock_hz(&hz)) {
+      this->module_clock_->publish_state(static_cast<float>(hz));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Button actions
+// ---------------------------------------------------------------------------
+
+void I2CMicroSDExpansionButton::press_action() {
+  if (this->parent_ == nullptr) {
+    return;
+  }
+  switch (this->action_) {
+    case 0:
+      this->parent_->reboot();
+      break;
+    case 1:
+      this->parent_->save_config();
+      break;
+    case 2:
+      this->parent_->sync_clock_from_time();
+      break;
+    default:
+      ESP_LOGW(TAG, "Unknown button action %u", static_cast<unsigned>(this->action_));
+      break;
+  }
+}
+
+}  // namespace esphome::i2c_microsd_expansion

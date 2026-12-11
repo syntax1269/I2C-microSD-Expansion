@@ -27,7 +27,7 @@ reference. The authoritative details are the same in every copy.
 
 The module answers at `0x6E`, supports `0x6A`–`0x6F`, and uses one command per
 transaction. A host that implements the reference page can talk to the module
-without any of the six libraries.
+without any of the seven libraries.
 
 The module does not require a specific host language or package manager. The
 protocol contract is independent of the library API naming.

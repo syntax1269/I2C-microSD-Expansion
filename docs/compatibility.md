@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-All six host libraries implement the same wire protocol, revision 2. They differ
+All seven host libraries implement the same wire protocol, revision 2. They differ
 only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
@@ -11,6 +11,7 @@ only in host language, package layout and API naming.
 | MicroPython | Python | 1.0.7 | Python package |
 | ESP-IDF | C++ | 0.1.3 | ESP Component Registry |
 | Zephyr | C | 1.0.3 | Zephyr module |
+| ESPHome | C++ | 0.1.0 | ESPHome external component |
 
 ## Protocol
 

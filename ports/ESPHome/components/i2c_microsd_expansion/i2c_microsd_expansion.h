@@ -1,0 +1,284 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/button/button.h"
+#include "esphome/components/i2c/i2c_bus.h"
+#include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/components/time/real_time_clock.h"
+#include "esphome/core/component.h"
+#include "esphome/core/hal.h"
+
+namespace esphome::i2c_microsd_expansion {
+
+// Command bytes of the wire protocol, revision 2.
+enum Command : uint8_t {
+  CMD_FILENAME = 0x01,
+  CMD_WRITE_FILE = 0x02,
+  CMD_READ_FILE = 0x03,
+  CMD_APPEND_FILE = 0x04,
+  CMD_FILE_SIZE = 0x05,
+  CMD_FILE_EXISTS = 0x06,
+  CMD_IS_DIRECTORY = 0x07,
+  CMD_LIST_DIR = 0x08,
+  CMD_MAKE_DIR = 0x09,
+  CMD_REMOVE_DIR = 0x0A,
+  CMD_REMOVE_FILE = 0x0B,
+  CMD_CLOCK = 0x0E,
+  CMD_VERSION = 0x0F,
+  CMD_PA5_SET_MODE = 0x10,
+  CMD_PA5_CONTROL = 0x11,
+  CMD_PB2_SET_MODE = 0x12,
+  CMD_PB2_CONTROL = 0x13,
+  CMD_PB3_SET_MODE = 0x14,
+  CMD_PB3_CONTROL = 0x15,
+  CMD_TEMP_READ = 0x17,
+  CMD_SAVE_EEPROM = 0x1A,
+  CMD_MODULE_CLOCK = 0x1B,
+  CMD_PIN_MODE_READ = 0x1E,
+  CMD_VOLUME_NAME = 0x1F,
+  CMD_STATUS = 0x20,
+  CMD_OPEN_WRITE = 0x21,
+  CMD_WRITE = 0x22,
+  CMD_READ = 0x23,
+  CMD_CLOSE_FLUSH = 0x24,
+  CMD_OPEN_READ = 0x25,
+  CMD_FORMAT = 0x28,
+  CMD_CARD_INFO = 0x29,
+  CMD_REBOOT = 0x2F,
+  CMD_PA0_SET_MODE = 0x32,
+  CMD_PA0_CONTROL = 0x33,
+  CMD_PA1_SET_MODE = 0x35,
+  CMD_PA1_CONTROL = 0x36,
+  CMD_PA4_SET_MODE = 0x37,
+  CMD_PA4_CONTROL = 0x38,
+  CMD_CARD_PRESENT = 0x39,
+  CMD_CAPABILITIES = 0x45,
+};
+
+// STATUS.state values.
+enum State : uint8_t {
+  ST_IDLE = 0,
+  ST_ACCEPTED = 1,
+  ST_BUSY_RX = 2,
+  ST_BUSY_SD = 3,
+  ST_TX_READY = 4,
+  ST_COMPLETE = 5,
+  ST_ERROR = 6,
+  ST_OVERFLOW = 7,
+};
+
+// STATUS.error values.
+enum Error : uint8_t {
+  ERR_NONE = 0,
+  ERR_NO_FILE = 1,
+  ERR_OPEN = 2,
+  ERR_CARD = 3,
+  ERR_QUEUE = 4,
+  ERR_INVALID = 5,
+  ERR_OVERFLOW = 6,
+};
+
+// Expansion-pin modes (PIN_MODE_READ values).
+enum PinMode : uint8_t {
+  PIN_DIGITAL_OUTPUT = 0,
+  PIN_PWM_OUTPUT = 1,
+  PIN_DIGITAL_INPUT = 2,
+  PIN_INPUT_PULLUP = 3,
+  PIN_ANALOG_INPUT = 4,
+};
+
+// Logical pin IDs. The module numbers its pins, the connector does not.
+enum Pin : uint8_t {
+  PIN_PA0 = 0,
+  PIN_PA1 = 1,
+  PIN_PB2 = 2,
+  PIN_PB3 = 3,
+  PIN_PA4 = 4,
+  PIN_PA5 = 5,
+};
+
+/// Decoded STATUS frame (12 bytes on the wire, little-endian).
+struct StatusFrame {
+  uint8_t rev{0};
+  uint8_t state{0};
+  uint8_t op_done{0};
+  uint8_t error{0};
+  uint16_t rx_free{0};
+  uint16_t tx_avail{0};
+  uint32_t result{0};
+};
+
+/// Decoded CARD_INFO frame (24 bytes on the wire, little-endian).
+struct CardInfo {
+  bool mounted{false};
+  uint8_t fat_type{0};
+  uint8_t card_type{0};
+  uint32_t sector_count{0};
+  uint32_t free_clusters{0};
+  uint16_t err_code{0};
+  uint16_t err_data{0};
+  uint32_t cluster_count{0};
+  uint32_t sck_hz{0};
+};
+
+/// What the module says it implements (CAPABILITIES, 0x45).
+///
+/// Every field is a fallback until the frame has been read and validated. A
+/// module that predates the command answers with a NACK, which leaves the
+/// baseline defaults in place.
+struct Capabilities {
+  bool valid{false};
+  bool card_detect{false};
+  uint8_t fw_major{0};
+  uint8_t fw_minor{0};
+  uint8_t fw_patch{0};
+  uint8_t storage_mode{0};
+  uint8_t max_open_files{1};
+  uint8_t max_name_bytes{11};
+  uint8_t expansion_pin_count{0};
+  uint16_t max_path{259};
+  uint16_t max_rx_block{64};
+  uint16_t max_tx_block{256};
+  uint32_t features_a{0};
+  uint32_t features_b{0};
+};
+
+class I2CMicroSDExpansion;
+
+/// One action on the module, exposed as an ESPHome button.
+class I2CMicroSDExpansionButton : public button::Button {
+ public:
+  void set_parent(I2CMicroSDExpansion *parent) { this->parent_ = parent; }
+  void set_action(uint8_t action) { this->action_ = action; }
+
+ protected:
+  void press_action() override;
+
+  I2CMicroSDExpansion *parent_{nullptr};
+  uint8_t action_{0};
+};
+
+/// Host for the I²C microSD Expansion module.
+///
+/// The component needs no address in the configuration: `setup()` scans
+/// `0x6A`-`0x6F`, accepts only a module that answers with a revision-2 STATUS
+/// frame and a plausible identification banner, then reads the CAPABILITIES
+/// frame and takes its path and block limits from it.
+class I2CMicroSDExpansion : public PollingComponent {
+ public:
+  void setup() override;
+  void update() override;
+  void dump_config() override;
+  float get_setup_priority() const override { return setup_priority::BUS - 1.0f; }
+
+  void set_i2c_bus(i2c::I2CBus *bus) { this->bus_ = bus; }
+  void set_address(uint8_t address) {
+    this->address_ = address;
+    this->address_fixed_ = true;
+  }
+  void set_time(time::RealTimeClock *clock) { this->time_ = clock; }
+  void set_sync_time(bool sync) { this->sync_time_ = sync; }
+
+  void set_firmware_version_text_sensor(text_sensor::TextSensor *sensor) { this->firmware_version_ = sensor; }
+  void set_card_type_text_sensor(text_sensor::TextSensor *sensor) { this->card_type_ = sensor; }
+  void set_volume_name_text_sensor(text_sensor::TextSensor *sensor) { this->volume_name_ = sensor; }
+  void set_features_text_sensor(text_sensor::TextSensor *sensor) { this->features_ = sensor; }
+  void set_card_free_space_sensor(sensor::Sensor *sensor) { this->card_free_space_ = sensor; }
+  void set_card_capacity_sensor(sensor::Sensor *sensor) { this->card_capacity_ = sensor; }
+  void set_card_used_sensor(sensor::Sensor *sensor) { this->card_used_ = sensor; }
+  void set_temperature_sensor(sensor::Sensor *sensor) { this->temperature_ = sensor; }
+  void set_module_clock_sensor(sensor::Sensor *sensor) { this->module_clock_ = sensor; }
+  void set_card_sck_sensor(sensor::Sensor *sensor) { this->card_sck_ = sensor; }
+  void set_card_present_binary_sensor(binary_sensor::BinarySensor *sensor) { this->card_present_ = sensor; }
+
+  /// True once a module has answered and been configured.
+  bool module_present() const { return this->found_; }
+  /// The address discovery settled on; `0` before a module is found.
+  uint8_t module_address() const { return this->found_ ? this->address_ : 0; }
+  const Capabilities &capabilities() const { return this->caps_; }
+  uint8_t last_error() const { return this->last_error_; }
+
+  // File API, safe to call from a lambda. Paths are NUL-terminated ASCII.
+  bool write_file(const char *path, const uint8_t *data, size_t len);
+  bool append_file(const char *path, const uint8_t *data, size_t len);
+  bool read_file(const char *path, uint8_t *buffer, size_t capacity, size_t *read_len);
+  bool remove_file(const char *path);
+  bool make_dir(const char *path);
+  bool remove_dir(const char *path);
+  bool file_exists(const char *path, bool *exists);
+  bool file_size(const char *path, uint32_t *size);
+
+  // Housekeeping.
+  bool set_clock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second);
+  bool read_clock(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute, uint8_t *second);
+  bool sync_clock_from_time();
+  bool reboot();
+  bool save_config();
+  bool format_card(uint8_t mode);
+
+  // Expansion pins.
+  bool set_pin_mode(uint8_t pin, uint8_t mode);
+  bool write_pin(uint8_t pin, bool level);
+  bool pwm_write(uint8_t pin, uint8_t duty);
+
+  // Module and card information.
+  bool card_present(bool *present);
+  bool card_info(CardInfo *info);
+  bool firmware_banner(char *buffer, size_t capacity);
+  bool read_temperature_k(uint16_t *kelvin);
+  bool module_clock_hz(uint32_t *hz);
+  bool volume_name(char *buffer, size_t capacity);
+
+ protected:
+  bool discover_();
+  bool probe_(uint8_t address);
+  bool read_capabilities_();
+  bool read_status_(StatusFrame *frame);
+  bool write_raw_(const uint8_t *data, size_t len);
+  bool read_raw_(uint8_t command, uint8_t *data, size_t len);
+  bool wait_op_(uint8_t baseline, uint32_t timeout_ms);
+  bool submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms);
+  bool submit_command_(uint8_t command, uint32_t timeout_ms);
+  bool open_(uint8_t command, const char *path);
+  bool legacy_query_(uint8_t command, const char *path, uint32_t *result);
+  bool pin_command_(uint8_t pin, bool control, uint8_t value);
+  bool ready_() const;
+  void publish_card_();
+  void publish_banner_();
+  void publish_features_();
+
+  i2c::I2CBus *bus_{nullptr};
+  time::RealTimeClock *time_{nullptr};
+  uint8_t address_{0x6E};
+  bool address_fixed_{false};
+  bool found_{false};
+  bool sync_time_{true};
+  uint8_t last_error_{ERR_NONE};
+  uint8_t failures_{0};
+  uint32_t last_clock_sync_{0};
+
+  Capabilities caps_;
+  char banner_[112]{};
+
+  text_sensor::TextSensor *firmware_version_{nullptr};
+  text_sensor::TextSensor *card_type_{nullptr};
+  text_sensor::TextSensor *volume_name_{nullptr};
+  text_sensor::TextSensor *features_{nullptr};
+  sensor::Sensor *card_free_space_{nullptr};
+  sensor::Sensor *card_capacity_{nullptr};
+  sensor::Sensor *card_used_{nullptr};
+  sensor::Sensor *temperature_{nullptr};
+  sensor::Sensor *module_clock_{nullptr};
+  sensor::Sensor *card_sck_{nullptr};
+  binary_sensor::BinarySensor *card_present_{nullptr};
+
+  /// One transaction buffer: a command byte plus the longest path the module
+  /// accepts. Fixed size, so the component never allocates.
+  uint8_t tx_[260]{};
+};
+
+}  // namespace esphome::i2c_microsd_expansion

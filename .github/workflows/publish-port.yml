@@ -14,6 +14,7 @@ on:
           - micropython
           - esp_idf
           - zephyr
+          - esphome
       version:
         description: Version to publish; must match ports.json
         required: true
@@ -238,6 +239,24 @@ jobs:
               west build -p always -b nucleo_f103rb /module/samples/quickstart -- -DZEPHYR_EXTRA_MODULES=/module
             '
 
+  validate-esphome:
+    name: Validate ESPHome
+    needs: export
+    if: inputs.port == 'esphome'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install esphome
+      - name: Validate the example configuration
+        run: esphome config examples/quickstart.yaml
+        working-directory: dist/${{ needs.export.outputs.name }}
+
   publish:
     name: Publish distribution repository
     needs:
@@ -248,6 +267,7 @@ jobs:
       - validate-micropython
       - validate-esp-idf
       - validate-zephyr
+      - validate-esphome
     if: always() && !inputs.dry_run && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:

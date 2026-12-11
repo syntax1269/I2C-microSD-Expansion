@@ -1,0 +1,157 @@
+# I²C microSD Expansion — ESPHome Component
+
+FAT storage and six expansion pins in an ESPHome configuration, over two I²C
+wires. The module owns the SD card, the FAT filesystem, the SPI timing and the
+expansion pins; the ESP32 runs the sensor logic.
+
+This component is the ESPHome host library for the
+[I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
+module. It speaks the shared wire protocol, revision 2, through the ESPHome
+`i2c` component.
+
+```{toctree}
+:maxdepth: 2
+:caption: Contents
+
+api
+```
+
+## What the component configures for you
+
+The hub is designed to need as little YAML as possible:
+
+| Task | How it is handled |
+|---|---|
+| Find the module | Scans `0x6A`–`0x6F` at start-up. A candidate is accepted only when it answers with a revision-2 STATUS frame and a banner that starts with `v<digit>` and names the product. |
+| Choose the address | Uses the address that answered. A configured `address` is probed first, then the scan continues. |
+| Learn the limits | Reads the CAPABILITIES frame, checks its CRC-16, and takes the path limit and the read and write block sizes from it. |
+| Report capabilities | Publishes the supported feature bits from both capability bitmaps. |
+| Set the FAT clock | With a `time` source configured, sets the module clock at start-up and once an hour. |
+| Recover | A module that stops answering is rediscovered on a later poll. |
+
+## Requirements
+
+* ESPHome 2026.11 or newer, on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
+* An I²C microSD Expansion module with a FAT16/FAT32 card, or an exFAT card the
+  module can format in place.
+* SDA, SCL, GND and one supply — 3.3 V or 5 V, never both.
+
+## Installation
+
+```yaml
+external_components:
+  - source: github://syntax1269/I2C_microSD_Expansion_ESPHome
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+```
+
+`i2c:` is required because the component is a device on that bus. No `address:`
+line is needed.
+
+## Configuration reference
+
+### `i2c_microsd_expansion`
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | ID | — | Use it as `i2c_microsd_expansion_id` on every entity |
+| `address` | I²C address | discovered | Probe this address first, then scan `0x6A`–`0x6F` |
+| `update_interval` | time | `60s` | Poll period for card, temperature and clock readings |
+| `time_id` | ID | — | Time source for the module's FAT timestamp clock |
+| `sync_time` | boolean | `true` | Set the module clock from `time_id` at start-up and hourly |
+
+### Sensors
+
+| `type` | Unit | Meaning |
+|---|---|---|
+| `card_free_space` | B | Free bytes, from free clusters and the reported cluster size |
+| `card_capacity` | B | Card capacity in bytes |
+| `card_used` | % | Used percentage |
+| `card_sck` | Hz | Card's negotiated SPI clock |
+| `temperature` | °C | Module die temperature |
+| `module_clock` | Hz | Measured module CPU clock |
+
+### Text sensors
+
+| `type` | Meaning |
+|---|---|
+| `firmware_version` | First line of the identification banner |
+| `card_type` | FAT type and card class |
+| `volume_name` | FAT volume label |
+| `features` | Supported feature bits from the capability frame |
+
+### Binary sensor and buttons
+
+| Platform | `type` | Meaning |
+|---|---|---|
+| `binary_sensor` | `card_present` | A card is inserted |
+| `button` | `reboot` | Restart the module |
+| `button` | `save_config` | Persist pin modes and the I²C address to EEPROM |
+| `button` | `sync_clock` | Set the module clock from the time source now |
+
+## Example
+
+```yaml
+esphome:
+  name: microsd-expansion
+
+esp32:
+  board: esp32dev
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Card free space"
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Module firmware"
+```
+
+## Design notes
+
+* **One file open per module.** That is the module's design; the helpers close
+  what they open.
+* **Committed, not transactional.** A successful write means the module reported
+  the bytes written to the card. A power cut during card-internal work can still
+  damage the filesystem, so keep one record per line and validate on read.
+* **Fixed budgets.** Operations wait up to 15 s, commits up to 30 s and a format
+  up to 300 s. The component does not read the bus clock.
+* **No allocation.** One 260-byte transaction buffer and a 112-byte banner.
+* **Polling only.** The bus is touched from `update()` or from a lambda you
+  call, never from an ISR.
+* **Shared bus.** The module is one device on the ESPHome `i2c` component; other
+  devices are unaffected, and a second module is a second hub entry.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `No module answered at 0x6A-0x6F` | Wiring or power | Check SDA, SCL, GND and one supply; enable `scan: true` and read the log |
+| Reads fail after discovery | Bus clock too high for the wiring | Set `frequency: 100kHz` |
+| `No usable capabilities frame` | Firmware predates the command | Not fatal: baseline limits are used |
+| Entities stay `unknown` | First interval not reached, or no card | Wait one interval; check `card_present` |
+| Card not mounted | exFAT or unformatted card | Call `format_card(0)` once |
+| Module unresponsive after bad traffic | Invalid command latched the state | Press the `reboot` button |
+
+The wire protocol itself is documented in `wiki/Protocol-Reference.md`.
