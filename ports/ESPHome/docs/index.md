@@ -167,7 +167,9 @@ after the move.
   the bytes written to the card. A power cut during card-internal work can still
   damage the filesystem, so keep one record per line and validate on read.
 * **Fixed budgets.** Operations wait up to 15 s, commits up to 30 s and a format
-  up to 300 s. The component does not read the bus clock.
+  up to 300 s. The component does not read the bus clock. The module has its own
+  watchdog: a lock-up resets the module and releases SDA/SCL, so these are the
+  host's retry ceilings, not normal module states.
 * **No allocation.** One 260-byte transaction buffer and a 112-byte banner.
 * **Polling only.** The bus is touched from `update()` or from a lambda you
   call, never from an ISR.
