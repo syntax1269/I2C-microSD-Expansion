@@ -24,6 +24,13 @@ constexpr uint8_t kAddressMax = 0x6F;
 // the host's bus clock: a slower bus means a longer wait, and these cover the
 // slowest supported rate with margin.
 constexpr uint32_t kOpTimeoutMs = 15000;
+// The read drain budget can be shortened at build time so the
+// timeout return path is reachable on a healthy module. The shipped default is
+// the same 15 s as kOpTimeoutMs; only read_file() uses this constant.
+#ifndef I2C_MICROSD_READ_TIMEOUT_MS
+#define I2C_MICROSD_READ_TIMEOUT_MS 15000
+#endif
+constexpr uint32_t kReadTimeoutMs = I2C_MICROSD_READ_TIMEOUT_MS;
 constexpr uint32_t kCommitTimeoutMs = 30000;
 constexpr uint32_t kFormatTimeoutMs = 300000;
 constexpr uint32_t kPollDelayMs = 2;
@@ -616,7 +623,7 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
   // caller's capacity is full, or the buffer is. A budget expiry is none of
   // them, so it is tracked separately and reported as a failure.
   bool complete = false;
-  while (millis() - start < kOpTimeoutMs) {
+  while (millis() - start < kReadTimeoutMs) {
     StatusFrame frame;
     if (!this->read_status_(&frame)) {
       return false;
@@ -665,7 +672,8 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
   if (!complete) {
     // The bytes read so far are valid, but the stream was cut short: a slow
     // card or a busy module must not look like the end of the file.
-    ESP_LOGW(TAG, "Read stopped at the timeout after %u bytes", static_cast<unsigned>(offset));
+    ESP_LOGW(TAG, "Read stopped at the timeout after %u bytes (budget %u ms)",
+             static_cast<unsigned>(offset), static_cast<unsigned>(kReadTimeoutMs));
     this->last_error_ = ERR_CARD;
     return false;
   }
