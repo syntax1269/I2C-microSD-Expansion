@@ -669,7 +669,7 @@ class QwiicSDExpansion(object):
         self._base_written = 0
 
     def _plausible(self):
-        """True only for a module that answers like one (D7).
+        """True only for a module that answers like one.
 
         The predicate the ESPHome port uses: rev 2, state and error inside
         the protocol's bounds, then a banner that starts with 'v' and a
@@ -1187,7 +1187,7 @@ class QwiicSDExpansion(object):
 
         Returns ``None`` when the STATUS pre-read fails: substituting 0 would let
         a later nonzero ``op_done`` look like THIS operation's completion, so a
-        transient read error would be reported as success (D1).
+        transient read error would be reported as success.
         """
         st = self.read_status()
         if st is None:

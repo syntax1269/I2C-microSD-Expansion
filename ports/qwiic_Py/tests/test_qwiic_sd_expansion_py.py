@@ -27,7 +27,7 @@ def make_device(**kwargs):
 
 
 class _DecoyDriver(mock_qwiic.MockI2CDriver):
-    """A decoy at 0x6A and the real module at 0x6E (D7)."""
+    """A decoy at 0x6A and the real module at 0x6E."""
 
     def __init__(self, rev=1, banner=None):
         super().__init__()
@@ -92,14 +92,14 @@ class TestQwiicContract(unittest.TestCase):
         self.assertEqual(microSDexp.address, 0x6B)
 
     def test_begin_rejects_decoy(self):
-        """D7: a twelve-byte answer at 0x6A must not be adopted."""
+        """A twelve-byte answer at 0x6A must not be adopted."""
         bus = _DecoyDriver()
         microSDexp = QwiicSDExpansion(i2c_driver=bus, address=0x6A)
         self.assertTrue(microSDexp.begin())
         self.assertEqual(microSDexp.address, 0x6E)
 
     def test_begin_rejects_bad_banner(self):
-        """D7: rev 2 alone is not enough; the banner must name the product."""
+        """Rev 2 alone is not enough; the banner must name the product."""
         bus = _DecoyDriver(rev=2, banner=b"v9.9.9\nSome other device")
         microSDexp = QwiicSDExpansion(i2c_driver=bus, address=0x6A)
         self.assertTrue(microSDexp.begin())
@@ -1032,7 +1032,7 @@ class TestErrorSlot(unittest.TestCase):
         self.assertFalse(hasattr(clean, "_sticky_error"))
 
 class TestCompletionBaseline(unittest.TestCase):
-    """D1: the done-before pre-read may never fall back to 0."""
+    """The done-before pre-read may never fall back to 0."""
 
     def test_done_before_aborts_on_status_failure(self):
         dev, bus = make_device()
@@ -1058,7 +1058,7 @@ class TestCompletionBaseline(unittest.TestCase):
 
 
 class TestReadCompletion(unittest.TestCase):
-    """D2: a read failure must survive the return, and a NACKed prime is a
+    """A read failure must survive the return, and a NACKed prime is a
     failure, not a primed stream."""
 
     def test_read_now_keeps_card_error(self):
@@ -1087,7 +1087,7 @@ class TestReadCompletion(unittest.TestCase):
 
 
 class TestPinCacheOrder(unittest.TestCase):
-    """D4: cache a pin mode only after the module ACKs it."""
+    """Cache a pin mode only after the module ACKs it."""
 
     def test_pin_mode_retries_after_nack(self):
         dev, bus = make_device()

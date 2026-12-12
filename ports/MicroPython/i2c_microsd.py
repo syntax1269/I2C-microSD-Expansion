@@ -439,7 +439,7 @@ class I2CmicroSD:
 
     # ---- lifecycle --------------------------------------------------------
     def _plausible(self):
-        """True only for a module that answers like one (D7).
+        """True only for a module that answers like one.
 
         The predicate the ESPHome port uses: rev 2, state and error inside
         the protocol's bounds, then a banner that starts with 'v' and a
@@ -490,7 +490,7 @@ class I2CmicroSD:
         compares against the value read *before* submitting. Returns ``None``
         when that pre-read fails: substituting 0 would let a later nonzero
         ``op_done`` look like THIS operation's completion, turning a transient
-        read error into a false success (D1).
+        read error into a false success.
         """
         st = self.read_status()
         if st is None:

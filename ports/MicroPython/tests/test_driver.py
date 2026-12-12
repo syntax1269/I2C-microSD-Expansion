@@ -117,7 +117,7 @@ class _FakeBus:
     def __init__(self, responses=None, status_seq=None, nack_cmds=None):
         self.writes = []
         self.responses = dict(responses or {})
-        # begin() now asks for the banner as part of its probe (D7).
+        # begin() now asks for the banner as part of its probe.
         self.responses.setdefault(
             CMD_VERSION,
             b"v18.10.0\nI2C microSD Expansion\n"
@@ -311,7 +311,7 @@ def test_list_dir_parses_stream():
 
 
 def test_pin_mode_retries_after_nack():
-    """D4: a NACKed mode change must not poison the dedup cache."""
+    """A NACKed mode change must not poison the dedup cache."""
     bus = _FakeBus(nack_cmds=[CMD_PA5_SET_MODE])
     sd = I2CmicroSD(bus)
     assert sd.set_pin_mode(PIN_PA5, PIN_MODE_PWM_OUTPUT) is False
@@ -492,7 +492,7 @@ def test_error_slot_needs_no_instance_dict():
 
 
 class _DeadStatusBus:
-    """STATUS reads raise, as a transient bus error does on hardware (D1)."""
+    """STATUS reads raise, as a transient bus error does on hardware."""
 
     def __init__(self):
         self.writes = []
@@ -512,7 +512,7 @@ class _DeadStatusBus:
 
 
 def test_status_preread_failure_aborts_instead_of_using_zero():
-    """D1: no baseline means no submission, never a guessed op_done = 0."""
+    """No baseline means no submission, never a guessed op_done = 0."""
     bus = _DeadStatusBus()
     sd = I2CmicroSD(bus)
     assert sd._op_done_before() is None
@@ -526,7 +526,7 @@ def test_status_preread_failure_aborts_instead_of_using_zero():
 
 
 def test_timeout_scales_with_bus_clock():
-    """D5: protocol section 8 scaling - floor at base, 2x under 50 kHz, 120 s cap."""
+    """Protocol section 8 scaling - floor at base, 2x under 50 kHz, 120 s cap."""
 
     class _ClockBus:
         def __init__(self, hz):
@@ -543,7 +543,7 @@ def test_timeout_scales_with_bus_clock():
 
 
 class _AddrBus(_FakeBus):
-    """A bus where only one address answers, for the D7 scan test."""
+    """A bus where only one address answers, for the scan test."""
 
     def __init__(self, live, **kwargs):
         kwargs.setdefault("status_seq", [_status_frame()])
@@ -557,7 +557,7 @@ class _AddrBus(_FakeBus):
 
 
 def test_begin_finds_moved_module():
-    """D7: a module at 0x6C is found from a driver bound to 0x6E."""
+    """A module at 0x6C is found from a driver bound to 0x6E."""
     sd = I2CmicroSD(_AddrBus(0x6C))
     assert sd.begin(), sd.last_error
     assert sd.address == 0x6C, hex(sd.address)
@@ -588,14 +588,14 @@ class _NackAddrBus(_FakeBus):
 
 
 def test_begin_finds_module_after_nack_scan():
-    """D7: a NACK at a wrong address must not disable the mem-read path."""
+    """A NACK at a wrong address must not disable the mem-read path."""
     sd = I2CmicroSD(_NackAddrBus(0x6E), address=0x6A)
     assert sd.begin(), sd.last_error
     assert sd.address == 0x6E, hex(sd.address)
 
 
 def test_begin_rejects_bad_banner():
-    """D7: rev 2 alone is not enough; the banner must name the product."""
+    """Rev 2 alone is not enough; the banner must name the product."""
     bus = _FakeBus(
         status_seq=[_status_frame()],
         responses={CMD_VERSION: b"v9.9.9\nSome other device\x00"},
@@ -606,7 +606,7 @@ def test_begin_rejects_bad_banner():
 
 
 def test_list_dir_drain_error_is_not_cleared():
-    """D2: a card error during the LIST_DIR drain must survive the parse."""
+    """A card error during the LIST_DIR drain must survive the parse."""
     bus = _FakeBus(status_seq=[
         _status_frame(op_done=4, state=0),
         _status_frame(op_done=5, state=5),          # wait_op sees the completion

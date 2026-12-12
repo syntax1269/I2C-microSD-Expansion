@@ -47,7 +47,7 @@ def test_begin():
 
 
 def _make_decoy(rev, banner=None):
-    """A device at 0x6A, with the real module at 0x6E (D7)."""
+    """A device at 0x6A, with the real module at 0x6E."""
     dev = MockI2CDevice()
     dev.device_address = 0x6A  # stale bound address
     inner = dev.write_then_readinto
@@ -91,7 +91,7 @@ def _bind_decoy(b, dev):
 
 
 def test_begin_rejects_bad_banner():
-    """D7: rev 2 alone is not enough; the banner must name the product."""
+    """Rev 2 alone is not enough; the banner must name the product."""
     dev = _make_decoy(2, b"v9.9.9\nSome other device")
     b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
     _bind_decoy(b, dev)
@@ -101,7 +101,7 @@ def test_begin_rejects_bad_banner():
 
 
 def test_begin_rejects_decoy():
-    """D7: a twelve-byte answer at 0x6A must not be adopted."""
+    """A twelve-byte answer at 0x6A must not be adopted."""
     dev = _make_decoy(1)
     b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
     _bind_decoy(b, dev)
@@ -157,7 +157,7 @@ def test_set_pin_mode_dedup_sets_ok():
 
 
 def test_read_now_keeps_card_error():
-    """D2: a failed drain must not report OK."""
+    """A failed drain must not report OK."""
     b = make_microSDexp()
     assert b.begin()
     assert b.open_write("ERRNOW.TXT")
@@ -171,7 +171,7 @@ def test_read_now_keeps_card_error():
 
 
 def test_open_read_prime_nack_is_not_success():
-    """D2: a NACKed prime is not a primed stream and not OK."""
+    """A NACKed prime is not a primed stream and not OK."""
     b = make_microSDexp()
     assert b.begin()
     assert b.open_write("PRIME.TXT")
@@ -185,7 +185,7 @@ def test_open_read_prime_nack_is_not_success():
 
 
 def test_pin_mode_retries_after_nack():
-    """D4: a NACKed mode change must not poison the dedup cache."""
+    """A NACKed mode change must not poison the dedup cache."""
     dev = MockI2CDevice()
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
@@ -349,7 +349,7 @@ def test_save_pin_mode_on_command_only():
 
 
 def test_done_before_aborts_on_status_failure():
-    """D1: a failed STATUS pre-read must abort, never baseline on 0."""
+    """A failed STATUS pre-read must abort, never baseline on 0."""
     b = make_microSDexp()
     assert b.begin()
     sent = []
