@@ -60,6 +60,7 @@ class MockMicroSDExp(object):
         self._state = protocol.MICROSDEXP_ST_IDLE
         self._pending_result = 0
         self._committed = 0
+        self._error = protocol.MICROSDEXP_ERR_NONE
         # The module answers 0x0F with a 3-line, NUL-terminated banner that
         # carries no clock. Tests override this to exercise other shapes.
         self._version = (
@@ -107,6 +108,7 @@ class MockMicroSDExp(object):
         return p
 
     def _bump(self, result=None):
+        self._error = protocol.MICROSDEXP_ERR_NONE
         self._op_done = (self._op_done + 1) & 0xFF
         # completeOp() latches ST_COMPLETE and failOp() ST_ERROR; read and
         # list ops publish ST_TX_READY. Mirror that so a *state* check can
@@ -138,7 +140,7 @@ class MockMicroSDExp(object):
         out[0] = 2  # rev
         out[1] = self._state
         out[2] = self._op_done
-        out[3] = protocol.MICROSDEXP_ERR_NONE
+        out[3] = self._error
         out[4] = rx_free & 0xFF
         out[5] = (rx_free >> 8) & 0xFF
         out[6] = tx_avail & 0xFF
@@ -256,6 +258,7 @@ class MockMicroSDExp(object):
             if n not in self._files:
                 self._state = protocol.MICROSDEXP_ST_ERROR
                 self._bump(0)
+                self._error = protocol.MICROSDEXP_ERR_OPEN
                 return
             self._open_path = n
             self._open_mode = "r"

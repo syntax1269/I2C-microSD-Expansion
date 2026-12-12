@@ -42,6 +42,7 @@ class MockI2CDevice:
         self._state = protocol.MICROSDEXP_ST_IDLE
         self._pending_result = 0
         self._committed = 0
+        self._error = protocol.MICROSDEXP_ERR_NONE
         # NUL-terminated 3-line banner (CMD_VERSION / 0x0F).
         self._version = (
             b"v1.0.0\n"
@@ -89,6 +90,7 @@ class MockI2CDevice:
         return p
 
     def _bump(self, result=None):
+        self._error = protocol.MICROSDEXP_ERR_NONE
         self._op_done = (self._op_done + 1) & 0xFF
         if result is not None:
             self._pending_result = result
@@ -107,7 +109,7 @@ class MockI2CDevice:
         if self._open_mode == "w":
             rx_free = 128
         st = self._state
-        err = protocol.MICROSDEXP_ERR_NONE
+        err = self._error
         out = bytearray(12)
         out[0] = 2  # rev
         out[1] = st
@@ -212,6 +214,7 @@ class MockI2CDevice:
             if n not in self._files:
                 self._state = protocol.MICROSDEXP_ST_ERROR
                 self._bump(0)
+                self._error = protocol.MICROSDEXP_ERR_OPEN
                 return
             self._open_path = n
             self._open_mode = "r"
