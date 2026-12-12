@@ -214,9 +214,9 @@ The right-hand column is a compatibility class — an I²C peripheral and langua
 runtime the port supports — not a claim that every board in it has been
 individually validated on hardware. Start with the example for your family.
 
-Every port also ships a throughput example, because sustained rate depends on
-both your I²C clock and the card's negotiated SPI clock (`sck_hz` in card info),
-not on the library.
+CircuitPython and Zephyr ship a throughput example (`sweep.py` and
+`samples/throughput`); sustained rate depends on both your I²C clock and the
+card's negotiated SPI clock (`sck_hz` in card info), not on the library.
 
 ## Installation
 
