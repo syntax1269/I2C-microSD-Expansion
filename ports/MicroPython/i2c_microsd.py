@@ -1181,8 +1181,12 @@ class I2CmicroSD:
             return False
         if self._pin_last_mode.get(pin) == mode:
             return True
+        if not self._write(cmd, bytes([mode & 0xFF])):
+            return False
+        # Cache only a confirmed ACK. A NACK (busy bit-bang engine, bus glitch,
+        # module rebooting) must leave the cache alone so the next call retries.
         self._pin_last_mode[pin] = mode
-        return self._write(cmd, bytes([mode & 0xFF]))
+        return True
 
     def save_pin_mode(self):
         """Persist the configured pin modes + I2C address to module EEPROM."""

@@ -74,6 +74,21 @@ def test_open_read_prime_nack_is_not_success():
     print("test_open_read_prime_nack_is_not_success PASS")
 
 
+def test_pin_mode_retries_after_nack():
+    """D4: a NACKed mode change must not poison the dedup cache."""
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    pin = protocol.MICROSDEXP_PIN_PB2
+    dev.nack_cmds = [protocol.MICROSDEXP_CMD_PB2_SET_MODE]
+    assert b.set_pin_mode(pin, 1) is False
+    # The retry must reach the bus, not short-circuit on the failed apply.
+    assert b.set_pin_mode(pin, 1) is True
+    assert dev._pb2_mode == 1
+    assert b.pin_mode(pin) == 1
+    print("test_pin_mode_retries_after_nack PASS")
+
+
 def test_roundtrip_64k():
     b = make_microSDexp()
     assert b.begin()
@@ -835,6 +850,7 @@ if __name__ == "__main__":
     test_error_slot_needs_no_instance_dict()
     test_read_now_keeps_card_error()
     test_open_read_prime_nack_is_not_success()
+    test_pin_mode_retries_after_nack()
     print("ALL PASS")
 
 

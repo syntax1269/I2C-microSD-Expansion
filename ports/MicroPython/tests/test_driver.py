@@ -114,10 +114,12 @@ def test_failed_open_sends_close_and_preserves_error():
 class _FakeBus:
     """Configurable fake bus: records writes, serves canned readfrom_mem."""
 
-    def __init__(self, responses=None, status_seq=None):
+    def __init__(self, responses=None, status_seq=None, nack_cmds=None):
         self.writes = []
         self.responses = responses or {}
         self.status_seq = status_seq or []
+        # Command bytes to refuse once, so a NACK can be injected at one call.
+        self.nack_cmds = list(nack_cmds or [])
 
     def readfrom_mem(self, addr, cmd, n, addrsize=8):
         if cmd == CMD_STATUS and self.status_seq:
@@ -132,6 +134,9 @@ class _FakeBus:
         return bytes(resp[:n])
 
     def writeto(self, addr, data, stop=True):
+        if data and data[0] in self.nack_cmds:
+            self.nack_cmds.remove(data[0])
+            raise OSError(5, "NACK injected")
         self.writes.append(bytes(data))
         return len(data)
 
@@ -297,6 +302,18 @@ def test_list_dir_parses_stream():
     assert [e.name for e in entries] == ["A.TXT", "subdir"]
     assert entries[0].is_dir is False and entries[0].size == 123
     assert entries[1].is_dir is True
+
+
+def test_pin_mode_retries_after_nack():
+    """D4: a NACKed mode change must not poison the dedup cache."""
+    bus = _FakeBus(nack_cmds=[CMD_PA5_SET_MODE])
+    sd = I2CmicroSD(bus)
+    assert sd.set_pin_mode(PIN_PA5, PIN_MODE_PWM_OUTPUT) is False
+    # The retry must reach the bus, not short-circuit on the failed apply.
+    assert sd.set_pin_mode(PIN_PA5, PIN_MODE_PWM_OUTPUT) is True
+    assert [w for w in bus.writes
+            if w[0] == CMD_PA5_SET_MODE] == [bytes([CMD_PA5_SET_MODE,
+                                                    PIN_MODE_PWM_OUTPUT])]
 
 
 def test_set_pin_mode_dedup():

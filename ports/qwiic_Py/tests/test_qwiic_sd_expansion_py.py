@@ -994,5 +994,20 @@ class TestReadCompletion(unittest.TestCase):
             dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
 
 
+class TestPinCacheOrder(unittest.TestCase):
+    """D4: cache a pin mode only after the module ACKs it."""
+
+    def test_pin_mode_retries_after_nack(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        pin = qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2
+        bus.microSDexp.nack_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_PB2_SET_MODE]
+        self.assertFalse(dev.set_pin_mode(pin, 1))
+        self.assertTrue(dev.set_pin_mode(pin, 1))
+        self.assertEqual(bus.microSDexp._pb2_mode, 1)
+        self.assertEqual(dev.pin_mode(pin), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
