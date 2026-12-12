@@ -36,11 +36,12 @@ OP_QUERY = 5
 
 class AsyncOp:
     """Token returned by a begin_*() call; pass to poll_op()."""
-    __slots__ = ("done_before", "kind")
+    __slots__ = ("done_before", "kind", "complete")
 
     def __init__(self):
         self.done_before = 0
         self.kind = 0
+        self.complete = False  # set when the operation finished in begin_*()
 
 
 class MicroSDExpError:
@@ -1051,7 +1052,9 @@ class I2CmicroSD:
             self._append_mode = False
             self._read_started = False
             self._last_error = MicroSDExpError.OK
-            return False
+            op.kind = OP_CLOSE
+            op.complete = True  # closed here; poll_op() reports OK at once
+            return True
         st = self.read_status()
         if st is None:
             self._last_error = MicroSDExpError.NO_MODULE
@@ -1098,6 +1101,8 @@ class I2CmicroSD:
 
     def poll_op(self, op):
         """One STATUS read: ASYNC_BUSY, ASYNC_OK, module error, or ASYNC_IOERR."""
+        if op.complete:
+            return 0
         st = self.read_status()
         if st is None:
             return ASYNC_IOERR

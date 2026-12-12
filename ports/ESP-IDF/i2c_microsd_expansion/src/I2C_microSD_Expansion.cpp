@@ -272,10 +272,11 @@ void I2CmicroSD::recoverBus() {
   }
 }
 
-bool I2CmicroSD::begin(int sdaPin, int sclPin, uint8_t address, uint32_t clockHz) {
+bool I2CmicroSD::begin(int sdaPin, int sclPin, uint8_t address, uint32_t clockHz,
+                       i2c_port_t port) {
   if (_bus != nullptr) return false;  // call end() before re-binding a new bus
   i2c_master_bus_config_t cfg = {};
-  cfg.i2c_port = I2C_NUM_0;
+  cfg.i2c_port = port;
   cfg.sda_io_num = (gpio_num_t)sdaPin;
   cfg.scl_io_num = (gpio_num_t)sclPin;
   cfg.clk_source = I2C_CLK_SRC_DEFAULT;

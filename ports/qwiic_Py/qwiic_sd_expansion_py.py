@@ -1392,14 +1392,7 @@ class QwiicSDExpansion(object):
         :return: The whole banner, or "" on error
         :rtype: str
         """
-        buf = self._read(MICROSDEXP_CMD_VERSION, VERSION_BANNER_BYTES)
-        if not buf:
-            return ""
-        end = 0
-        while end < len(buf) and buf[end] != 0:
-            end += 1
-        self._last_error = MicroSDExpError.OK
-        return bytes(buf[:end]).decode("ascii", "replace").rstrip()
+        return self.firmware_banner()
 
     def module_clock_hz(self):
         """
@@ -1506,7 +1499,7 @@ class QwiicSDExpansion(object):
         if pin not in commands:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
-        buf = self._read(commands[pin], 3)
+        buf = self._read(commands[pin], 2)
         if buf is None or len(buf) < 2:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
@@ -1536,15 +1529,7 @@ class QwiicSDExpansion(object):
         :return: The raw ADC word, or 0xFFFF on error / unavailable channel
         :rtype: int
         """
-        buf = self._read(MICROSDEXP_CMD_ADC_READ_PA5, 2)
-        if buf is None or len(buf) < 2:
-            self._last_error = MicroSDExpError.INVALID
-            return 0xFFFF
-        if buf[0] == 0xFF and buf[1] == 0xFF:
-            self._last_error = MicroSDExpError.INVALID
-            return 0xFFFF
-        self._last_error = MicroSDExpError.OK
-        return _le16(buf, 0)
+        return self.adc_pin(MICROSDEXP_PIN_PA5)
 
     def card_info(self):
         """

@@ -376,12 +376,15 @@ class TestFileApi(unittest.TestCase):
         orig = bus.writeReadBlock
 
         def recorded(address, writeBytes, readNBytes):
-            if list(writeBytes) == [0x18]:
+            if list(writeBytes) in ([0x18], [0x34]):
                 sizes.append(readNBytes)
             return orig(address, writeBytes, readNBytes)
 
         bus.writeReadBlock = recorded
         microSDexp.adc_pa5()
+        self.assertEqual(sizes, [2])
+        sizes.clear()
+        microSDexp.adc_pin(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA4)
         self.assertEqual(sizes, [2])
 
     def test_write_on_read_handle_is_rejected(self):

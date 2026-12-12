@@ -137,7 +137,8 @@ class I2CmicroSD {
   // rest of the bus uses, or pass 0 for the 400 kHz default.
   bool begin(int sdaPin, int sclPin,
              uint8_t address = I2CMICROSD_DEFAULT_ADDRESS,
-             uint32_t clockHz = 400000);
+             uint32_t clockHz = 400000,
+             i2c_port_t port = I2C_NUM_0);  // controller for the new bus
   bool begin(i2c_master_bus_handle_t bus,
              uint8_t address = I2CMICROSD_DEFAULT_ADDRESS,
              uint32_t clockHz = 400000);

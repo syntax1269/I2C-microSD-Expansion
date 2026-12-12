@@ -1060,8 +1060,6 @@ uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
             if (!overflow && count < outCap) {
               out[count].size = isDir ? 0 : szAcc;
               out[count].name[nameIdx < 64 ? nameIdx : 63] = '\0';
-              // Ensure NUL for short names:
-              if (nameIdx < 64) out[count].name[nameIdx] = '\0';
               count++;
             } else if (!overflow && count >= outCap) {
               // Stream has more entries than outCap: keep counting to end
@@ -1706,9 +1704,19 @@ extern "C" bool fileClose(MicroSDExpFile *f) {
 // Format a byte count like the module's diagnostics report: "X MiB / Y GiB".
 #if !defined(I2CSDMODULE_MINIMAL)
 static void diagPrintBytes (Print &out, uint64_t bytes) {
-  out.print(bytes / 1048576.0, 1);
+  // Integer math only: float printing is large on AVR. Round to the printed
+  // digit, as the float print did.
+  uint64_t mib10 = (bytes * 10ULL + 52429ULL) / 1048576ULL;
+  out.print((unsigned long)(mib10 / 10ULL));
+  out.print('.');
+  out.print((unsigned long)(mib10 % 10ULL));
   out.print(F(" MiB / "));
-  out.print(bytes / 1073741824.0, 2);
+  uint64_t gib100 = (bytes * 100ULL + 5368709ULL) / 1073741824ULL;
+  unsigned long frac = (unsigned long)(gib100 % 100ULL);
+  out.print((unsigned long)(gib100 / 100ULL));
+  out.print('.');
+  if (frac < 10UL) out.print('0');
+  out.print(frac);
   out.print(F(" GiB"));
 }
 

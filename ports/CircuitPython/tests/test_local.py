@@ -480,6 +480,20 @@ def test_failed_open_does_not_leave_phantom_file():
     print("test_failed_open_does_not_leave_phantom_file PASS")
 
 
+def test_begin_close_on_append_completes_immediately():
+    """An append handle closes without a module op; the token polls OK."""
+    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    assert b.begin()
+    assert b.open_append("APPEND.TXT")
+    op = AsyncOp()
+    assert b.begin_close(op)
+    assert b.last_error == MicroSDExpError.OK
+    assert not b.file_open
+    assert b.poll_op(op) == 0
+    assert b.poll_op(op) == 0
+    print("test_begin_close_on_append_completes_immediately PASS")
+
+
 def test_async_abandonment_recovers():
     """Two busy polls, abandon, then reboot/begin must clear the op."""
     b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
@@ -936,6 +950,7 @@ if __name__ == "__main__":
     test_begin()
     test_roundtrip_64k()
     test_append_and_queries()
+    test_begin_close_on_append_completes_immediately()
     test_pins_and_bitbang()
     test_save_pin_mode_on_command_only()
     test_timeout_scaling()
