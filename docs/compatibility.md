@@ -5,13 +5,13 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.58 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.19 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.20 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.7 | Python package |
-| ESP-IDF | C++ | 0.1.3 | ESP Component Registry |
-| Zephyr | C | 1.0.3 | Zephyr module |
-| ESPHome | C++ | 0.1.1 | ESPHome external component |
+| Arduino | C++ | 0.1.59 | Arduino Library Manager |
+| CircuitPython | Python | 1.0.20 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.21 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.8 | Python package |
+| ESP-IDF | C++ | 0.1.4 | ESP Component Registry |
+| Zephyr | C | 1.0.4 | Zephyr module |
+| ESPHome | C++ | 0.1.2 | ESPHome external component |
 
 ## Protocol
 

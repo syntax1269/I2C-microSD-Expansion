@@ -4,6 +4,21 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-12
+
+### Fixed
+
+- **A failed post-open STATUS no longer seeds the commit baseline.**
+  `openWrite()` and `openRead()` set the baseline only when the STATUS read
+  succeeds; a read open whose prime is rejected closes the module file and
+  returns `NO_FILE`.
+- **A write on a read handle is refused** with `MICROSDEXP_INVALID` and no bus
+  transfer.
+- **ADC reads ask for two bytes**, so a trailing byte cannot reach the next
+  frame.
+- **`begin()` creates the bus on the controller you request**, default
+  `I2C_NUM_0`.
+
 ## [0.1.3] - 2026-12-05
 
 ### Fixed

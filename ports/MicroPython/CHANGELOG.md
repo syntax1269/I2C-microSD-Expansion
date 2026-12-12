@@ -2,6 +2,22 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.8] - 2026-12-12
+
+### Fixed
+
+- **`list_dir()` keeps a failed read a failure.** Its drain sets `OK` only when
+  the stream completed or the caller's buffer filled, so a timeout stays a
+  timeout.
+- **A pin mode is cached only after the module confirms it.** A rejected
+  `set_pin_mode()` leaves the cache unchanged, so a retry reaches the bus.
+- **`begin()` scans when the bound address is not plausible.** It steps
+  `0x6A` to `0x6F` and adopts a module only with a revision-2 STATUS frame and
+  a product banner.
+- **A transient NACK no longer aborts a memory read.**
+- **ADC reads ask for two bytes**, so a trailing byte cannot reach the next
+  frame.
+
 ## [1.0.7] - 2026-12-05
 
 ### Changed

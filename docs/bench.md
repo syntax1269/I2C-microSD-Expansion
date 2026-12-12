@@ -38,13 +38,13 @@ The record covers the current release of all seven host libraries:
 
 | Library | Version |
 |---|---|
-| Arduino | 0.1.58 |
-| CircuitPython | 1.0.19 |
-| Qwiic Python | 1.0.20 |
-| MicroPython | 1.0.7 |
-| ESP-IDF | 0.1.3 |
-| Zephyr | 1.0.3 |
-| ESPHome | 0.1.1 |
+| Arduino | 0.1.59 |
+| CircuitPython | 1.0.20 |
+| Qwiic Python | 1.0.21 |
+| MicroPython | 1.0.8 |
+| ESP-IDF | 0.1.4 |
+| Zephyr | 1.0.4 |
+| ESPHome | 0.1.2 |
 
 ## Evidence index
 

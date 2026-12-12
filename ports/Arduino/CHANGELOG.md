@@ -4,6 +4,24 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.59] - 2026-12-12
+
+### Fixed
+
+- **A read that runs out of time reports a failure.** The tiny core now sets
+  `MICROSDEXP_TIMEOUT` when its budget expires, instead of returning the bytes
+  received with a success code.
+- **A failed post-open STATUS no longer seeds the commit baseline.** The
+  baseline is set only when the STATUS read succeeds. A read open whose prime
+  is rejected closes the module file and returns `NO_FILE`; it does not report
+  an open handle with no stream.
+- **A write on a read handle is refused.** `write()` and `writeNow()` return
+  `MICROSDEXP_INVALID` without a bus transfer.
+- **ADC reads ask for the two bytes the reply carries**, so a trailing byte
+  cannot reach the next frame.
+- **AVR diagnostics use integer math**, and `listDir()` writes its terminator
+  once.
+
 ## [0.1.58] - 2026-12-08
 
 ### Added

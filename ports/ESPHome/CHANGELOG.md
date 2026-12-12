@@ -4,6 +4,21 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-12
+
+### Fixed
+
+- **A read that runs out of time returns `false`.** `read_file()` reports
+  success only when the module completed the stream, the caller's buffer is
+  full or its capacity is reached. A budget expiry keeps the bytes read so far
+  and reports a failure instead of a clean short file.
+
+### Changed
+
+- The README states the worst-case block per call (15 s operation, 30 s commit,
+  300 s format) and recommends short interval-batched appends. The file-manager
+  buttons skip a call when the hub has no module.
+
 ## [0.1.1] - 2026-12-11
 
 ### Changed
@@ -82,5 +97,6 @@ uses [semantic versioning](https://semver.org/).
 - An operation timeout logs the module's last state and error code, so a stalled
   call says what the module was doing.
 
+[0.1.2]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.2
 [0.1.1]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.1
 [0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0
