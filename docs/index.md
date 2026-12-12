@@ -38,6 +38,7 @@ without a logic analyzer.
 
 architecture
 compatibility
+bench
 ```
 
 ```{toctree}

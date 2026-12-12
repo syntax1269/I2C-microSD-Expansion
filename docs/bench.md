@@ -1,0 +1,62 @@
+# Bench summary
+
+The I²C microSD Expansion is tested on physical hardware: the module, a FAT
+card and one board per host library. This page summarises the record. It is a
+product summary, not a release log.
+
+## Results
+
+| Measure | Result |
+|---|---|
+| Test executions | 2,753 |
+| Passed | 2,670 |
+| Failed, kept in the record | 83 |
+| Lifetime pass rate | 97.0% |
+| Full-suite runs (25 or more tests) | 57 |
+| Full-suite pass rate | 99.7% |
+| Latest full run | 28 / 28 |
+| Last 12 full-suite runs | 100% |
+| Host-suite checks | 125, zero failures |
+| Board-matrix cells | 24 decided: 15 pass, 0 fail, 8 halted, 0 blocked |
+
+A run is one execution of a named suite. A test passes only when its assertion
+holds. A full-suite run has 25 or more tests. A failed test stays in the record;
+the lifetime rate includes the early exploratory runs. The last 12 full-suite
+runs and the current release finish with no failures.
+
+The board matrix counts one result per library per board. A halted cell is a
+combination with no runtime on that board, such as CircuitPython on a board
+without a CircuitPython build. A halted cell is never counted as a pass. The
+mock suites are listed separately: they catch regressions and are never counted
+as hardware evidence.
+
+## Version span
+
+The record covers the current release of all seven host libraries:
+
+| Library | Version |
+|---|---|
+| Arduino | 0.1.58 |
+| CircuitPython | 1.0.19 |
+| Qwiic Python | 1.0.20 |
+| MicroPython | 1.0.7 |
+| ESP-IDF | 0.1.3 |
+| Zephyr | 1.0.3 |
+| ESPHome | 0.1.1 |
+
+## Evidence index
+
+Each port's repository holds the suite that produced its result. The suites
+cover the same module over the same wire protocol: file and directory
+operations, error paths, pin and bit-bang functions, and a throughput check
+where the host supports one.
+
+| Library | Suite |
+|---|---|
+| Arduino | Full and tiny file-core suites |
+| CircuitPython | Portable driver suite and board run |
+| Qwiic Python | Portable driver suite and host run |
+| MicroPython | Portable driver suite and board run |
+| ESP-IDF | Example build and board run |
+| Zephyr | Sample build and board run |
+| ESPHome | Example compile and board run |
