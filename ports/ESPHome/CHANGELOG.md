@@ -9,8 +9,8 @@ uses [semantic versioning](https://semver.org/).
 ### Fixed
 
 - **A read that runs out of time returns `false`.** `read_file()` reports
-  success only when the module completed the stream, the caller's buffer is
-  full or its capacity is reached. A budget expiry keeps the bytes read so far
+  success only when the module completed the stream or the caller's capacity
+  was reached. A budget expiry keeps the bytes read so far
   and reports a failure instead of a clean short file.
 
 ### Changed

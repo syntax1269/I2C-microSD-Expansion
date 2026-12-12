@@ -14,7 +14,8 @@ All notable changes to the MicroPython port are documented here.
 - **`begin()` scans when the bound address is not plausible.** It steps
   `0x6A` to `0x6F` and adopts a module only with a revision-2 STATUS frame and
   a product banner.
-- **A transient NACK no longer aborts a memory read.**
+- **A write on a read handle is refused** with `INVALID` and no bus transfer.
+- **A transient NACK no longer disables the memory-read path for the session.**
 - **ADC reads ask for two bytes**, so a trailing byte cannot reach the next
   frame.
 

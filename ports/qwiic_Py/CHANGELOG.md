@@ -17,8 +17,7 @@ All notable changes to the Qwiic Python driver are documented here.
 - **A write on a read handle is refused** with `INVALID` and no bus transfer.
 - **The constructor fails cleanly.** It raises when no I2C driver loads instead
   of returning a half-initialised object.
-- **A failed scan cannot change the address the caller set.** The address
-  backup is no longer reused as an error temporary.
+- **A failed scan leaves the address the caller set in place.**
 - **`write_now()` caps at the configured chunk size.**
 - **The banner docstring matches the banner the module sends**, and `version()`
   and `adc_pa5()` delegate to `firmware_banner()` and `adc_pin()`.

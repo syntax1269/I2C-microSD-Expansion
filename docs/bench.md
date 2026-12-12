@@ -34,7 +34,7 @@ as hardware evidence.
 
 ## Version span
 
-The record covers the current release of all seven host libraries:
+The record covers all seven host libraries at these versions:
 
 | Library | Version |
 |---|---|
