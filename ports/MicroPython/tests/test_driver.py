@@ -581,6 +581,11 @@ class _NackAddrBus(_FakeBus):
             raise OSError(19)
         return super().writeto(addr, data, stop)
 
+    def readfrom_into(self, addr, buf):
+        # The hardware fallback has no repeated START; it must not rescue a
+        # driver that lost the mem path after a wrong-address NACK.
+        raise OSError(19)
+
 
 def test_begin_finds_module_after_nack_scan():
     """D7: a NACK at a wrong address must not disable the mem-read path."""

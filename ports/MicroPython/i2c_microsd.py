@@ -378,7 +378,8 @@ class I2CmicroSD:
         except OSError:
             self.last_error = MicroSDExpError.NO_MODULE
             return None
-        self._mem_reads = False  # the fallback is the path this host needs
+        if self._mem_reads is None:
+            self._mem_reads = False  # the fallback is the path this host needs
         self.last_error = MicroSDExpError.OK
         return bytes(buf)
 
