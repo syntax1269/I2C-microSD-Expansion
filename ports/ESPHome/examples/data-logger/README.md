@@ -56,6 +56,8 @@ module reported a card error; `no module` means the hub has not found the module
   the first, not interleaved with it.
 - A power cut during a FAT metadata update can still damage the filesystem. One
   record per line keeps the damage to the last line.
+- The interval action is one short append. A fault can still block it for up to
+  15 s; the `module_present()` guard skips the row when the hub has no module.
 
 See the [example index](../README.md) and the
 [component README](../../README.md) for the rest of the set.

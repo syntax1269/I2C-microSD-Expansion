@@ -38,6 +38,10 @@ These examples deliberately share a shape, so you can move between them:
 * **Built from this repository.** Each file points `external_components` at
   `../components` for a checkout, and names the GitHub source in a comment for a
   node that pulls the component from the repository.
+* **One short call per interval.** A file call can block the loop for up to
+  15 s (operation), 30 s (commit) or 300 s (format) during a fault. Prefer the
+  data-logger pattern: one short append per interval, after a
+  `module_present()` check.
 * **Every call is checked.** The file calls return a `bool`; the examples log the
   reason from `last_error()` instead of ignoring it.
 * **Comments explain the why**, including the mistake each example avoids.

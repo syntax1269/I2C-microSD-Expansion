@@ -101,6 +101,10 @@ button:
     name: "Save file"
     on_press:
       - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(last_action).publish_state("no module");
+            return;
+          }
           std::string name = id(file_name).state;
           std::string body = id(file_contents).state;
           if (name.empty() || body.empty()) {
@@ -129,6 +133,10 @@ button:
     name: "Append line"
     on_press:
       - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(last_action).publish_state("no module");
+            return;
+          }
           std::string name = id(file_name).state;
           std::string line = id(file_contents).state + "\n";
           if (name.empty()) {
@@ -156,6 +164,10 @@ button:
     name: "Read back"
     on_press:
       - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(last_action).publish_state("no module");
+            return;
+          }
           std::string name = id(file_name).state;
           if (name.empty()) {
             id(last_action).publish_state("set a name first");
@@ -192,6 +204,10 @@ button:
     name: "Check file"
     on_press:
       - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(last_action).publish_state("no module");
+            return;
+          }
           std::string name = id(file_name).state;
           if (name.empty()) {
             id(last_action).publish_state("set a name first");
@@ -229,6 +245,10 @@ button:
     name: "Delete file"
     on_press:
       - lambda: |-
+          if (!id(microsd).module_present()) {
+            id(last_action).publish_state("no module");
+            return;
+          }
           std::string name = id(file_name).state;
           if (name.empty()) {
             id(last_action).publish_state("set a name first");

@@ -63,6 +63,15 @@ second line, so the file grows by one line per press.
 - Use `append_file()` with a checksum per line when a row must survive a power
   cut without ambiguity.
 
+**Blocking budget**
+
+Each button is one call. When the module is mid-reboot or the bus glitches, that
+call can block the ESPHome loop for up to 15 s (operation), 30 s (commit) or
+300 s (format). The guard at the top of each lambda skips the call when the hub
+has no module, which covers the common fault. For unattended writes, use the
+interval-batched append in [`../data-logger/`](../data-logger/): one short row
+per interval, with the same guard.
+
 **Limits worth knowing**
 
 - The module matches 8.3 names case-insensitively and long names as stored.
