@@ -26,6 +26,26 @@ def make_device(**kwargs):
     return QwiicSDExpansion(i2c_driver=bus, **kwargs), bus
 
 
+class _DecoyDriver(mock_qwiic.MockI2CDriver):
+    """A rev-1 decoy at 0x6A and the real module at 0x6E (D7)."""
+
+    def _check(self, address):
+        if address in (0x6A, 0x6E):
+            return
+        raise OSError(2, "NACK on address 0x%02X" % address)
+
+    def isDeviceConnected(self, address):
+        return address in (0x6A, 0x6E)
+
+    def writeReadBlock(self, address, writeBytes, readNBytes):
+        self._check(address)
+        if address == 0x6A:
+            if list(writeBytes) == [0x20]:
+                return bytearray([1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+            raise OSError(2, "NACK on address 0x6A")
+        return super().writeReadBlock(address, writeBytes, readNBytes)
+
+
 class TestQwiicContract(unittest.TestCase):
     def test_discovery_metadata(self):
         dev = QwiicSDExpansion
@@ -63,6 +83,13 @@ class TestQwiicContract(unittest.TestCase):
         self.assertFalse(microSDexp.is_connected())
         self.assertTrue(microSDexp.begin())
         self.assertEqual(microSDexp.address, 0x6B)
+
+    def test_begin_rejects_decoy(self):
+        """D7: a twelve-byte answer at 0x6A must not be adopted."""
+        bus = _DecoyDriver()
+        microSDexp = QwiicSDExpansion(i2c_driver=bus, address=0x6A)
+        self.assertTrue(microSDexp.begin())
+        self.assertEqual(microSDexp.address, 0x6E)
 
     def test_sticky_error(self):
         dev, bus = make_device()
@@ -158,10 +185,12 @@ class TestQwiicContract(unittest.TestCase):
         # begin() (e.g. after a power cycle) also recovers without a reboot.
         other, _bus2 = make_device()
         self.assertTrue(other.begin())
+        orig2 = other.read_status
         op3 = AsyncOp()
         self.assertTrue(other.begin_open_write("ABANDON2.TXT", op3))
         other.read_status = lambda: Busy(op3.done_before)
         self.assertEqual(other.poll_op(op3), qwiic_sd_expansion_py.ASYNC_BUSY)
+        other.read_status = orig2  # the bus answers again; the op is still pending
         self.assertTrue(other.begin())
         self.assertFalse(other._async_pending)
         self.assertFalse(other.file_open)

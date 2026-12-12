@@ -430,16 +430,42 @@ class I2CmicroSD:
         return bool(self._caps.features_b & bit)
 
     # ---- lifecycle --------------------------------------------------------
+    def _plausible(self):
+        """True only for a module that answers like one (D7).
+
+        The predicate the ESPHome port uses: rev 2, state and error inside
+        the protocol's bounds, then a banner that starts with 'v' and a
+        digit and names the product. Any other device that answers twelve
+        bytes is not adopted.
+        """
+        st = self.read_status()
+        if (st is None or st.rev != 2 or st.state > ST_OVERFLOW or
+                st.error > ST_ERR_OVERFLOW):
+            return False
+        b = self.firmware_banner()
+        return (len(b) > 1 and b[0] == "v" and
+                "0" <= b[1] <= "9" and "microSD" in b)
+
     def begin(self):
         self._caps_ok = False     # a power cycle invalidates the cache
-        st = self.read_status()
-        if st is None or st.rev != 2:
-            self.last_error = MicroSDExpError.NO_MODULE
-            return False
-        saved = self.last_error
-        self._query_capabilities()  # NACK on old firmware is non-fatal
-        self.last_error = saved
-        return True
+        saved_addr = self.address
+        if self._plausible():
+            self._query_capabilities()  # NACK on old firmware is non-fatal
+            self.last_error = MicroSDExpError.OK
+            return True
+        # The module may have been re-addressed in a previous session: step
+        # through the host-settable range the way set_address() does.
+        for addr in range(0x6A, 0x70):
+            if addr == saved_addr:
+                continue
+            self.address = addr
+            if self._plausible():
+                self._query_capabilities()  # NACK on old firmware is non-fatal
+                self.last_error = MicroSDExpError.OK
+                return True
+        self.address = saved_addr
+        self.last_error = MicroSDExpError.NO_MODULE
+        return False
 
     def card_present(self):
         b = self._read(CMD_CARD_PRESENT, 1)

@@ -672,21 +672,38 @@ class QwiicSDExpansion(object):
         self._written = 0
         self._base_written = 0
 
+    def _plausible(self):
+        """True only for a module that answers like one (D7).
+
+        The predicate the ESPHome port uses: rev 2, state and error inside
+        the protocol's bounds, then a banner that starts with 'v' and a
+        digit and names the product. Any other device that answers twelve
+        bytes is not adopted.
+        """
+        st = self.read_status()
+        if (st is None or st.rev != 2 or
+                st.state > MICROSDEXP_ST_OVERFLOW or
+                st.error > MICROSDEXP_ERR_OVERFLOW):
+            return False
+        banner = self.firmware_banner()
+        return (len(banner) > 1 and banner[0] == "v" and banner[1].isdigit()
+                and "microSD" in banner)
+
     def begin(self):
         """
         Initializes this device with default parameters
 
-        Probes the module by reading its STATUS frame. If the bound address
-        does not answer, the runtime re-address range (0x6A-0x6F) is scanned
-        once, so a module that was re-addressed in a previous session is still
-        found.
+        Probes the module by reading its STATUS frame and banner. If the
+        bound address does not answer like a module, the runtime re-address
+        range (0x6A-0x6F) is scanned once, so a module that was re-addressed
+        in a previous session is still found.
 
         :return: Returns `True` if successful, otherwise `False`
         :rtype: bool
         """
         self.reset_async_state()  # a re-begin follows a power cycle / reconnect
         self._caps_ok = False     # a power cycle invalidates the cache
-        if self.read_status() is not None:
+        if self._plausible():
             self._last_error = MicroSDExpError.OK
             self._query_capabilities()  # NACK on old firmware is non-fatal
             self.clear_error()  # the optional probe must not leave a sticky error
@@ -697,11 +714,10 @@ class QwiicSDExpansion(object):
             if addr == saved:
                 continue
             self.address = addr
-            if self.read_status() is not None:
+            if self._plausible():
                 self._last_error = MicroSDExpError.OK
-                saved = self._last_error
                 self._query_capabilities()  # NACK on old firmware is non-fatal
-                self._last_error = saved
+                self.clear_error()  # the optional probe must not leave a sticky error
                 return True
 
         self.address = saved

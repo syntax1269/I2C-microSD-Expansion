@@ -46,6 +46,41 @@ def test_begin():
     print("test_begin PASS")
 
 
+def test_begin_rejects_decoy():
+    """D7: a twelve-byte answer at 0x6A must not be adopted."""
+    dev = MockI2CDevice()
+    dev.device_address = 0x6A  # stale bound address
+    inner = dev.write_then_readinto
+
+    def routed(out_buffer, in_buffer, out_start=0, out_end=None,
+               in_start=0, in_end=None):
+        end = len(out_buffer) if out_end is None else out_end
+        cmd = bytes(out_buffer[out_start:end])[:1]
+        if dev.device_address == 0x6A and cmd == bytes([protocol.MICROSDEXP_CMD_STATUS]):
+            stop = len(in_buffer) if in_end is None else in_end
+            for i in range(in_start, stop):
+                in_buffer[i] = 0
+            in_buffer[in_start] = 1  # rev 1: an unrelated device
+            return stop - in_start
+        if dev.device_address != 0x6E:
+            return 0  # nothing else on the bus answers
+        return inner(out_buffer, in_buffer, out_start, out_end, in_start, in_end)
+
+    dev.write_then_readinto = routed
+    b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
+    real_set = b.set_address
+
+    def route_set(addr):
+        dev.device_address = addr
+        real_set(addr)
+
+    b.set_address = route_set
+    assert b.begin(), f"begin failed, last_error={b.last_error}"
+    assert b._device_address == 0x6E, hex(b._device_address)
+    assert b.firmware_banner().startswith("v1.0.0")
+    print("test_begin_rejects_decoy PASS")
+
+
 def test_read_now_keeps_card_error():
     """D2: a failed drain must not report OK."""
     b = make_microSDexp()
@@ -407,10 +442,12 @@ def test_async_abandonment_recovers():
     # begin() (e.g. after a power cycle) also recovers without a reboot.
     b2 = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
     assert b2.begin()
+    orig2 = b2.read_status
     op3 = AsyncOp()
     assert b2.begin_open_write("ABANDON2.TXT", op3)
     b2.read_status = lambda: Busy(op3.done_before)
     assert b2.poll_op(op3) == ASYNC_BUSY
+    b2.read_status = orig2  # the bus answers again; the op is still pending
     assert b2.begin()
     assert not b2._async_pending and not b2.file_open
 
@@ -848,6 +885,7 @@ if __name__ == "__main__":
     test_bad_banner_is_invalid()
     test_non_ascii_path_roundtrip()
     test_error_slot_needs_no_instance_dict()
+    test_begin_rejects_decoy()
     test_read_now_keeps_card_error()
     test_open_read_prime_nack_is_not_success()
     test_pin_mode_retries_after_nack()

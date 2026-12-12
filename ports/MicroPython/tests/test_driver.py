@@ -116,7 +116,13 @@ class _FakeBus:
 
     def __init__(self, responses=None, status_seq=None, nack_cmds=None):
         self.writes = []
-        self.responses = responses or {}
+        self.responses = dict(responses or {})
+        # begin() now asks for the banner as part of its probe (D7).
+        self.responses.setdefault(
+            CMD_VERSION,
+            b"v18.10.0\nI2C microSD Expansion\n"
+            b"Copyright (C) 2026 syntax1269@gmail.com\x00",
+        )
         self.status_seq = status_seq or []
         # Command bytes to refuse once, so a NACK can be injected at one call.
         self.nack_cmds = list(nack_cmds or [])
@@ -503,6 +509,27 @@ def test_timeout_scales_with_bus_clock():
     assert I2CmicroSD(_ClockBus(40000)).scale_timeout(15000) == 37500
     assert I2CmicroSD(_ClockBus(10000)).scale_timeout(15000) == 120000
     assert I2CmicroSD(object()).scale_timeout(15000) == 15000  # no freq(): unscaled
+
+
+class _AddrBus(_FakeBus):
+    """A bus where only one address answers, for the D7 scan test."""
+
+    def __init__(self, live, **kwargs):
+        kwargs.setdefault("status_seq", [_status_frame()])
+        super().__init__(**kwargs)
+        self.live = live
+
+    def readfrom_mem(self, addr, cmd, n, addrsize=8):
+        if addr != self.live:
+            return b""  # a short read, so the driver keeps its mem-read path
+        return super().readfrom_mem(addr, cmd, n, addrsize)
+
+
+def test_begin_finds_moved_module():
+    """D7: a module at 0x6C is found from a driver bound to 0x6E."""
+    sd = I2CmicroSD(_AddrBus(0x6C))
+    assert sd.begin(), sd.last_error
+    assert sd.address == 0x6C, hex(sd.address)
 
 
 def test_list_dir_drain_error_is_not_cleared():
