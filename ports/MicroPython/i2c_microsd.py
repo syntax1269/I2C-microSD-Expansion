@@ -355,15 +355,20 @@ class I2CmicroSD:
         #    the only path that works on MicroPython ESP32 hardware I2C.
         #  * writeto(..., stop=False) + readfrom() is an explicit repeated
         #    START and works on SoftI2C (readfrom_mem fails there).
-        # Probe once, then stick to the working path.
+        # Probe once, then stick to the working path. An OSError is not proof
+        # that the host lacks readfrom_mem: during the begin() scan it usually
+        # means no device answered at this address. Disabling the mem path
+        # there would hide the module at its real address.
         if self._mem_reads is not False:
             try:
                 data = self.i2c.readfrom_mem(self.address, cmd, n, addrsize=8)
                 self._mem_reads = True
                 self.last_error = MicroSDExpError.OK
                 return bytes(data[:n])
-            except (AttributeError, TypeError, OSError):
+            except (AttributeError, TypeError):
                 self._mem_reads = False
+            except OSError:
+                pass
 
         if not self._write(cmd, None, False):
             return None
@@ -373,6 +378,8 @@ class I2CmicroSD:
         except OSError:
             self.last_error = MicroSDExpError.NO_MODULE
             return None
+        self._mem_reads = False  # the fallback is the path this host needs
+        self.last_error = MicroSDExpError.OK
         return bytes(buf)
 
     def read_status(self):

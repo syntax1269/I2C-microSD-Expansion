@@ -563,6 +563,32 @@ def test_begin_finds_moved_module():
     assert sd.address == 0x6C, hex(sd.address)
 
 
+class _NackAddrBus(_FakeBus):
+    """A bus where a wrong address raises OSError, as hardware I2C does."""
+
+    def __init__(self, live, **kwargs):
+        kwargs.setdefault("status_seq", [_status_frame()])
+        super().__init__(**kwargs)
+        self.live = live
+
+    def readfrom_mem(self, addr, cmd, n, addrsize=8):
+        if addr != self.live:
+            raise OSError(19)  # ENODEV
+        return super().readfrom_mem(addr, cmd, n, addrsize)
+
+    def writeto(self, addr, data, stop=True):
+        if addr != self.live:
+            raise OSError(19)
+        return super().writeto(addr, data, stop)
+
+
+def test_begin_finds_module_after_nack_scan():
+    """D7: a NACK at a wrong address must not disable the mem-read path."""
+    sd = I2CmicroSD(_NackAddrBus(0x6E), address=0x6A)
+    assert sd.begin(), sd.last_error
+    assert sd.address == 0x6E, hex(sd.address)
+
+
 def test_begin_rejects_bad_banner():
     """D7: rev 2 alone is not enough; the banner must name the product."""
     bus = _FakeBus(
