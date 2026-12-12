@@ -611,6 +611,9 @@ class I2CmicroSD:
         if not self._file_open:
             self.last_error = MicroSDExpError.NO_FILE
             return 0
+        if self._read_started:
+            self.last_error = MicroSDExpError.INVALID  # read handle is write-only
+            return 0
         data = bytes(data)
         if self._append_mode:
             off = 0
@@ -1044,7 +1047,7 @@ class I2CmicroSD:
         if pin not in commands:
             self.last_error = MicroSDExpError.INVALID
             return 0xFFFF
-        b = self._read(commands[pin], 3)
+        b = self._read(commands[pin], 2)
         if b is None or len(b) < 2 or (b[0] == 0xFF and b[1] == 0xFF):
             self.last_error = MicroSDExpError.INVALID
             return 0xFFFF
@@ -1206,6 +1209,7 @@ class I2CmicroSD:
             self.last_error = MicroSDExpError.INVALID
             return False
         if self._pin_last_mode.get(pin) == mode:
+            self.last_error = MicroSDExpError.OK  # the no-op is still a success
             return True
         if not self._write(cmd, bytes([mode & 0xFF])):
             return False
@@ -1412,6 +1416,9 @@ class I2CmicroSD:
         if not data or not self._file_open or self._async_pending:
             if not self._file_open:
                 self.last_error = MicroSDExpError.NO_FILE
+            return 0
+        if self._read_started:
+            self.last_error = MicroSDExpError.INVALID  # read handle is write-only
             return 0
         if self._append_mode:
             self.last_error = MicroSDExpError.INVALID

@@ -554,10 +554,7 @@ class QwiicSDExpansion(object):
     :param poll_ms:       STATUS poll pause while waiting for an operation.
     :param flow_poll_ms:  rxFree re-check pause while write-blocked.
 
-    :return:            Constructor Initialization
-                        True-    Successful
-                        False-    Issue loading I2C driver
-    :rtype:                Bool
+    :raises RuntimeError: When no I2C driver can be loaded for this platform.
     """
 
     # last_error is a descriptor so internal calls cannot erase a real fault.
@@ -590,8 +587,7 @@ class QwiicSDExpansion(object):
         if i2c_driver is None:
             self._i2c = qwiic_i2c.getI2CDriver()
             if self._i2c is None:
-                print("Unable to load I2C driver for this platform.")
-                return
+                raise RuntimeError("Unable to load I2C driver for this platform.")
         else:
             self._i2c = i2c_driver
 
@@ -1364,8 +1360,8 @@ class QwiicSDExpansion(object):
 
         The module answers CMD_VERSION with a multi-line banner::
 
-            Clock: <measured Hz>
-            I2C microSD Expansion v<version>
+            v<version>
+            I2C microSD Expansion
             Copyright (C) 2026 syntax1269@gmail.com
 
         :return: The banner text (newline separated), or "" on error
@@ -1540,7 +1536,7 @@ class QwiicSDExpansion(object):
         :return: The raw ADC word, or 0xFFFF on error / unavailable channel
         :rtype: int
         """
-        buf = self._read(MICROSDEXP_CMD_ADC_READ_PA5, 3)
+        buf = self._read(MICROSDEXP_CMD_ADC_READ_PA5, 2)
         if buf is None or len(buf) < 2:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
@@ -1772,10 +1768,13 @@ class QwiicSDExpansion(object):
             if not self._file_open:
                 self._last_error = MicroSDExpError.NO_FILE
             return 0
+        if self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+            return 0
         if self._append_mode:
             self._last_error = MicroSDExpError.INVALID
             return 0
-        chunk = bytes(data[:CHUNK_BYTES])
+        chunk = bytes(data[:self._write_chunk])
         st = self.read_status()
         if st is None:
             self._last_error = MicroSDExpError.NO_MODULE
@@ -2075,6 +2074,9 @@ class QwiicSDExpansion(object):
         if not self._file_open:
             self._last_error = MicroSDExpError.NO_FILE
             return 0
+        if self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+            return 0
         if self._append_mode:
             off = 0
             buf = bytes(bytearray(data))
@@ -2367,6 +2369,7 @@ class QwiicSDExpansion(object):
         # Dedup: only RAM applies, only an explicit save persists, so a
         # redundant apply writes nothing and never churns the EEPROM.
         if self._pin_last_mode.get(pin) == mode:
+            self._last_error = MicroSDExpError.OK  # the no-op is still a success
             return True
         if not self._write(bytes([cmd, mode & 0xFF])):
             return False

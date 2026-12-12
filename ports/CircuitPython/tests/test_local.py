@@ -111,6 +111,51 @@ def test_begin_rejects_decoy():
     print("test_begin_rejects_decoy PASS")
 
 
+def test_adc_requests_two_bytes():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    sizes = []
+    inner = dev.write_then_readinto
+
+    def recorded(out_buffer, in_buffer, out_start=0, out_end=None,
+                 in_start=0, in_end=None):
+        end = len(out_buffer) if out_end is None else out_end
+        if bytes(out_buffer[out_start:end])[:1] == bytes([protocol.MICROSDEXP_CMD_ADC_READ_PA5]):
+            sizes.append((len(in_buffer) if in_end is None else in_end) - in_start)
+        return inner(out_buffer, in_buffer, out_start, out_end, in_start, in_end)
+
+    dev.write_then_readinto = recorded
+    b.adc_pa5()
+    assert sizes == [2], sizes
+    print("test_adc_requests_two_bytes PASS")
+
+
+def test_write_on_read_handle_is_rejected():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    w = b.open("RO.TXT", "w")
+    w.write(b"abc")
+    w.close()
+    r = b.open("RO.TXT", "r")
+    assert r.write(b"x") == 0
+    assert b.last_error == MicroSDExpError.INVALID, b.last_error
+    r.close()
+    print("test_write_on_read_handle_is_rejected PASS")
+
+
+def test_set_pin_mode_dedup_sets_ok():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)
+    b._last_error = MicroSDExpError.TIMEOUT
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)
+    assert b.last_error == MicroSDExpError.OK, b.last_error
+    print("test_set_pin_mode_dedup_sets_ok PASS")
+
+
 def test_read_now_keeps_card_error():
     """D2: a failed drain must not report OK."""
     b = make_microSDexp()
@@ -917,6 +962,9 @@ if __name__ == "__main__":
     test_error_slot_needs_no_instance_dict()
     test_begin_rejects_bad_banner()
     test_begin_rejects_decoy()
+    test_adc_requests_two_bytes()
+    test_write_on_read_handle_is_rejected()
+    test_set_pin_mode_dedup_sets_ok()
     test_read_now_keeps_card_error()
     test_open_read_prime_nack_is_not_success()
     test_pin_mode_retries_after_nack()

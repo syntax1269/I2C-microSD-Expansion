@@ -328,8 +328,39 @@ def test_set_pin_mode_dedup():
     assert sd.set_pin_mode(PIN_PA5, 0)
     assert sd.set_pin_mode(PIN_PA5, 0)  # redundant: library-side no-op
     assert [w for w in bus.writes if w[0] == CMD_PA5_SET_MODE].__len__() == 1
+    sd.last_error = MicroSDExpError.TIMEOUT
+    assert sd.set_pin_mode(PIN_PA5, 0)
+    assert sd.last_error == MicroSDExpError.OK
     assert sd.set_pin_mode(PIN_PA5, 1)
     assert len([w for w in bus.writes if w[0] == CMD_PA5_SET_MODE]) == 2
+
+
+def test_adc_requests_two_bytes():
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    sizes = []
+    orig = bus.readfrom_mem
+
+    def recorded(addr, cmd, n, addrsize=8):
+        if cmd == i2c_microsd.CMD_ADC_READ_PA5:
+            sizes.append(n)
+        return orig(addr, cmd, n, addrsize=addrsize)
+
+    bus.readfrom_mem = recorded
+    sd.adc_pa5()
+    assert sizes == [2], sizes
+
+
+def test_write_on_read_handle_is_rejected():
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    sd._file_open = True
+    sd._read_started = True
+    sd._append_mode = False
+    assert sd.write(b"x") == 0
+    assert sd.last_error == MicroSDExpError.INVALID, sd.last_error
+    assert sd.write_now(b"x") == 0
+    assert sd.last_error == MicroSDExpError.INVALID, sd.last_error
 
 
 class _CommitBus:

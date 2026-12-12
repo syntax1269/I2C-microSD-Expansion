@@ -83,6 +83,7 @@ I2CmicroSD::I2CmicroSD()
       _lastError(MICROSDEXP_OK),
       _fileOpen(false),
       _appendMode(false),
+      _readMode(false),
       _readStarted(false),
       _wireBegun(false),
       _wireErrLast(0),
@@ -416,6 +417,7 @@ bool I2CmicroSD::housekeepingAllowed() {
 bool I2CmicroSD::openWrite(const char *path) {
   if (!validPath(path)) return false;
   _appendMode = false;
+  _readMode = false;
   for (uint8_t attempt = 0; attempt < 6; attempt++) {
     (void)barrierCloseFlush();
     uint8_t doneBefore = 0;
@@ -457,6 +459,7 @@ bool I2CmicroSD::openWrite(const char *path) {
 bool I2CmicroSD::openRead(const char *path) {
   if (!validPath(path)) return false;
   _appendMode = false;
+  _readMode = true;
   for (uint8_t attempt = 0; attempt < 6; attempt++) {
     (void)barrierCloseFlush();
     uint8_t doneBefore = 0;
@@ -514,6 +517,7 @@ bool I2CmicroSD::openAppend(const char *path) {
   }
   _appendPath[i] = '\0';
   _appendMode = true;
+  _readMode = false;
   _fileOpen = true;
   _readStarted = false;
   _written = 0;
@@ -561,6 +565,10 @@ size_t I2CmicroSD::write(const uint8_t *buf, size_t len) {
   }
   if (!buf || !_fileOpen) {
     _lastError = MICROSDEXP_NO_FILE;
+    return 0;
+  }
+  if (_readMode) {
+    _lastError = MICROSDEXP_INVALID;  // read handle is write-only
     return 0;
   }
   size_t off = 0;

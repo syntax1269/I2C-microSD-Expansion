@@ -741,7 +741,7 @@ uint16_t microsdexp_adc_pin(struct microsdexp_dev *dev, uint8_t pin)
 		return 0xFFFF;
 	}
 	uint16_t value = 0xFFFF;
-	if (read_bytes(dev, cmd, dev->scratch, 3) &&
+	if (read_bytes(dev, cmd, dev->scratch, 2) &&
 	    !(dev->scratch[0] == 0xFF && dev->scratch[1] == 0xFF)) {
 		value = (uint16_t)dev->scratch[0] | ((uint16_t)dev->scratch[1] << 8);
 		set_error(dev, MICROSDEXP_OK);

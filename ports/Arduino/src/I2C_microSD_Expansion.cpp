@@ -789,7 +789,7 @@ uint16_t I2CmicroSD::adcPin(uint8_t pin) {
     _lastError = normalizeWire(err);
     return 0xFFFF;
   }
-  if (receiveBytes(_scratch, 3) < 2) {
+  if (receiveBytes(_scratch, 2) < 2) {
     _lastError = MICROSDEXP_INVALID;
     return 0xFFFF;
   }

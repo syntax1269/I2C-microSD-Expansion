@@ -438,6 +438,7 @@ class I2CmicroSD {
   MicroSDExpFile _activeFile;
 #endif
   bool _appendMode;
+  bool _readMode;
   bool _readStarted;
   bool _wireBegun;
   uint8_t _wireErrLast;

@@ -370,6 +370,47 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(bus.microSDexp.file_bytes("BIG.BIN"), payload)
         self.assertLessEqual(bus.microSDexp.largest_write_payload, 32)
 
+    def test_adc_requests_two_bytes(self):
+        microSDexp, bus = make_device()
+        sizes = []
+        orig = bus.writeReadBlock
+
+        def recorded(address, writeBytes, readNBytes):
+            if list(writeBytes) == [0x18]:
+                sizes.append(readNBytes)
+            return orig(address, writeBytes, readNBytes)
+
+        bus.writeReadBlock = recorded
+        microSDexp.adc_pa5()
+        self.assertEqual(sizes, [2])
+
+    def test_write_on_read_handle_is_rejected(self):
+        microSDexp, _bus = make_device()
+        f = microSDexp.open("RO.TXT", "w")
+        f.write(b"abc")
+        f.close()
+        r = microSDexp.open("RO.TXT", "r")
+        self.assertEqual(r.write(b"x"), 0)
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
+        r.close()
+
+    def test_write_now_uses_configured_chunk(self):
+        microSDexp, bus = make_device()
+        microSDexp.set_write_chunk_bytes(16)
+        f = microSDexp.open("ASYNC.BIN", "w")
+        self.assertEqual(microSDexp.write_now(bytes(40)), 16)
+        self.assertLessEqual(bus.microSDexp.largest_write_payload, 16)
+        f.close()
+
+    def test_constructor_raises_without_driver(self):
+        with mock.patch.object(
+            qwiic_sd_expansion_py.qwiic_i2c, "getI2CDriver", return_value=None
+        ):
+            with self.assertRaises(RuntimeError):
+                QwiicSDExpansion()
+
     def test_write_chunk_is_configurable(self):
         microSDexp, bus = make_device()
         microSDexp.set_write_chunk_bytes(16)
@@ -900,6 +941,11 @@ class TestPinsAndBitBang(unittest.TestCase):
         after_first = bus.microSDexp.transactions
         self.assertTrue(microSDexp.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 0))
         self.assertEqual(bus.microSDexp.transactions, after_first)
+        microSDexp._last_error = qwiic_sd_expansion_py.MicroSDExpError.TIMEOUT
+        self.assertTrue(microSDexp.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 0))
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK
+        )
         self.assertTrue(microSDexp.write_pin(qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5, 1))
 
         self.assertFalse(bus.microSDexp._eeprom_saved)

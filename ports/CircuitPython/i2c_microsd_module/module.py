@@ -889,8 +889,8 @@ class I2CmicroSD:
         if pin not in commands:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
-        buf = bytearray(3)
-        if self._write_then_read(bytes([commands[pin]]), 3, buf) < 2:
+        buf = bytearray(2)
+        if self._write_then_read(bytes([commands[pin]]), 2, buf) < 2:
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
         if buf[0] == 0xFF and buf[1] == 0xFF:
@@ -1134,6 +1134,9 @@ class I2CmicroSD:
             if not self._file_open:
                 self._last_error = MicroSDExpError.NO_FILE
             return 0
+        if self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+            return 0
         if self._append_mode:
             self._last_error = MicroSDExpError.INVALID
             return 0
@@ -1203,6 +1206,7 @@ class I2CmicroSD:
         # Dedup: only RAM applies, only an explicit save persists, so a
         # redundant apply writes nothing and never churns the EEPROM.
         if pin in self._pin_last_mode and self._pin_last_mode[pin] == mode:
+            self._last_error = MicroSDExpError.OK  # the no-op is still a success
             return True
         if not self._write(bytes([cmd, mode & 0xFF])):
             return False
@@ -1642,6 +1646,9 @@ class I2CmicroSD:
         if not self._file_open:
             self._last_error = MicroSDExpError.NO_FILE
             return 0
+        if self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+            return 0
         if self._append_mode:
             off = 0
             buf = bytes(data)
@@ -1866,6 +1873,9 @@ class MicroSDExpFile:
 
     def write(self, data):
         if not self._open or self._microSDexp is None:
+            return 0
+        if self.mode == 0:
+            self._microSDexp._last_error = MicroSDExpError.INVALID
             return 0
         n = self._microSDexp.write(bytes(data))
         return n
