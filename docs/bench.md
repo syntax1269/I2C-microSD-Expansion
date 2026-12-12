@@ -15,14 +15,16 @@ product summary, not a release log.
 | Full-suite runs (25 or more tests) | 57 |
 | Full-suite pass rate | 99.7% |
 | Latest full run | 28 / 28 |
-| Last 12 full-suite runs | 100% |
+| Last 12 full-suite runs (current release) | 100% |
 | Host-suite checks | 125, zero failures |
-| Board-matrix cells | 24 decided: 15 pass, 0 fail, 8 halted, 0 blocked |
+| Board-matrix cells | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
 
 A run is one execution of a named suite. A test passes only when its assertion
 holds. A full-suite run has 25 or more tests. A failed test stays in the record;
 the lifetime rate includes the early exploratory runs. The last 12 full-suite
-runs and the current release finish with no failures.
+runs of the current release finished with no failures; the latest full run is
+28 / 28. The full record is the project's validation report; this page keeps the
+headline figures.
 
 The board matrix counts one result per library per board. A halted cell is a
 combination with no runtime on that board, such as CircuitPython on a board
