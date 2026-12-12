@@ -252,7 +252,11 @@ and run `esphome run <file>.yaml`.
   bus that stays stuck, not a normal module state. ESPHome expects a lambda to
   return in tens of milliseconds. Prefer one short append per interval (the
   data-logger pattern), check `module_present()` before a call, and do not call
-  `format_card()` from a lambda unless a 300 s block is acceptable.
+  `format_card()` from a   lambda unless a 300 s block is acceptable.
+* **Reboot waits.** `reboot()` is a watchdog reset on the module. Let the module
+  answer again before the next call; a call sent immediately after `reboot()`
+  can race the reset and returns an error. If the module is not present, let
+  discovery find it before sending `reboot()`.
 * **Bounded buffers.** One 260-byte transaction buffer plus a 112-byte banner.
   No allocation in the component.
 * **Polling, not interrupts.** Every read happens in `update()` or in a lambda
