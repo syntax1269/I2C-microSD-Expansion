@@ -438,8 +438,9 @@ bool I2CmicroSD::openWrite(const char *path) {
     int opErr = waitForOpComplete(doneBefore, I2CMICROSD_OP_TIMEOUT_MS);
     if (opErr == 0) {
       StatusFrame st;
-      (void)readStatus(st);
-      _baseWritten = st.result;
+      // A failed post-open STATUS leaves the frame unset; do not seed the
+      // commit baseline from stack bytes.
+      if (readStatus(st)) _baseWritten = st.result;
       _written = 0;
       _fileOpen = true;
       _readStarted = false;
@@ -478,14 +479,19 @@ bool I2CmicroSD::openRead(const char *path) {
     int opErr = waitForOpComplete(doneBefore, I2CMICROSD_OP_TIMEOUT_MS);
     if (opErr == 0) {
       if (sendCmd(MICROSDEXP_CMD_READ, nullptr, 0, true) != 0) {
+        // No stream was primed. Close the module's file and fail the open: a
+        // handle here would read as an empty file with no error.
+        (void)sendCmd(MICROSDEXP_CMD_CLOSE_FLUSH, nullptr, 0, true);
+        _fileOpen = false;
+        _readStarted = false;
         _lastError = MICROSDEXP_NO_FILE;
+        return false;
       }
       _readStarted = true;
       _fileOpen = true;
       _written = 0;
       StatusFrame st;
-      (void)readStatus(st);
-      _baseWritten = st.result;
+      if (readStatus(st)) _baseWritten = st.result;
       _lastError = MICROSDEXP_OK;
       return true;
     }
