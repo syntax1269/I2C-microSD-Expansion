@@ -924,6 +924,10 @@ static size_t m_write(struct microsdexp_dev *d, const uint8_t *buf, size_t len)
 		set_error(d, MICROSDEXP_NO_FILE);
 		return 0;
 	}
+	if (d->read_started) {
+		set_error(d, MICROSDEXP_INVALID);
+		return 0;
+	}
 	size_t off = 0;
 	while (off < len) {
 		size_t chunk = (len - off) > MICROSDEXP_WRITE_CHUNK
@@ -2108,6 +2112,11 @@ size_t microsdexp_write_now(struct microsdexp_dev *d, const uint8_t *buf, size_t
 	size_t written = 0;
 	if (buf == NULL || len == 0 || !d->file_open || d->async_pending) {
 		set_error(d, MICROSDEXP_NO_FILE);
+		UNLOCK(d);
+		return 0;
+	}
+	if (d->read_started) {
+		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return 0;
 	}

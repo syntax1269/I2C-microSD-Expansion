@@ -1530,6 +1530,7 @@ size_t I2CmicroSD::write(const uint8_t *buf, size_t len) {
     _lastError = MICROSDEXP_NO_FILE;
     return 0;
   }
+  if (_readStarted) { _lastError = MICROSDEXP_INVALID; return 0; }  // read handle
   // Append mode: each ≤64 B chunk is one atomic legacy APPEND (0x04).
   if (_appendMode) {
     size_t off = 0;
@@ -2071,6 +2072,7 @@ size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len) {
     _lastError = MICROSDEXP_NO_FILE;
     return 0;
   }
+  if (_readStarted) { _lastError = MICROSDEXP_INVALID; return 0; }  // read handle
   if (_appendMode) { _lastError = MICROSDEXP_INVALID; return 0; }
   if (len > I2CMICROSD_CHUNK_BYTES) len = I2CMICROSD_CHUNK_BYTES;
   StatusFrame st;
