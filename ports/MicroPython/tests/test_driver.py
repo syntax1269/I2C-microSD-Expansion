@@ -532,6 +532,17 @@ def test_begin_finds_moved_module():
     assert sd.address == 0x6C, hex(sd.address)
 
 
+def test_begin_rejects_bad_banner():
+    """D7: rev 2 alone is not enough; the banner must name the product."""
+    bus = _FakeBus(
+        status_seq=[_status_frame()],
+        responses={CMD_VERSION: b"v9.9.9\nSome other device\x00"},
+    )
+    sd = I2CmicroSD(bus)
+    assert not sd.begin()
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+
+
 def test_list_dir_drain_error_is_not_cleared():
     """D2: a card error during the LIST_DIR drain must survive the parse."""
     bus = _FakeBus(status_seq=[

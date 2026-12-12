@@ -46,8 +46,8 @@ def test_begin():
     print("test_begin PASS")
 
 
-def test_begin_rejects_decoy():
-    """D7: a twelve-byte answer at 0x6A must not be adopted."""
+def _make_decoy(rev, banner=None):
+    """A device at 0x6A, with the real module at 0x6E (D7)."""
     dev = MockI2CDevice()
     dev.device_address = 0x6A  # stale bound address
     inner = dev.write_then_readinto
@@ -55,19 +55,32 @@ def test_begin_rejects_decoy():
     def routed(out_buffer, in_buffer, out_start=0, out_end=None,
                in_start=0, in_end=None):
         end = len(out_buffer) if out_end is None else out_end
+        stop = len(in_buffer) if in_end is None else in_end
         cmd = bytes(out_buffer[out_start:end])[:1]
-        if dev.device_address == 0x6A and cmd == bytes([protocol.MICROSDEXP_CMD_STATUS]):
-            stop = len(in_buffer) if in_end is None else in_end
-            for i in range(in_start, stop):
-                in_buffer[i] = 0
-            in_buffer[in_start] = 1  # rev 1: an unrelated device
-            return stop - in_start
+        if dev.device_address == 0x6A:
+            if cmd == bytes([protocol.MICROSDEXP_CMD_STATUS]):
+                for i in range(in_start, stop):
+                    in_buffer[i] = 0
+                in_buffer[in_start] = rev
+                in_buffer[in_start + 1] = 5
+                return stop - in_start
+            if cmd == bytes([protocol.MICROSDEXP_CMD_VERSION]) and banner is not None:
+                data = banner + b"\x00"
+                for i in range(in_start, stop):
+                    in_buffer[i] = 0
+                for i, value in enumerate(data[:stop - in_start]):
+                    in_buffer[in_start + i] = value
+                return min(len(data), stop - in_start)
+            return 0
         if dev.device_address != 0x6E:
             return 0  # nothing else on the bus answers
         return inner(out_buffer, in_buffer, out_start, out_end, in_start, in_end)
 
     dev.write_then_readinto = routed
-    b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
+    return dev
+
+
+def _bind_decoy(b, dev):
     real_set = b.set_address
 
     def route_set(addr):
@@ -75,6 +88,23 @@ def test_begin_rejects_decoy():
         real_set(addr)
 
     b.set_address = route_set
+
+
+def test_begin_rejects_bad_banner():
+    """D7: rev 2 alone is not enough; the banner must name the product."""
+    dev = _make_decoy(2, b"v9.9.9\nSome other device")
+    b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
+    _bind_decoy(b, dev)
+    assert b.begin(), f"begin failed, last_error={b.last_error}"
+    assert b._device_address == 0x6E, hex(b._device_address)
+    print("test_begin_rejects_bad_banner PASS")
+
+
+def test_begin_rejects_decoy():
+    """D7: a twelve-byte answer at 0x6A must not be adopted."""
+    dev = _make_decoy(1)
+    b = I2CmicroSD(dev, scl_hz=400000, address=0x6A)
+    _bind_decoy(b, dev)
     assert b.begin(), f"begin failed, last_error={b.last_error}"
     assert b._device_address == 0x6E, hex(b._device_address)
     assert b.firmware_banner().startswith("v1.0.0")
@@ -885,6 +915,7 @@ if __name__ == "__main__":
     test_bad_banner_is_invalid()
     test_non_ascii_path_roundtrip()
     test_error_slot_needs_no_instance_dict()
+    test_begin_rejects_bad_banner()
     test_begin_rejects_decoy()
     test_read_now_keeps_card_error()
     test_open_read_prime_nack_is_not_success()

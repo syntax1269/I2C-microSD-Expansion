@@ -27,7 +27,12 @@ def make_device(**kwargs):
 
 
 class _DecoyDriver(mock_qwiic.MockI2CDriver):
-    """A rev-1 decoy at 0x6A and the real module at 0x6E (D7)."""
+    """A decoy at 0x6A and the real module at 0x6E (D7)."""
+
+    def __init__(self, rev=1, banner=None):
+        super().__init__()
+        self.rev = rev
+        self.banner = banner
 
     def _check(self, address):
         if address in (0x6A, 0x6E):
@@ -41,7 +46,9 @@ class _DecoyDriver(mock_qwiic.MockI2CDriver):
         self._check(address)
         if address == 0x6A:
             if list(writeBytes) == [0x20]:
-                return bytearray([1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+                return bytearray([self.rev, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+            if list(writeBytes) == [0x0F] and self.banner is not None:
+                return bytearray(self.banner + b"\x00")
             raise OSError(2, "NACK on address 0x6A")
         return super().writeReadBlock(address, writeBytes, readNBytes)
 
@@ -87,6 +94,13 @@ class TestQwiicContract(unittest.TestCase):
     def test_begin_rejects_decoy(self):
         """D7: a twelve-byte answer at 0x6A must not be adopted."""
         bus = _DecoyDriver()
+        microSDexp = QwiicSDExpansion(i2c_driver=bus, address=0x6A)
+        self.assertTrue(microSDexp.begin())
+        self.assertEqual(microSDexp.address, 0x6E)
+
+    def test_begin_rejects_bad_banner(self):
+        """D7: rev 2 alone is not enough; the banner must name the product."""
+        bus = _DecoyDriver(rev=2, banner=b"v9.9.9\nSome other device")
         microSDexp = QwiicSDExpansion(i2c_driver=bus, address=0x6A)
         self.assertTrue(microSDexp.begin())
         self.assertEqual(microSDexp.address, 0x6E)
