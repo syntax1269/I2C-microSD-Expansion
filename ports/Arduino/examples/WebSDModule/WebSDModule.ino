@@ -1,6 +1,9 @@
 // WebSDModule.ino — ESP32 Wi-Fi WebServer + Explorer GUI for the I²C microSD Expansion
 // with the I²C microSD Expansion module, over 2-wire I2C.
 //
+// WARNING: no authentication. Run this only on a network you control, and do
+// not ship it as-is.
+//
 // WHAT THIS SKETCH IS
 // --------------------
 // A functional demo *and* a tiny graphical explorer. The ESP32 is the

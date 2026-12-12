@@ -54,6 +54,10 @@ Routes, for curl or a browser: `GET /` and `GET /listSDCard?DIR=`, `GET
 a time and a download carries its real `Content-Length`, so neither costs
 memory in proportion to the folder or the file.
 
+This is a demonstration, not a product: it has no authentication, so anyone on
+the network can read, upload and delete card files. Run it only on a network you
+control, and do not ship it as-is.
+
 Examples that need extra hardware say so in their header:
 
 | Example | Extra hardware |

@@ -4,6 +4,9 @@
 // synchronous Arduino WebServer. Two examples, two HTTP stacks — same
 // module library underneath.
 //
+// WARNING: no authentication. Run this only on a network you control, and do
+// not ship it as-is.
+//
 //   WebSDModule        -> #include <WebServer.h>     g_server.handleClient()
 //   WebSDModuleAsync   -> #include <ESPAsyncWebServer.h> (this file)
 //

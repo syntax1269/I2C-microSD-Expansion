@@ -3,6 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Webi2cmicroSD - a file explorer for the I2C microSD Expansion module.
 
+WARNING: no authentication. Run this only on a network you control, and do not
+ship it as-is.
+
 WHAT YOU WILL LEARN
     * how a card directory becomes an HTML page and a JSON answer,
     * how names that live on the card are escaped before a browser sees them,

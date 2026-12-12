@@ -2,6 +2,9 @@
    WebSDModuleEsp8266 — a file explorer web server on an ESP-01S
    ============================================================================
 
+   WARNING: no authentication. Run this only on a network you control, and do
+   not ship it as-is.
+
    WHAT YOU WILL LEARN
      * why this explorer streams every page instead of building it in RAM,
      * how a directory listing becomes HTML and JSON from fixed buffers,
