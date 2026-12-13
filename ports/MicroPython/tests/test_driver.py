@@ -36,6 +36,8 @@ from i2c_microsd import (  # noqa: E402
     I2CmicroSD, MicroSDExpError, MicroSDExpFile, PIN_PA5, PIN_PA0, PIN_PA1,
     PIN_MODE_PWM_OUTPUT,
     PATH_MAX, AsyncOp, open_file, _caps_crc16, _le32,
+    CMD_BITBANG_CLEAR, CMD_CLOSE_FLUSH, CMD_FORMAT, CMD_REBOOT,
+    PIN_PA4, PIN_PB2, PIN_PB3, ST_ERR_CARD, ST_ERR_OPEN, ST_ERROR,
 )
 
 
@@ -424,7 +426,9 @@ def test_async_open_write_poll():
     op = AsyncOp()
     assert sd.begin_open_write("/X.BIN", op)
     assert sd.poll_op(op) == ASYNC_OK
-    assert sd.poll_op(op) == ASYNC_BUSY
+    # A token is single-consumer: the repeat poll reports the latched answer
+    # instead of a later STATUS frame (op_done goes back to 5 in this bus).
+    assert sd.poll_op(op) == ASYNC_OK
     assert sd.last_error == MicroSDExpError.OK
 
 
@@ -615,6 +619,233 @@ def test_list_dir_drain_error_is_not_cleared():
     sd = I2CmicroSD(bus)
     assert sd.list_dir("/") == []
     assert sd.last_error == MicroSDExpError.CARD_ERR
+
+
+def _assert_no_file_state(sd, label):
+    """Every piece of file state is cleared, not just the handle flag."""
+    assert not sd._file_open, label
+    assert not sd._append_mode, label
+    assert not sd._read_started, label
+    assert not sd._async_pending, label
+    assert sd._written == 0 and sd._base_written == 0, label
+    assert sd._append_path == "", label
+
+
+def test_poll_op_is_single_consumer():
+    """A finished token latches its answer; a repeat poll reads no STATUS."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=5),
+                               _status_frame(op_done=7)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/LATCH.TXT", op)
+    assert sd.poll_op(op) == ASYNC_OK
+    assert op.complete and op.result == ASYNC_OK
+
+    # A second poll must not read a frame: with STATUS dead it still answers
+    # the latched code instead of ASYNC_IOERR.
+    saved = sd.read_status
+    sd.read_status = lambda: None
+    try:
+        assert sd.poll_op(op) == ASYNC_OK
+        assert sd.poll_op(op) == ASYNC_OK
+    finally:
+        sd.read_status = saved
+
+
+def test_poll_op_latches_failure():
+    """A failed op reports the same error on every poll of its token."""
+    bus = _FakeBus(status_seq=[
+        _status_frame(op_done=5),
+        _status_frame(op_done=6, state=ST_ERROR, error=ST_ERR_OPEN),
+    ])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_read("/MISSING.TXT", op)
+    assert sd.poll_op(op) == ST_ERR_OPEN
+    assert op.complete and op.result == ST_ERR_OPEN
+    assert not sd.file_open and not sd._read_started
+    saved = sd.read_status
+    sd.read_status = lambda: None
+    try:
+        assert sd.poll_op(op) == ST_ERR_OPEN
+    finally:
+        sd.read_status = saved
+
+
+def test_poll_op_status_read_failure_keeps_op_pending():
+    """A failed repeated-START STATUS read leaves the async open pending."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=5),
+                               _status_frame(op_done=6, rx_free=128)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/IOERR.TXT", op)
+    saved = sd.read_status
+    sd.read_status = lambda: None      # the repeated-START read fails here
+    try:
+        assert sd.poll_op(op) == ASYNC_IOERR
+        assert not op.complete
+        assert sd._async_pending and sd.file_open
+    finally:
+        sd.read_status = saved
+    # The next poll sees the real completion and consumes it exactly once.
+    assert sd.poll_op(op) == ASYNC_OK
+    assert op.complete and not sd._async_pending and sd.file_open
+
+
+def test_poll_op_across_op_done_wraparound():
+    """Completion is op_done != baseline, so 0xFF -> 0x00 is a finish."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=0xFF),
+                               _status_frame(op_done=0x00)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/WRAP.TXT", op)
+    assert op.done_before == 0xFF, op.done_before
+    assert sd.poll_op(op) == ASYNC_OK
+    assert op.complete and op.result == ASYNC_OK
+    assert not sd._async_pending  # the wrap counted as a completion, once
+
+
+def test_async_open_read_prime_nack_is_not_success():
+    """A NACKed prime in poll_op leaves no stream and reports a failure."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=4),
+                               _status_frame(op_done=5, tx_avail=8)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_read("/A.TXT", op)
+    bus.nack_cmds = [CMD_READ]
+    assert sd.poll_op(op) == ASYNC_IOERR
+    assert op.complete and op.result == ASYNC_IOERR
+    assert not sd.file_open and not sd._read_started
+    assert sd.last_error == MicroSDExpError.NO_FILE
+    # The module's one open file was released, not left behind.
+    assert any(w[0] == CMD_CLOSE_FLUSH for w in bus.writes)
+
+
+def test_format_mode_is_validated():
+    """Only 0 and 1 reach the wire; a negative mode used to arrive as 0xFF."""
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    bus.writes.clear()
+    for bad in (-1, 2, 255, 1.0, "0", True, None):
+        assert sd.format(bad) is False, bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+        op = AsyncOp()
+        assert sd.begin_format(bad, op) is False, bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+    assert bus.writes == [], "an invalid mode reached the bus"
+
+    sd = I2CmicroSD(_CommitBus())
+    op = AsyncOp()
+    assert sd.begin_format(0, op)
+    assert sd.poll_op(op) == ASYNC_OK
+    assert sd.format(0) is True
+
+
+def test_pin_mode_and_bitbang_pin_are_validated():
+    """Out-of-range modes and unwired bit-bang pins never reach the bus."""
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    bus.writes.clear()
+    for bad in (-1, 5, 255, 1.0, "0", None):
+        assert sd.set_pin_mode(PIN_PB2, bad) is False, bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+    assert bus.writes == [], "an invalid mode reached the bus"
+    assert sd.set_pin_mode(PIN_PB2, 0) is True
+
+    for pin in (PIN_PA0, PIN_PA1, PIN_PA4, 7, 99):
+        assert sd.bitbang_set_mode(pin) is False, pin
+        assert sd.last_error == MicroSDExpError.INVALID, pin
+    for pin in (PIN_PA5, PIN_PB2, PIN_PB3):
+        bus.writes.clear()
+        assert sd.bitbang_set_mode(pin) is True, pin
+        assert bus.writes == [bytes([CMD_BITBANG_SET_MODE, pin])], pin
+
+
+def test_bitbang_clear_and_reboot_report_result():
+    """Both transmit-only commands answer True on ACK and False on NACK."""
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    assert sd.bitbang_clear() is True
+    assert sd.last_error == MicroSDExpError.OK
+    bus.nack_cmds = [CMD_BITBANG_CLEAR]
+    assert sd.bitbang_clear() is False
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+
+    bus.nack_cmds = [CMD_REBOOT]
+    assert sd.reboot() is False
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+    assert sd.reboot() is True
+    assert sd.last_error == MicroSDExpError.OK
+
+
+def test_path_mode_and_read_are_validated():
+    """Embedded NULs, unknown open modes and negative reads are refused."""
+    bus = _FakeBus()
+    sd = I2CmicroSD(bus)
+    bus.writes.clear()
+    for bad in ("BAD\x00NAME.TXT", "/a\x00", "\x00"):
+        assert sd.valid_path(bad) is False, bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+        assert sd.open(bad, "w") is None, bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+    for mode in ("z", "", 1, None):
+        assert sd.open("/OK.TXT", mode) is None, mode
+        assert sd.last_error == MicroSDExpError.INVALID, mode
+    assert bus.writes == [], "an invalid path or mode reached the bus"
+
+    # A negative count is refused before the handle state matters.
+    sd._file_open = True
+    sd._read_started = True
+    for bad in (-1, -255):
+        assert sd.read(bad) == b"", bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+        assert sd.read_now(bad) == b"", bad
+        assert sd.last_error == MicroSDExpError.INVALID, bad
+
+
+def test_state_cleanup_is_centralized():
+    """A closed or failed handle leaves no file state behind, in any path."""
+    sd = I2CmicroSD(_ErrorBus())
+    assert sd.open_read("/X.TXT") is False
+    _assert_no_file_state(sd, "failed open_read")
+
+    # An append handle that is closed.
+    sd = I2CmicroSD(_FakeBus())
+    assert sd.open_append("/APP.TXT")
+    assert sd.close() is True
+    _assert_no_file_state(sd, "closed append")
+
+    # A card error during a read drops the stream with the state.
+    bus = _FakeBus(status_seq=[_status_frame(op_done=1, state=ST_ERROR,
+                                             error=ST_ERR_CARD)])
+    sd = I2CmicroSD(bus)
+    sd._file_open = True
+    sd._read_started = True
+    sd._written = 9
+    assert sd.read(4) == b""
+    assert sd.last_error == MicroSDExpError.CARD_ERR
+    _assert_no_file_state(sd, "card error in read")
+
+    # A module reset and a re-begin release the optimistic state too.
+    sd = I2CmicroSD(_FakeBus())
+    assert sd.open_append("/APP2.TXT")
+    assert sd.reboot() is True
+    _assert_no_file_state(sd, "reboot")
+
+    sd = I2CmicroSD(_FakeBus(status_seq=[_status_frame()]))
+    assert sd.open_append("/APP3.TXT")
+    assert sd.begin()
+    _assert_no_file_state(sd, "begin")
+
+
+def test_legacy_op_result_failure_is_not_success():
+    """A result read that fails after a good op is a failure, not (0, 0)."""
+    sd = I2CmicroSD(_FakeBus())
+    sd._op_done_before = lambda: 3
+    sd._wait_op = lambda *args, **kwargs: 0
+    sd.read_status = lambda: None
+    assert sd._legacy_op(CMD_FILE_SIZE, "/L.TXT", want_result=True) == (103, 0)
+    assert sd.last_error == MicroSDExpError.NO_MODULE
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@
     "circuitpython": {
       "directory": "CircuitPython",
       "repository": "syntax1269/I2C_microSD_Expansion_CircuitPython",
-      "version": "1.0.20",
+      "version": "1.0.21",
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
@@ -23,7 +23,7 @@
     "qwiic_py": {
       "directory": "qwiic_Py",
       "repository": "syntax1269/I2C_microSD_Expansion_Qwiic_Py",
-      "version": "1.0.21",
+      "version": "1.0.22",
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",
@@ -32,7 +32,7 @@
     "micropython": {
       "directory": "MicroPython",
       "repository": "syntax1269/I2C_microSD_Expansion_MicroPython",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "language": "Python",
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v"

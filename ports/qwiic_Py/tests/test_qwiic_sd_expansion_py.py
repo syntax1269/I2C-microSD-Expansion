@@ -1101,5 +1101,318 @@ class TestPinCacheOrder(unittest.TestCase):
         self.assertEqual(dev.pin_mode(pin), 1)
 
 
+class TestAsyncStateConsistency(unittest.TestCase):
+    """One token reports one answer, and a dead handle leaves no state."""
+
+    def test_poll_op_is_single_consumer(self):
+        """A finished token latches its answer; a repeat poll reads no STATUS."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_write("LATCH.TXT", op))
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(op.complete)
+        self.assertEqual(op.result, qwiic_sd_expansion_py.ASYNC_OK)
+
+        # A second poll must not open a STATUS frame: with STATUS NACKed it
+        # still answers the latched code instead of ASYNC_IOERR, and never a
+        # later operation's error.
+        bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_STATUS
+        ]
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        # The NACK is still queued, so neither poll read a frame: a fresh read
+        # would have consumed it and answered ASYNC_IOERR.
+        self.assertEqual(
+            bus.microSDexp.nack_read_cmds,
+            [qwiic_sd_expansion_py.MICROSDEXP_CMD_STATUS],
+        )
+        self.assertTrue(dev.close())
+
+    def test_poll_op_latches_failure(self):
+        """A failed op reports the same error on every poll of its token."""
+        from qwiic_sd_expansion_py import AsyncOp, MICROSDEXP_ERR_OPEN
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_read("MISSING.TXT", op))
+        self.assertEqual(dev.poll_op(op), MICROSDEXP_ERR_OPEN)
+        self.assertTrue(op.complete)
+        self.assertEqual(op.result, MICROSDEXP_ERR_OPEN)
+        self.assertFalse(dev.file_open)
+        self.assertFalse(dev._read_started)
+        bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_STATUS
+        ]
+        self.assertEqual(dev.poll_op(op), MICROSDEXP_ERR_OPEN)
+
+    def test_poll_op_status_read_failure_keeps_op_pending(self):
+        """A failed repeated-START read leaves the async open pending, not open."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_write("IOERR.TXT", op))
+        bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_STATUS
+        ]
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_IOERR)
+        self.assertFalse(op.complete)
+        self.assertTrue(dev._async_pending and dev.file_open)
+        # The next poll sees the real completion and consumes it exactly once.
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(op.complete)
+        self.assertFalse(dev._async_pending)
+        self.assertTrue(dev.file_open)
+        self.assertEqual(dev.write(b"x"), 1)
+        self.assertTrue(dev.close())
+
+    def test_poll_op_across_op_done_wraparound(self):
+        """Completion is op_done != baseline, so 0xFF -> 0x00 is a finish."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        bus.microSDexp._op_done = 0xFF
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_write("WRAP.TXT", op))
+        self.assertEqual(op.done_before, 0xFF)
+        self.assertEqual(bus.microSDexp._op_done, 0x00)  # advanced and wrapped
+        self.assertNotEqual(op.done_before, bus.microSDexp._op_done)
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(op.complete)
+        self.assertEqual(op.result, qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertFalse(dev._async_pending)  # the wrap completed the op, once
+
+    def test_async_open_read_prime_nack_is_not_success(self):
+        """A NACKed prime in poll_op leaves no stream and reports a failure."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("APRIME.TXT"))
+        self.assertEqual(dev.write(b"hello"), 5)
+        self.assertTrue(dev.close())
+
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_read("APRIME.TXT", op))
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_IOERR)
+        self.assertTrue(op.complete)
+        self.assertEqual(op.result, qwiic_sd_expansion_py.ASYNC_IOERR)
+        self.assertFalse(dev.file_open)
+        self.assertFalse(dev._read_started)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
+
+    def test_begin_close_on_append_completes_immediately(self):
+        """An append handle closes without a module op; the token polls OK."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_append("APPEND.TXT"))
+        op = AsyncOp()
+        self.assertTrue(dev.begin_close(op))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertFalse(dev.file_open)
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+
+    def test_format_mode_is_validated(self):
+        """Only 0 and 1 reach the wire; a negative mode used to arrive as 0xFF."""
+        from qwiic_sd_expansion_py import AsyncOp
+
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        before = bus.microSDexp.transactions
+        for bad in (-1, 2, 255, 1.0, "0", True, None):
+            self.assertFalse(dev.format(bad), bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+            op = AsyncOp()
+            self.assertFalse(dev.begin_format(bad, op), bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+        self.assertEqual(bus.microSDexp.transactions, before)  # nothing was sent
+        op = AsyncOp()
+        self.assertTrue(dev.begin_format(0, op))
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(dev.format(0))
+
+    def test_pin_mode_and_bitbang_pin_are_validated(self):
+        """Out-of-range modes and unwired bit-bang pins never reach the bus."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        before = bus.microSDexp.transactions
+        for bad in (-1, 5, 255, 1.0, "0", None):
+            self.assertFalse(
+                dev.set_pin_mode(qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, bad), bad
+            )
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertEqual(bus.microSDexp._pb2_mode, 0)
+
+        for pin in (
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PA0,
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PA1,
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PA4,
+            7,
+            99,
+        ):
+            self.assertFalse(dev.bitbang_set_mode(pin), pin)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, pin
+            )
+        self.assertEqual(bus.microSDexp.transactions, before)
+        for pin in (
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PA5,
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2,
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PB3,
+        ):
+            self.assertTrue(dev.bitbang_set_mode(pin), pin)
+            self.assertEqual(bus.microSDexp._bb_pin, pin)
+
+    def test_bitbang_clear_and_reboot_report_result(self):
+        """Both transmit-only commands answer True on ACK and False on NACK."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.bitbang_buffer(0, b"\x01\x02"))
+        self.assertTrue(dev.bitbang_clear())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(bus.microSDexp._bb_len, 0)
+
+        bus.microSDexp.nack_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_BITBANG_CLEAR
+        ]
+        self.assertFalse(dev.bitbang_clear())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE
+        )
+
+        self.assertTrue(dev.reboot())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_REBOOT]
+        self.assertFalse(dev.reboot())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE
+        )
+
+    def test_path_mode_and_read_are_validated(self):
+        """Embedded NULs, unknown open modes and negative reads are refused."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+
+        before = bus.microSDexp.transactions
+        for bad in ("BAD\x00NAME.TXT", "/a\x00", "\x00"):
+            self.assertFalse(dev.valid_path(bad), bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+            self.assertIsNone(dev.open(bad, "w"), bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+        self.assertFalse(dev.file_open)
+
+        for mode in ("x", "", 1, None):  # only the first char counts; "rw" is "r"
+            self.assertIsNone(dev.open("OK.TXT", mode), mode)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, mode
+            )
+        self.assertFalse(dev.file_open)
+        self.assertEqual(bus.microSDexp.transactions, before)
+
+        self.assertTrue(dev.open_write("OK.TXT"))
+        before = bus.microSDexp.transactions
+        for bad in (-1, -255):
+            # Clear first: the previous call's error must not stand in for the
+            # error this one is supposed to raise.
+            dev.clear_error()
+            self.assertEqual(dev.read(bad), b"", bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+            dev.clear_error()
+            self.assertEqual(dev.read_now(bad), b"", bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
+            )
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertEqual(dev.write(b"AB"), 2)
+        self.assertTrue(dev.close())
+
+    def test_state_cleanup_is_centralized(self):
+        """A closed or failed handle leaves no file state behind, in any path."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+
+        def assert_clean(label):
+            self.assertFalse(dev._file_open, label)
+            self.assertFalse(dev._append_mode, label)
+            self.assertFalse(dev._read_started, label)
+            self.assertFalse(dev._async_pending, label)
+            self.assertEqual((dev._written, dev._base_written), (0, 0), label)
+
+        # A failed synchronous open.
+        self.assertFalse(dev.open_read("NOPE.TXT"))
+        assert_clean("failed open_read")
+
+        # An append handle that is closed.
+        self.assertTrue(dev.open_append("APP.TXT"))
+        self.assertEqual(dev.write(b"x"), 1)
+        self.assertTrue(dev.close())
+        assert_clean("closed append")
+
+        # A card error during a drain drops the stream with the state.
+        self.assertTrue(dev.open_write("CE.TXT"))
+        self.assertEqual(dev.write(b"DATA"), 4)
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("CE.TXT"))
+        bus.microSDexp._state = qwiic_sd_expansion_py.MICROSDEXP_ST_ERROR
+        self.assertEqual(dev.read(4), b"")
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR
+        )
+        assert_clean("card error in read")
+        bus.microSDexp._state = qwiic_sd_expansion_py.MICROSDEXP_ST_IDLE
+
+        # reset_async_state() clears the append mode too, not just the handle.
+        self.assertTrue(dev.open_append("APP2.TXT"))
+        dev.reset_async_state()
+        assert_clean("reset_async_state")
+
+    def test_legacy_op_result_failure_is_not_success(self):
+        """A result read that fails after a good op is a failure, not (0, 0)."""
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("L.TXT", "abc"))
+
+        # The op completes, but its answer frame cannot be read.
+        dev._op_done_before = lambda: 3
+        dev.wait_for_op_complete = lambda *args, **kwargs: 0
+        dev.read_status = lambda: None
+        self.assertEqual(
+            dev._legacy_op(
+                qwiic_sd_expansion_py.MICROSDEXP_CMD_FILE_SIZE, "L.TXT",
+                want_result=True,
+            ),
+            (103, 0),
+        )
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_MODULE
+        )
+        self.assertEqual(dev.file_size_checked("L.TXT"), (False, 0))
+        self.assertEqual(dev.exists_checked("L.TXT"), (False, False))
+
+
 if __name__ == "__main__":
     unittest.main()

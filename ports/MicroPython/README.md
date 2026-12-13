@@ -268,10 +268,13 @@ while microSDexp.poll_op(op) == ASYNC_BUSY:
     do_other_work()
 ```
 
-`begin_*()` submits one command; `poll_op()` performs a single STATUS read.
-`write_now()` / `read_now()` move only what fits right now, and
-`committed_bytes()` reports progress. One async operation may be pending at a
-time.
+`begin_*()` submits one command; `poll_op()` performs a single STATUS read. A
+token is single-consumer: the frame that finishes the operation is latched on
+it, so a second `poll_op()` on the same `AsyncOp` returns the same code and
+reads no further frame, and a failed STATUS read answers `ASYNC_IOERR` with the
+operation still pending. `write_now()` / `read_now()` move only what fits right
+now, and `committed_bytes()` reports progress. One async operation may be
+pending at a time.
 
 ---
 
