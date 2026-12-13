@@ -432,7 +432,9 @@ Non-blocking API
    Perform exactly one STATUS read. Returns ``MICROSDEXP_ASYNC_BUSY`` (-1) while
    the operation is in flight, ``MICROSDEXP_ASYNC_OK`` (0) when it completed, a
    module error code (1..6), or ``MICROSDEXP_ASYNC_IOERR`` (-2) when the STATUS
-   read itself failed.
+   read itself failed. A finished read open answers ``MICROSDEXP_ASYNC_IOERR``
+   too when its first ``READ`` prime is NACKed: the file is closed and
+   ``lastError()`` stays ``NO_FILE``.
 
 .. cpp:function:: size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len)
 .. cpp:function:: size_t I2CmicroSD::readNow(uint8_t *buf, size_t len)

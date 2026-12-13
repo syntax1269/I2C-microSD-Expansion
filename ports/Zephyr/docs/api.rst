@@ -241,7 +241,9 @@ Available with ``CONFIG_MICROSDEXP_ASYNC=y``:
 
 ``microsdexp_poll_op(dev, op)`` makes one STATUS read and returns
 ``MICROSDEXP_ASYNC_BUSY``, ``MICROSDEXP_ASYNC_OK``, ``MICROSDEXP_ASYNC_IOERR``
-or a module error code.
+or a module error code. A finished read open answers ``MICROSDEXP_ASYNC_IOERR``
+when its first ``READ`` prime is NACKed: the file is closed and the error stays
+``MICROSDEXP_NO_FILE``.
 
 ``microsdexp_write_now(dev, buf, len)`` and ``microsdexp_read_now(dev, buf, len)``
 move only what fits right now. Zero means "try again later", not failure.

@@ -4,6 +4,15 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-13
+
+### Fixed
+
+- **A rejected read prime no longer reports a successful async open.** When
+  `beginOpenRead()` completes and the `READ` that primes the stream is NACKed,
+  `pollOp()` returns `MICROSDEXP_ASYNC_IOERR`: it sends `CLOSE_FLUSH`, clears
+  the handle and keeps `NO_FILE`, instead of reporting the open as finished.
+
 ## [0.1.4] - 2026-12-12
 
 ### Fixed

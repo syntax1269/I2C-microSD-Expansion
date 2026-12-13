@@ -440,8 +440,9 @@ sleep.
    result type keeps the two categories apart:
 
    * ``MicroSDExpOpStatus::Busy`` (-1) - still running, poll again later.
-   * ``MicroSDExpOpStatus::IoError`` (-2) - the STATUS read failed; the module
-     did not answer.
+   * ``MicroSDExpOpStatus::IoError`` (-2) - the STATUS read failed (the module
+     did not answer), or a finished ``beginOpenRead()`` could not prime the
+     stream. The handle is then closed and ``lastError()`` stays ``NO_FILE``.
    * ``MicroSDExpOpStatus::Ok`` (0) - the operation finished well.
    * ``MicroSDExpOpStatus::Failed`` (1) - the operation finished with an error;
      ``lastError()`` holds the mapped code (``OPEN_FAIL``, ``CARD_ERR``, ...).
@@ -455,6 +456,10 @@ sleep.
    The module's completion counter is one shot: poll each token once per
    completion. A second poll of the same token reports ``Ok`` or ``Failed``
    again; it does not repeat the operation.
+
+   A read open is only ``Ok`` when its first ``READ`` prime reached the module.
+   A NACKed prime sends ``CLOSE_FLUSH`` and reports ``IoError``, so a later
+   ``read()`` never drains an unprimed stream into a timeout.
 
 .. cpp:enum:: MicroSDExpOpStatus
 

@@ -2048,7 +2048,16 @@ int I2CmicroSD::pollOp(const MicroSDExpOp &op) {
         break;
       case MICROSDEXP_OP_OPEN_READ:
         _baseWritten = st.result;
-        (void)sendCmd(MICROSDEXP_CMD_READ, nullptr, 0, true);  // start the stream
+        if (sendCmd(MICROSDEXP_CMD_READ, nullptr, 0, true) != 0) {
+          // A NACKed prime is not a primed stream. Release the module's one
+          // open file, drop the optimistic handle state and report IoError:
+          // never success for an open that did not finish.
+          (void)sendCmd(MICROSDEXP_CMD_CLOSE_FLUSH, nullptr, 0, true);
+          _fileOpen = false;
+          _readStarted = false;
+          _lastError = MICROSDEXP_NO_FILE;
+          return MICROSDEXP_ASYNC_IOERR;
+        }
         _readStarted = true;
         break;
       case MICROSDEXP_OP_CLOSE:

@@ -4,6 +4,16 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.61] - 2026-12-13
+
+### Fixed
+
+- **A rejected read prime no longer reports a successful async open.** When
+  `beginOpenRead()` completes and the `READ` that primes the stream is NACKed
+  (a bus glitch, or a module still restarting), `pollOp()` now reports
+  `IoError`: it sends `CLOSE_FLUSH`, clears the handle and keeps `NO_FILE`.
+  Before, it reported `Ok` for a handle whose stream was never started.
+
 ## [0.1.60] - 2026-12-13
 
 ### Changed

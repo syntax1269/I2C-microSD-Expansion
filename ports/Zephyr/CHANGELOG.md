@@ -4,6 +4,12 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.5
+
+- A rejected read prime no longer reports a successful async open:
+  `microsdexp_poll_op()` returns `MICROSDEXP_ASYNC_IOERR` when the `READ` that
+  primes the stream is NACKed, sends `CLOSE_FLUSH` and clears the handle.
+
 ## v1.0.4
 
 - A write on a read handle is refused with `MICROSDEXP_INVALID`; no frame is

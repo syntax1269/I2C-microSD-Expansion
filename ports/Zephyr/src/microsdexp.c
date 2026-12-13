@@ -2081,7 +2081,19 @@ int microsdexp_poll_op(struct microsdexp_dev *d, const struct microsdexp_op *op)
 			case MICROSDEXP_OP_OPEN_READ: {
 				d->base_written = st.result;
 				uint8_t cmd = CMD_READ;
-				(void)i2c_write_dt(&d->bus, &cmd, 1);
+				if (i2c_write_dt(&d->bus, &cmd, 1) != 0) {
+					/* A NACKed prime is not a primed stream: release the
+					 * module's one open file, drop the handle state and
+					 * report IoError instead of a successful open.
+					 */
+					uint8_t flush = CMD_CLOSE_FLUSH;
+					(void)i2c_write_dt(&d->bus, &flush, 1);
+					d->file_open = false;
+					d->read_started = false;
+					set_error(d, MICROSDEXP_NO_FILE);
+					UNLOCK(d);
+					return MICROSDEXP_ASYNC_IOERR;
+				}
 				d->read_started = true;
 				break;
 			}
