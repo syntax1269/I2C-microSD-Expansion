@@ -127,6 +127,17 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  conformance:
+    name: Conformance matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the shared matrix
+        run: python tests/conformance/run.py
+
   validate-arduino:
     name: Validate Arduino
     needs: export
@@ -279,6 +290,7 @@ jobs:
     name: Publish distribution repository
     needs:
       - export
+      - conformance
       - validate-arduino
       - validate-circuitpython
       - validate-qwiic
