@@ -10,7 +10,8 @@
 //
 // The handle lives inside its I2CmicroSD instance (or in the shared slot in
 // I2CMICROSD_GLOBAL_STATE builds), so the library never allocates on the heap.
-// One handle per instance: openFile() fills it and the next open replaces it.
+// One handle per instance: openFile() fills it, the next successful open on
+// that instance rebinds it to the new file, and a failed open marks it closed.
 
 #include <stdint.h>
 
@@ -21,14 +22,16 @@ struct MicroSDExpFile {
   bool isOpen() const { return open_ != 0; }
   // Module error code of the last file*() call on this handle (0 = none).
   uint8_t lastError() const { return error_; }
-  // Bytes moved through this handle since it was bound (write) or opened.
-  uint16_t length() const { return len_; }
+  // Bytes moved through this handle since it was bound: accepted writes plus
+  // received reads. 32-bit, so it does not wrap inside a card-sized file.
+  uint32_t length() const { return len_; }
 
   // ---- Library use only ----
   void reset();
   void bind(I2CmicroSD *owner, uint8_t mode);
   void markClosed() { open_ = 0; }
   void setError(uint8_t e) { error_ = e; }
+  void addLength(uint32_t n) { len_ += n; }
   I2CmicroSD *owner() const { return owner_; }
   uint8_t mode() const { return mode_; }
 
@@ -37,7 +40,7 @@ struct MicroSDExpFile {
   uint8_t open_;      // 1 while a file is open through this handle
   uint8_t error_;     // module error code of the last file*() call
   uint8_t mode_;      // 0 = "r", 1 = "w", 2 = "a"
-  uint16_t len_;      // bytes moved through this handle
+  uint32_t len_;      // bytes moved through this handle
   I2CmicroSD *owner_; // instance bound by openFile()
 };
 

@@ -365,18 +365,21 @@ C-style file handle
 
 .. cpp:function:: bool MicroSDExpFile::isOpen() const
 .. cpp:function:: uint8_t MicroSDExpFile::lastError() const
-.. cpp:function:: uint16_t MicroSDExpFile::length() const
+.. cpp:function:: uint32_t MicroSDExpFile::length() const
 
    Read-only view: is a file open through this handle, what module error did the
    last ``file*()`` call report (0 = none), and how many bytes moved through it.
+   ``length()`` counts accepted writes plus received reads since the handle was
+   opened, and it is 32-bit, so it does not wrap inside a card-sized file.
 
 .. cpp:function:: MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode)
 
    ``mode`` is ``"r"``, ``"w"`` or ``"a"`` (case-insensitive, first character
-   only). Returns ``nullptr`` on failure. A second ``openFile()`` on the same
-   instance replaces the first file at the module; the first handle then
-   reports ``isOpen() == false``. Any other mode returns ``nullptr`` with
-   ``lastError() = MICROSDEXP_INVALID``.
+   only). Returns ``nullptr`` on failure, and a failed open marks the handle
+   closed. A successful second ``openFile()`` on the same instance replaces the
+   first file at the module and rebinds the one handle, so a pointer taken
+   before that call now names the new file: treat it as invalid. Any other mode
+   returns ``nullptr`` with ``lastError() = MICROSDEXP_INVALID``.
 
 .. cpp:function:: size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len)
 .. cpp:function:: size_t fileRead(MicroSDExpFile *f, uint8_t *buf, size_t len)
@@ -518,7 +521,7 @@ Build flavors
   translation units, so a sketch-only define still leaves the library sources
   built as the full core. The link succeeds anyway, because the tiny class is a
   subset of the full one, and nothing warns; ``examples/Tiny85_16B`` measures
-  7562 bytes of flash and 170 bytes of SRAM that way, against 4756 / 146 with
+  7650 bytes of flash and 172 bytes of SRAM that way, against 4818 / 148 with
   the flag in the build.
 
 Tiny switches
@@ -553,7 +556,7 @@ whole API and ignores a value set on the command line. Defining the flavor on a
 target without USI, with no transport override, stops the build with an
 ``#error`` naming ``I2CMICROSD_TINY_TRANSPORT_WIRE``. Measured on an ATtiny85
 at 8 MHz internal: ``-DI2CMICROSD_TINY_APPEND=0`` takes
-``examples/Tiny85_16B`` from 4720 to 4478 bytes of flash and from 147 to 122
+``examples/Tiny85_16B`` from 4818 to 4588 bytes of flash and from 148 to 123
 bytes of SRAM, and the pin group costs 284 bytes in a sketch that uses all four
 calls. On an ESP8266 ESP-01s the tiny core on ``Wire`` passes the same 64-byte
 write, read-back and remove sequence, with ``Wire.begin(0, 2)`` called before

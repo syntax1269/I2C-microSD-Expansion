@@ -5,7 +5,7 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.61 | Arduino Library Manager |
+| Arduino | C++ | 0.1.62 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.21 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.22 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.9 | Python package |

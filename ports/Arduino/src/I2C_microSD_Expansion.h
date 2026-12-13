@@ -109,7 +109,8 @@ enum : uint32_t {
 // release: treat the pointer as an opaque token. The instance owns it, so do
 // not delete it, keep a copy of the fields, or use it after close() or after
 // the same instance opens another file. Read state through isOpen(),
-// lastError() and length() instead.
+// lastError() and length() instead; length() counts the bytes this handle
+// moved (accepted writes plus received reads) and is 32-bit.
 
 // ---- Non-blocking API types ----------------------------------------------
 // Name of the operation behind a token. Informational: pollOp() acts on the
@@ -584,7 +585,10 @@ class I2CmicroSD {
 //  * `mode` is the first character of "r", "w" or "a". Any other value
 //    returns nullptr with lastError() = MICROSDEXP_INVALID.
 //  * The handle is single-file by design: a second openFile() on the same
-//    instance closes the first file implicitly at the module.
+//    instance closes the first file implicitly at the module and rebinds the
+//    one handle, so a pointer taken before that call now names the new file.
+//    Treat such a pointer as invalid. A failed second open marks the handle
+//    closed, and it then reports isOpen() == false.
 extern "C" {
 MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode);  // "r" | "w" | "a"
 size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len);

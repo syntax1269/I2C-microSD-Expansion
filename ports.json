@@ -6,7 +6,7 @@
     "arduino": {
       "directory": "Arduino",
       "repository": "syntax1269/I2C-microSD-Expansion_Arduino",
-      "version": "0.1.61",
+      "version": "0.1.62",
       "language": "C++",
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v"

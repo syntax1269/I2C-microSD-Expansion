@@ -34,14 +34,14 @@ application.
 | ESP8266 | Default | ~31 KB with web stack | ~279 KB with web stack | depends on the sketch |
 | RP2040 (Pico) | Default | ~41 KB with SDK | ~4 KB | megabytes |
 | SAMD21 | Default | ~3.5 KB | ~13 KB | ~29 KB SRAM |
-| ATtiny85 | `Tinyi2cStorage` | 147 B with the example | ~4.6 KB with the example | 365 B SRAM, ~3.4 KB flash |
+| ATtiny85 | `Tinyi2cStorage` | 148 B with the example | ~4.8 KB with the example | 364 B SRAM, ~3.4 KB flash |
 
 The ATtiny85 row is the tightest real case: an 8 KB part running the example
-with 365 bytes of SRAM left. That is why the Tiny flavor exists, and why it is a
+with 364 bytes of SRAM left. That is why the Tiny flavor exists, and why it is a
 separate reduced implementation rather than the full core with pieces switched
 off. Two switches in the config header tune it per sketch:
-`-DI2CMICROSD_TINY_APPEND=0` drops `openAppend()` and the append helpers (4720
-to 4478 bytes of flash, 147 to 122 bytes of SRAM on the example), and
+`-DI2CMICROSD_TINY_APPEND=0` drops `openAppend()` and the append helpers (4818
+to 4588 bytes of flash, 148 to 123 bytes of SRAM on the example), and
 `-DI2CMICROSD_TINY_PINS=1` adds expansion-pin control for 284 bytes in a sketch
 that uses all four calls. On the same part, a sketch that logs DS18B20 readings
 and drives a 128×64 status display builds at 7932 bytes, which only the reduced

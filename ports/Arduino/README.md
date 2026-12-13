@@ -513,7 +513,7 @@ go in the same build property as the flavor flag, e.g.
 same reduced file core, 8.3 names and 16-byte chunks run on `Wire`, which is what
 a board with no USI has. The header picks the include and the implementation
 picks the object, so nothing in the sketch changes. Built that way for an Uno,
-`Tiny85_16B` measures 7094 bytes of flash and 341 bytes of SRAM; the full and
+`Tiny85_16B` measures 7204 bytes of flash and 342 bytes of SRAM; the full and
 minimal builds remain the usual choice there, because the tiny core is for when
 flash and SRAM matter more than the rest of the API.
 
@@ -529,8 +529,8 @@ switches exist only in the Tiny flavor: a full or minimal build always has the
 whole API and ignores a value set on the command line.
 
 Measured on an ATtiny85 at 8 MHz internal: `-DI2CMICROSD_TINY_APPEND=0` takes
-the `Tiny85_16B` example from 4720 to 4478 bytes of flash and from 147 to
-122 bytes of SRAM; the pin group costs 284 bytes in a sketch that sets a mode,
+the `Tiny85_16B` example from 4818 to 4588 bytes of flash and from 148 to
+123 bytes of SRAM; the pin group costs 284 bytes in a sketch that sets a mode,
 drives a pin, writes a PWM duty and saves the configuration (1262 → 1546 bytes),
 and nothing when it is left off. `examples/Tiny85_16B` ships with the defaults.
 
@@ -576,8 +576,8 @@ Measured on an ATtiny85 at 8 MHz internal with `examples/Tiny85_16B`:
 
 | `Tinyi2cStorage` defined | Flash | SRAM | Driver in the image |
 |---|---|---|---|
-| for the whole build (`--build-property`) | 4720 B (57%) | 147 B | TinyWireM (`USI_TWI`) |
-| in the sketch only | 7536 B (91%) | 171 B | `Wire` (`TwoWire`) |
+| for the whole build (`--build-property`) | 4818 B (58%) | 148 B | TinyWireM (`USI_TWI`) |
+| in the sketch only | 7650 B (93%) | 172 B | `Wire` (`TwoWire`) |
 
 The sketch-only image also contains `I2CmicroSD::readCapabilitiesRaw()` and the
 rest of the full core and calls `TwoWire`; the whole-build image contains
@@ -594,7 +594,7 @@ arduino-cli compile -b ATTinyCore:avr:attinyx5:chip=85,clock=8internal \
 ```
 
 A `build_opt.h` in the sketch folder is not a substitute: it is applied to the
-sketch's translation unit and produces the same 7536-byte `Wire` build. The
+sketch's translation unit and produces the same 7650-byte `Wire` build. The
 define has to reach `I2C_microSD_Expansion.cpp` and
 `I2C_microSD_Expansion_Tiny.cpp` as well as the `.ino`.
 
@@ -678,10 +678,12 @@ keep both instances on one call site/task (see the intro note above).
 
 `activeFile()` returns the handle owned by an instance. The handle is opaque:
 its layout lives in `src/detail/MicroSDExpFile.h`, the instance owns it, and
-`isOpen()`, `lastError()` and `length()` are the only supported reads. The
-C-style `openFile()` and `fileWrite()`/`fileRead()`/`fileClose()` helpers are
-unchanged, and they now document who owns the pointer and how long it stays
-valid.
+`isOpen()`, `lastError()` and `length()` are the only supported reads.
+`length()` reports the bytes the handle moved — accepted writes plus received
+reads — as a 32-bit count. There is one handle per instance: a second
+`openFile()` on the same instance closes the first file at the module and
+rebinds that handle, so treat a pointer taken before the call as invalid. A
+failed `openFile()` marks the handle closed.
 
 For memory-constrained single-instance AVR builds, define
 `I2CMICROSD_GLOBAL_STATE=1` before including the library (or pass

@@ -26,8 +26,8 @@
    BUILD SWITCHES
      The flavor itself needs -DTinyi2cStorage for the whole build. Two switches
      change what it compiles: -DI2CMICROSD_TINY_APPEND=0 drops openAppend() and
-     the append helpers (this sketch uses neither: 4478 bytes of flash and 122
-     bytes of SRAM instead of 4720 / 147), and -DI2CMICROSD_TINY_PINS=1 adds
+     the append helpers (this sketch uses neither: 4588 bytes of flash and 123
+     bytes of SRAM instead of 4818 / 148), and -DI2CMICROSD_TINY_PINS=1 adds
      expansion-pin control. See the README's "Tiny build switches".
 
    WHY 16-BYTE CHUNKS
