@@ -49,7 +49,30 @@ The record covers all seven host libraries at these versions:
 Versions released after this table have not yet been through the bench. The
 table names the last set that was: releases after it are covered by their own
 port test suites, which is a compile and mock gate, not hardware evidence, until
-a bench run adds them here.
+a bench run adds them here. The Arduino port at 0.1.62 is the first of them; see
+the wave bench below.
+
+## Wave bench — Arduino 0.1.62
+
+The 0.1.60+ wave changed the async file state, the file-handle view and the
+read-prime handling in the Arduino, ESP-IDF, Zephyr, CircuitPython, Qwiic Python
+and MicroPython ports. The Arduino port at 0.1.62 was benched on 13 December
+2026 on the ESP32 harness (SDA GPIO21, SCL GPIO22, 400 kHz) against a bridge at
+firmware `v18.12.86` with a FAT16 card:
+
+| Measure | Result |
+|---|---|
+| Bench checks | 32 passed, 0 failed |
+| 64 KiB round trip | CRC32 `D660AF09`, 0 mismatches, 2,794 ms to write |
+| Bridge banner | `v18.12.86` |
+| Capabilities frame | rev 2, firmware 18.12.86, featuresA `00000900`, featuresB `00000400` |
+| Card | FAT16, 3,862,528 sectors |
+
+The run covers the module identity, the card and volume read, a 64 KiB write
+and read back with a matching CRC, directory listings, the error surface, the
+pin, ADC, temperature and clock calls, and a recovered listing after a refused
+open. The other six ports have no bench run at their wave versions yet. ESPHome
+did not change in this wave, so the table above still covers it at 0.1.2.
 
 ## Evidence index
 
