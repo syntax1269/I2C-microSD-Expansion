@@ -46,6 +46,11 @@ The record covers all seven host libraries at these versions:
 | Zephyr | 1.0.4 |
 | ESPHome | 0.1.2 |
 
+Versions released after this table have not yet been through the bench. The
+table names the last set that was: releases after it are covered by their own
+port test suites, which is a compile and mock gate, not hardware evidence, until
+a bench run adds them here.
+
 ## Evidence index
 
 Each port's repository holds the suite that produced its result. The suites
