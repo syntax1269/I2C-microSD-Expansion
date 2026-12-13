@@ -89,15 +89,7 @@ I2CmicroSD::I2CmicroSD()
       _wireErrLast(0),
       _baseWritten(0),
       _written(0) {
-#if !I2CMICROSD_GLOBAL_STATE
-  _activeFile.open = 0;
-  _activeFile.error = 0;
-  _activeFile.mode = 0;
-  _activeFile._pad = 0;
-  _activeFile.len = 0;
-  _activeFile.dummy = 0;
-  _activeFile.microSDexp = nullptr;
-#endif
+  _activeFile.reset();
 }
 
 bool I2CmicroSD::begin(uint8_t address) {
@@ -138,6 +130,24 @@ bool I2CmicroSD::begin(uint8_t address) {
 bool I2CmicroSD::begin(uint8_t address, uint32_t clockHz) {
   (void)clockHz;
   return begin(address);
+}
+
+// The handle is private state: sketches get the pointer from openFile() and
+// must not read or write its fields (see src/detail/MicroSDExpFile.h).
+void MicroSDExpFile::reset() {
+  open_ = 0;
+  error_ = 0;
+  mode_ = 0;
+  len_ = 0;
+  owner_ = nullptr;
+}
+
+void MicroSDExpFile::bind(I2CmicroSD *owner, uint8_t mode) {
+  open_ = 1;
+  error_ = 0;
+  mode_ = mode;
+  len_ = 0;
+  owner_ = owner;
 }
 
 MicroSDExpFile *I2CmicroSD::activeFile() {
@@ -797,39 +807,37 @@ extern "C" MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char 
   }
   if (!ok) return nullptr;
   MicroSDExpFile *f = b->activeFile();
-  f->open = 1;
-  f->error = 0;
-  f->mode = mCode;
-  f->_pad = 0;
-  f->len = 0;
-  f->dummy = 0;
-  f->microSDexp = b;
+  f->bind(b, mCode);
   return f;
 }
 
 extern "C" size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len) {
-  if (!f || !f->open || !f->microSDexp) return 0;
-  size_t n = f->microSDexp->write(buf, len);
-  f->error = (n == len) ? 0 : (uint8_t)f->microSDexp->lastError();
+  if (!f || !f->isOpen() || !f->owner()) return 0;
+  I2CmicroSD *dev = f->owner();
+  size_t n = dev->write(buf, len);
+  f->setError((n == len) ? 0 : (uint8_t)dev->lastError());
   return n;
 }
 
 extern "C" size_t fileRead(MicroSDExpFile *f, uint8_t *buf, size_t len) {
-  if (!f || !f->open || !f->microSDexp) return 0;
-  size_t n = f->microSDexp->read(buf, len);
-  f->error = (uint8_t)f->microSDexp->lastError();
+  if (!f || !f->isOpen() || !f->owner()) return 0;
+  I2CmicroSD *dev = f->owner();
+  size_t n = dev->read(buf, len);
+  f->setError((uint8_t)dev->lastError());
   return n;
 }
 
 extern "C" bool fileSync(MicroSDExpFile *f) {
-  if (!f || !f->open || !f->microSDexp) return false;
-  return f->microSDexp->sync();
+  if (!f || !f->isOpen() || !f->owner()) return false;
+  return f->owner()->sync();
 }
 
 extern "C" bool fileClose(MicroSDExpFile *f) {
-  if (!f || !f->open || !f->microSDexp) return false;
-  bool ok = f->microSDexp->close();
-  f->open = 0;
+  if (!f || !f->isOpen() || !f->owner()) return false;
+  I2CmicroSD *dev = f->owner();
+  bool ok = dev->close();
+  f->setError((uint8_t)dev->lastError());
+  f->markClosed();
   return ok;
 }
 

@@ -10,6 +10,9 @@
 #include <Arduino.h>
 #include "protocol.h"
 #include "I2C_microSD_Expansion_Config.h"
+// Private layout of the file handle. Included for the per-instance storage in
+// I2CmicroSD only; nothing here is part of the public contract.
+#include "detail/MicroSDExpFile.h"
 
 // ---- Transport ------------------------------------------------------------
 // The flavor names the transport, because the tiny core drives the bus through
@@ -102,27 +105,15 @@ enum : uint32_t {
 #endif  // !Tinyi2cStorage
 
 // File handle returned by openFile(). One active file per I2CmicroSD instance.
-// Declared before the host class so it can be held as a per-instance member.
-class I2CmicroSD;  // forward declaration for the owner pointer
-
-struct MicroSDExpFile {
-  uint8_t  open;
-  uint8_t  error;
-  uint8_t  mode;  // 0 = "r", 1 = "w", 2 = "a"
-  uint8_t  _pad;
-  uint16_t len;
-  int8_t   dummy;  // alignment padding
-  I2CmicroSD *microSDexp;
-};
+// The layout is private (src/detail/MicroSDExpFile.h) and may change in any
+// release: treat the pointer as an opaque token. The instance owns it, so do
+// not delete it, keep a copy of the fields, or use it after close() or after
+// the same instance opens another file. Read state through isOpen(),
+// lastError() and length() instead.
 
 // ---- Non-blocking API types ----------------------------------------------
-// A token returned by a begin*() call; pass it to pollOp() from loop().
-struct MicroSDExpOp {
-  uint8_t doneBefore;   // opDone captured before the command was submitted
-  uint8_t kind;         // one of MICROSDEXP_OP_* (informational)
-  uint8_t reserved[2];
-};
-
+// Name of the operation behind a token. Informational: pollOp() acts on the
+// token itself, never on this value.
 typedef enum {
   MICROSDEXP_OP_NONE = 0,
   MICROSDEXP_OP_OPEN_WRITE,
@@ -132,13 +123,53 @@ typedef enum {
   MICROSDEXP_OP_QUERY
 } MicroSDExpOpKind;
 
-// pollOp() result. 0 = completed OK, 1..6 = module error (MICROSDEXP_ERR_*),
-// -1 = still busy, -2 = STATUS read failed (I2C error).
-typedef enum {
-  MICROSDEXP_ASYNC_IOERR = -2,
-  MICROSDEXP_ASYNC_BUSY = -1,
-  MICROSDEXP_ASYNC_OK = 0
-} MicroSDExpAsync;
+/// A token returned by a begin*() call; pass it to pollOp() from loop().
+///
+/// The caller owns the storage (declare it once, outside loop()) but not the
+/// contents: only the library writes the token, so a sketch cannot forge or
+/// retarget an operation. kind() reports which operation the token names.
+/// A token stays valid until the operation completes or the instance is
+/// re-begun; polling a token twice is not the supported pattern, because
+/// pollOp() is a single-consumer read of a one-shot status counter.
+class MicroSDExpOp {
+ public:
+  MicroSDExpOp() = default;
+  /// Operation named by this token, or MICROSDEXP_OP_NONE when unused.
+  MicroSDExpOpKind kind() const { return (MicroSDExpOpKind)_kind; }
+
+ private:
+  friend class I2CmicroSD;
+  // Library-only: stamp the token the moment a command is accepted.
+  void set(uint8_t doneBefore, uint8_t kind) {
+    _doneBefore = doneBefore;
+    _kind = kind;
+    _reserved[0] = 0;
+    _reserved[1] = 0;
+  }
+  uint8_t _doneBefore = 0;  // STATUS opDone captured before the submit
+  uint8_t _kind = MICROSDEXP_OP_NONE;
+  uint8_t _reserved[2] = {0, 0};
+};
+
+/// Result of one pollOp() STATUS read.
+///
+/// The values are disjoint: BUSY and IOERR report the poll itself, one of OK
+/// or FAILED reports the operation. A module error code is never returned
+/// here; after FAILED, lastError() carries the mapped code.
+enum class MicroSDExpOpStatus : int8_t {
+  Busy = -1,    ///< Not finished; call pollOp() again on a later pass.
+  IoError = -2, ///< The STATUS read failed; the module did not answer.
+  Ok = 0,       ///< The operation finished and the module reported success.
+  Failed = 1    ///< The operation finished with an error; see lastError().
+};
+
+// Names from the earlier int-returning pollOp(). They alias the enum values
+// above, so a sketch that compares against them still compiles and reads the
+// same. New code should use the MicroSDExpOpStatus enumerators.
+constexpr MicroSDExpOpStatus MICROSDEXP_ASYNC_BUSY = MicroSDExpOpStatus::Busy;
+constexpr MicroSDExpOpStatus MICROSDEXP_ASYNC_IOERR = MicroSDExpOpStatus::IoError;
+constexpr MicroSDExpOpStatus MICROSDEXP_ASYNC_OK = MicroSDExpOpStatus::Ok;
+constexpr MicroSDExpOpStatus MICROSDEXP_ASYNC_FAILED = MicroSDExpOpStatus::Failed;
 
 // Main host class. One instance per module on the I2C bus. By default every
 // instance owns its file handle and I/O buffer, so multiple modules can be
@@ -220,26 +251,77 @@ class I2CmicroSD {
   // ---- File core ----
   // Present in every build. The tiny flavor can drop append with
   // -DI2CMICROSD_TINY_APPEND=0 (see the switches in the config header).
-  bool openWrite(const char *path);   // create/truncate and open for write
-  bool openRead(const char *path);    // open for read
+  //
+  // Path rules for every call below: NUL-terminated, 1..I2CMICROSD_PATH_MAX-1
+  // bytes, no embedded NUL, not empty. A path that breaks them fails with
+  // false and MICROSDEXP_INVALID before anything reaches the bus.
+
+  /// Create or truncate `path` and open it for writing.
+  /// @return true when the module opened the file; false otherwise, with
+  ///         lastError() set (OPEN_FAIL, CARD_ERR, NO_CARD, NO_MODULE).
+  /// @post On success fileOpen() is true and a previous handle is replaced.
+  bool openWrite(const char *path);
+  /// Open an existing `path` for reading. Fails with OPEN_FAIL when it is
+  /// missing; the module does not create it.
+  bool openRead(const char *path);
 #if I2CMICROSD_TINY_APPEND
-  // Append mode commits each chunk as its own operation; a multi-chunk
-  // call is not transactional and can leave a committed prefix on failure.
+  /// Open `path` for append, creating it when it does not exist.
+  /// Append mode commits each chunk as its own operation; a multi-chunk call
+  /// is not transactional and can leave a committed prefix on failure.
   bool openAppend(const char *path);
 #endif
+
+  /// Write `len` bytes from `buf` to the open write handle.
+  ///
+  /// Blocks (polls STATUS) until the bytes are accepted or the timeout
+  /// expires, so it may take several milliseconds per chunk.
+  /// @param len bytes to send; `len == 0` is a success that moves nothing
+  ///        and returns 0. A NULL `buf` with a nonzero `len` fails with
+  ///        MICROSDEXP_INVALID.
+  /// @return bytes accepted, `0` on failure. A short count is a partial
+  ///         write: the returned bytes are already in the module and the
+  ///         rest are not sent. Check the count, not only lastError().
+  /// @pre A write handle is open (openWrite()); not a read or append handle.
   size_t write(const uint8_t *buf, size_t len);
+
+  /// Read up to `len` bytes from the open read handle into `buf`.
+  ///
+  /// Blocks on STATUS like write().
+  /// @param len bytes wanted; `len == 0` returns 0 and moves nothing.
+  /// @return bytes read, `0` at end of file, on a NULL buffer, or on error
+  ///         (see lastError()). A short count is a normal partial read, not a
+  ///         failure: call again to continue.
+  /// @pre A read handle is open (openRead()).
   size_t read(uint8_t *buf, size_t len);
-  bool sync();                        // wait until all writes are committed to card
-  bool close();                       // close the open file
+
+  /// Wait until every byte written so far is committed to the card.
+  /// @return true when the module reports the commit complete.
+  /// @pre A write handle is open.
+  bool sync();
+
+  /// Close the open file. For an append handle this is a no-op success:
+  /// each chunk was already committed and closed on the module.
+  /// @post File state is cleared, so write()/read() report NO_FILE after it.
+  bool close();
 
   // One-shot helpers: open, write, commit and close in a single call. The
   // text forms take a NUL-terminated string (no length argument needed).
   // Streaming stays available through openWrite/openAppend/write/read/close.
-  bool writeText(const char *path, const char *text);   // create/truncate
+  // `len == 0` succeeds: the file is created or truncated and left empty.
+
+  /// Create or truncate `path`, write `text`, commit and close.
+  /// @pre `text` is a NUL-terminated string, not NULL.
+  bool writeText(const char *path, const char *text);
+  /// Create or truncate `path`, write `len` bytes, commit and close.
+  /// @return false on any failure; the file may then hold a partial prefix.
   bool writeFile(const char *path, const uint8_t *data, size_t len);
 #if I2CMICROSD_TINY_APPEND
-  bool appendText(const char *path, const char *text);  // whole row if it fits one chunk
-  // Appends chunk by chunk; returns false on failure, possibly after a prefix.
+  /// Append `text` to `path` (created when missing), then close.
+  /// Only whole rows that fit one chunk are guaranteed on failure paths.
+  bool appendText(const char *path, const char *text);
+  /// Append `len` bytes to `path`, one chunk per APPEND operation.
+  /// @return false on failure, possibly after an already-committed prefix:
+  ///         a multi-chunk append is not transactional.
   bool appendFile(const char *path, const uint8_t *data, size_t len);
 #endif
 
@@ -370,8 +452,12 @@ class I2CmicroSD {
   void diagnostics(Print &out);
 #endif
   bool fileOpen() const;
-  // Handle used by openFile()/fileWrite()/fileRead()/fileClose(). Points at
-  // this instance's active file (the shared handle in GLOBAL_STATE builds).
+  /// Advanced: this instance's active file handle.
+  ///
+  /// The handle belongs to the instance and is opaque: the C-style
+  /// openFile()/fileWrite()/fileRead()/fileSync()/fileClose() helpers are the
+  /// supported way to use it. Prefer those helpers, or the streaming calls on
+  /// this class. Never delete the pointer or read its fields.
   MicroSDExpFile *activeFile();
 #if !I2CMICROSD_NO_ASYNC
   // ---- Non-blocking API (never sleeps; call from loop) --------------------
@@ -382,7 +468,18 @@ class I2CmicroSD {
   bool beginClose(MicroSDExpOp &op);
   bool beginFormat(uint8_t mode, MicroSDExpOp &op);
   bool beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op);
-  int  pollOp(const MicroSDExpOp &op);
+  /// One STATUS read for the operation `op` names. Never sleeps.
+  ///
+  /// @param op token from a begin*() call on this instance
+  /// @return Busy while the module still runs the operation, IoError when the
+  ///         STATUS read failed, Ok when it finished well, Failed when it
+  ///         finished with an error (lastError() then holds the mapped code)
+  /// @pre `op` came from a successful begin*() on this instance and no other
+  ///      async operation was submitted since.
+  /// @note Call it once per completion. The module's opDone counter is one
+  ///       shot, so a second poll of the same token reports Ok or Failed
+  ///       again rather than restarting the operation.
+  MicroSDExpOpStatus pollOp(const MicroSDExpOp &op);
   // Move only what the module can accept right now (no waiting).
   size_t writeNow(const uint8_t *buf, size_t len);
   size_t readNow(uint8_t *buf, size_t len);
@@ -468,7 +565,26 @@ class I2CmicroSD {
   bool appendChunk(const uint8_t *data, size_t len);
 };
 
-// C-style file API (mirrors Arduino File pattern).
+// ---- C-style file API (Arduino File pattern) ------------------------------
+// A thin convenience layer for sketches that prefer C calls to member calls.
+// It adds no state and no heap use: every function acts on the handle the
+// I2CmicroSD instance already owns.
+//
+// Ownership and lifetime:
+//  * The instance owns the handle. These calls never allocate or free, and the
+//    caller must not delete the pointer.
+//  * openFile() returns nullptr on failure and otherwise marks the handle
+//    open. Keep the pointer only until fileClose(), the next openFile() on the
+//    same instance, or begin()/reboot() on that instance, whichever comes
+//    first; after that the pointer may name a different file.
+//  * Pass the same instance to openFile() that the pointer came from. A handle
+//    used with a different instance reports 0 / false.
+//  * A write returns the bytes accepted; a short count is a partial write, not
+//    a complete one. fileRead() returns 0 at end of file.
+//  * `mode` is the first character of "r", "w" or "a". Any other value
+//    returns nullptr with lastError() = MICROSDEXP_INVALID.
+//  * The handle is single-file by design: a second openFile() on the same
+//    instance closes the first file implicitly at the module.
 extern "C" {
 MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode);  // "r" | "w" | "a"
 size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len);

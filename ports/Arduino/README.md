@@ -676,8 +676,12 @@ MicroSDExpFile *fb = openFile(&moduleB, "B.TXT", "w");
 This independence is about state, not concurrency: the library has no locks, so
 keep both instances on one call site/task (see the intro note above).
 
-`activeFile()` returns the handle owned by an instance. The C-style `openFile()`
-and `fileWrite()`/`fileRead()`/`fileClose()` helpers are unchanged.
+`activeFile()` returns the handle owned by an instance. The handle is opaque:
+its layout lives in `src/detail/MicroSDExpFile.h`, the instance owns it, and
+`isOpen()`, `lastError()` and `length()` are the only supported reads. The
+C-style `openFile()` and `fileWrite()`/`fileRead()`/`fileClose()` helpers are
+unchanged, and they now document who owns the pointer and how long it stays
+valid.
 
 For memory-constrained single-instance AVR builds, define
 `I2CMICROSD_GLOBAL_STATE=1` before including the library (or pass
@@ -743,9 +747,9 @@ void setup() {
 void loop() {
   static bool opened = false;
   if (!opened) {
-    int r = microSDexp.pollOp(op);
+    MicroSDExpOpStatus r = microSDexp.pollOp(op);
     if (r == MICROSDEXP_ASYNC_BUSY) return;   // try again next pass
-    if (r != MICROSDEXP_ASYNC_OK) { /* handle error */ }
+    if (r != MICROSDEXP_ASYNC_OK) { /* handle error: lastError() */ }
     opened = true;
   }
   // Move only what the module can accept right now (0 = try again later).
@@ -753,6 +757,17 @@ void loop() {
   ...
 }
 ```
+
+`pollOp()` returns a `MicroSDExpOpStatus`, not an `int`: `Busy`, `IoError`,
+`Ok` or `Failed`. The token and the poll result keep their categories apart, so
+a module error code cannot be mistaken for "busy". After `Failed`, read
+`lastError()` for the code. The older `MICROSDEXP_ASYNC_*` names still work and
+alias the same values.
+
+`MicroSDExpOp` is a token the library fills: declare it once, pass it by
+reference, and read `op.kind()` if you want to know which operation it names.
+The module's completion counter is one shot, so poll each token once per
+completion.
 
 `writeNow()` / `readNow()` return the bytes actually moved in this call — zero
 means "would block", not failure. Use `committedBytes()` to know when pushed

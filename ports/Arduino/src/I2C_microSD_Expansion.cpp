@@ -59,15 +59,25 @@ I2CmicroSD::I2CmicroSD()
   for (int i = 0; i < 8; i++) {
     _pinLastMode[i] = 0xFF;  // 0xFF = "unknown"; first real apply is never a no-op
   }
-#if !I2CMICROSD_GLOBAL_STATE
-  _activeFile.open = 0;
-  _activeFile.error = 0;
-  _activeFile.mode = 0;
-  _activeFile._pad = 0;
-  _activeFile.len = 0;
-  _activeFile.dummy = 0;
-  _activeFile.microSDexp = nullptr;
-#endif
+  _activeFile.reset();
+}
+
+// The handle is private state: sketches get the pointer from openFile() and
+// must not read or write its fields (see src/detail/MicroSDExpFile.h).
+void MicroSDExpFile::reset() {
+  open_ = 0;
+  error_ = 0;
+  mode_ = 0;
+  len_ = 0;
+  owner_ = nullptr;
+}
+
+void MicroSDExpFile::bind(I2CmicroSD *owner, uint8_t mode) {
+  open_ = 1;
+  error_ = 0;
+  mode_ = mode;
+  len_ = 0;
+  owner_ = owner;
 }
 
 MicroSDExpFile *I2CmicroSD::activeFile() {
@@ -1663,39 +1673,37 @@ extern "C" MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char 
   }
   if (!ok) return nullptr;
   MicroSDExpFile *f = b->activeFile();
-  f->open = 1;
-  f->error = 0;
-  f->mode = mCode;
-  f->_pad = 0;
-  f->len = 0;
-  f->dummy = 0;
-  f->microSDexp = b;
+  f->bind(b, mCode);
   return f;
 }
 
 extern "C" size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len) {
-  if (!f || !f->open || !f->microSDexp) return 0;
-  size_t n = f->microSDexp->write(buf, len);
-  f->error = (n == len) ? 0 : (uint8_t)f->microSDexp->lastError();
+  if (!f || !f->isOpen() || !f->owner()) return 0;
+  I2CmicroSD *dev = f->owner();
+  size_t n = dev->write(buf, len);
+  f->setError((n == len) ? 0 : (uint8_t)dev->lastError());
   return n;
 }
 
 extern "C" size_t fileRead(MicroSDExpFile *f, uint8_t *buf, size_t len) {
-  if (!f || !f->open || !f->microSDexp) return 0;
-  size_t n = f->microSDexp->read(buf, len);
-  f->error = (uint8_t)f->microSDexp->lastError();
+  if (!f || !f->isOpen() || !f->owner()) return 0;
+  I2CmicroSD *dev = f->owner();
+  size_t n = dev->read(buf, len);
+  f->setError((uint8_t)dev->lastError());
   return n;
 }
 
 extern "C" bool fileSync(MicroSDExpFile *f) {
-  if (!f || !f->open || !f->microSDexp) return false;
-  return f->microSDexp->sync();
+  if (!f || !f->isOpen() || !f->owner()) return false;
+  return f->owner()->sync();
 }
 
 extern "C" bool fileClose(MicroSDExpFile *f) {
-  if (!f || !f->open || !f->microSDexp) return false;
-  bool ok = f->microSDexp->close();
-  f->open = 0;
+  if (!f || !f->isOpen() || !f->owner()) return false;
+  I2CmicroSD *dev = f->owner();
+  bool ok = dev->close();
+  f->setError((uint8_t)dev->lastError());
+  f->markClosed();
   return ok;
 }
 
@@ -1936,9 +1944,7 @@ bool I2CmicroSD::submitOpenCmd(uint8_t cmd, const char *path,
   _lastError = normalizeWire(err);
   if (err != 0) return false;
 
-  op.doneBefore = db;
-  op.kind = kind;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.set(db, kind);
   _asyncPending = true;
   _appendMode = false;
   _readStarted = false;
@@ -1969,9 +1975,7 @@ bool I2CmicroSD::beginClose(MicroSDExpOp &op) {
   if (!readOpDone(db)) return false;
   uint8_t err = sendCmd(MICROSDEXP_CMD_CLOSE_FLUSH, nullptr, 0, true);
   if (err != 0) { _lastError = normalizeWire(err); return false; }
-  op.doneBefore = db;
-  op.kind = MICROSDEXP_OP_CLOSE;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.set(db, MICROSDEXP_OP_CLOSE);
   _asyncPending = true;
   return true;
 }
@@ -1983,9 +1987,7 @@ bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
   uint8_t m = mode;
   uint8_t err = sendCmd(MICROSDEXP_CMD_FORMAT, &m, 1, true);
   if (err != 0) { _lastError = normalizeWire(err); return false; }
-  op.doneBefore = db;
-  op.kind = MICROSDEXP_OP_FORMAT;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.set(db, MICROSDEXP_OP_FORMAT);
   _asyncPending = true;
   return true;
 }
@@ -1996,28 +1998,28 @@ bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op) {
   if (!readOpDone(db)) return false;
   if (path && path[0] != '\0' && !submitFilename(path)) return false;
   if (sendCmd(cmd, nullptr, 0, true) != 0) return false;
-  op.doneBefore = db;
-  op.kind = MICROSDEXP_OP_QUERY;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.set(db, MICROSDEXP_OP_QUERY);
   _asyncPending = true;
   return true;
 }
 
-int I2CmicroSD::pollOp(const MicroSDExpOp &op) {
+MicroSDExpOpStatus I2CmicroSD::pollOp(const MicroSDExpOp &op) {
   StatusFrame st;
-  if (!readStatus(st)) return MICROSDEXP_ASYNC_IOERR;
-  if (st.opDone == op.doneBefore) return MICROSDEXP_ASYNC_BUSY;
-  if (!_asyncPending) return (int)st.error;  // completion already applied
+  if (!readStatus(st)) return MicroSDExpOpStatus::IoError;
+  if (st.opDone == op._doneBefore) return MicroSDExpOpStatus::Busy;
+  if (!_asyncPending) {  // completion already applied by an earlier poll
+    return (st.error == 0) ? MicroSDExpOpStatus::Ok : MicroSDExpOpStatus::Failed;
+  }
   _asyncPending = false;
   if (st.error != 0 &&
-      (op.kind == MICROSDEXP_OP_OPEN_WRITE || op.kind == MICROSDEXP_OP_OPEN_READ)) {
+      (op._kind == MICROSDEXP_OP_OPEN_WRITE || op._kind == MICROSDEXP_OP_OPEN_READ)) {
     // submitOpenCmd() set _fileOpen optimistically at submission time. An OPEN
     // that fails at completion must not leave a phantom file behind, and an
     // OPEN_READ must not prime a stream on a file the module never opened.
     _fileOpen = false;
     _readStarted = false;
   } else {
-    switch (op.kind) {
+    switch (op._kind) {
       case MICROSDEXP_OP_OPEN_WRITE:
         _baseWritten = st.result;
         break;
@@ -2040,7 +2042,7 @@ int I2CmicroSD::pollOp(const MicroSDExpOp &op) {
     _lastError = (st.error == MICROSDEXP_ERR_OPEN) ? MICROSDEXP_OPEN_FAIL
                                                    : MICROSDEXP_CARD_ERR;
   }
-  return (int)st.error;
+  return (st.error == 0) ? MicroSDExpOpStatus::Ok : MicroSDExpOpStatus::Failed;
 }
 
 size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len) {

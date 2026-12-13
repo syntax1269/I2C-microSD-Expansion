@@ -4,6 +4,45 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.60] - 2026-12-13
+
+### Changed
+
+- **The public header carries API only, not layout.** The file handle moved to
+  `src/detail/MicroSDExpFile.h` and lost the internal `_pad` and `dummy`
+  fields. A sketch now treats `MicroSDExpFile *` as an opaque token: the
+  instance owns it, and `isOpen()`, `lastError()` and `length()` are the only
+  supported reads.
+- **`pollOp()` returns `MicroSDExpOpStatus`, not `int`.** The poll outcome
+  (`Busy`, `IoError`) and the operation outcome (`Ok`, `Failed`) are separate
+  enumerators, so a module error code can no longer look like "busy". After
+  `Failed`, `lastError()` holds the mapped code. `MICROSDEXP_ASYNC_BUSY`,
+  `MICROSDEXP_ASYNC_OK`, `MICROSDEXP_ASYNC_IOERR` and the new
+  `MICROSDEXP_ASYNC_FAILED` alias the enumerators, so older sketches still
+  compile.
+- **The async token is library-owned.** `MicroSDExpOp` keeps its four bytes in
+  the caller (still zero heap) but no longer exposes `doneBefore`, `kind` and
+  `reserved`. Only the library writes the token; `kind()` reports the
+  operation it names.
+
+### Added
+
+- **Documented contracts for the file calls.** `openWrite`, `openRead`,
+  `openAppend`, `write`, `read`, `sync`, `close`, `writeFile`, `writeText`,
+  `appendFile` and `appendText` now state path limits, whether `len == 0`
+  succeeds, what a short count means, and which state they need.
+- **Documented ownership for the C-style layer.** `openFile()` and its helpers
+  now say who owns the handle, how long the pointer stays valid, and that the
+  instance passed to `openFile()` must be the one the handle came from.
+
+### Fixed
+
+- **The C-style helpers report the close error.** `fileClose()` now stores the
+  module error code in the handle before it marks it closed, so
+  `lastError()` reflects a failed close.
+- **`SensorRingLogger` polls each token once.** It polls the open result into a
+  saved value instead of reading the same token twice.
+
 ## [0.1.59] - 2026-12-12
 
 ### Fixed

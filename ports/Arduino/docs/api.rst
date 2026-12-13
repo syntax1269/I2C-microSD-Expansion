@@ -125,10 +125,13 @@ One-shot helpers
 
 .. cpp:function:: MicroSDExpFile *I2CmicroSD::activeFile()
 
-   Return this instance's active file handle (the one ``openFile()`` fills).
-   Each instance owns its handle and I/O buffer, so multiple modules on the bus
-   stay independent. Define ``I2CMICROSD_GLOBAL_STATE=1`` to use one shared
-   handle/buffer for the smallest RAM footprint (single instance only).
+   Advanced: return this instance's active file handle (the one ``openFile()``
+   fills). The handle is opaque - pass it back to the C-style helpers, never
+   read its fields or delete it. ``isOpen()``, ``lastError()`` and ``length()``
+   are the only supported way to look at it. Each instance owns its handle and
+   I/O buffer, so multiple modules on the bus stay independent; define
+   ``I2CMICROSD_GLOBAL_STATE=1`` to use one shared handle/buffer for the
+   smallest RAM footprint (single instance only).
 
    The physical bus is still shared: one controller and one clock for all
    instances, and the library has no locks. Per-instance state separates
@@ -354,12 +357,26 @@ C-style file handle
 
 .. cpp:struct:: MicroSDExpFile
 
-   Returned by :cpp:func:`openFile`. One file can be open at a time; the struct
-   exposes its owner as ``microSDexp``.
+   Opaque. Returned by :cpp:func:`openFile` and accepted by the helpers below;
+   its layout is private (``src/detail/MicroSDExpFile.h``) and may change in any
+   release. Read it only through ``isOpen()``, ``lastError()`` and ``length()``.
+   The instance owns the handle, so never delete it and never keep it past
+   ``fileClose()``, the next ``openFile()`` on that instance or ``begin()``.
+
+.. cpp:function:: bool MicroSDExpFile::isOpen() const
+.. cpp:function:: uint8_t MicroSDExpFile::lastError() const
+.. cpp:function:: uint16_t MicroSDExpFile::length() const
+
+   Read-only view: is a file open through this handle, what module error did the
+   last ``file*()`` call report (0 = none), and how many bytes moved through it.
 
 .. cpp:function:: MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode)
 
-   ``mode`` is ``"r"``, ``"w"`` or ``"a"``.
+   ``mode`` is ``"r"``, ``"w"`` or ``"a"`` (case-insensitive, first character
+   only). Returns ``nullptr`` on failure. A second ``openFile()`` on the same
+   instance replaces the first file at the module; the first handle then
+   reports ``isOpen() == false``. Any other mode returns ``nullptr`` with
+   ``lastError() = MICROSDEXP_INVALID``.
 
 .. cpp:function:: size_t fileWrite(MicroSDExpFile *f, const uint8_t *buf, size_t len)
 .. cpp:function:: size_t fileRead(MicroSDExpFile *f, uint8_t *buf, size_t len)
@@ -404,12 +421,62 @@ sleep.
    Submit one operation and return immediately with a token. Only one async
    operation may be pending at a time.
 
-.. cpp:function:: int I2CmicroSD::pollOp(const MicroSDExpOp &op)
+.. cpp:class:: MicroSDExpOp
 
-   One STATUS read. Returns ``MICROSDEXP_ASYNC_OK`` (0),
-   ``MICROSDEXP_ASYNC_BUSY`` (-1, call again later),
-   ``MICROSDEXP_ASYNC_IOERR`` (-2, the STATUS read failed) or a module error
-   code.
+   The token a ``begin*()`` call fills. Only the library writes it: a sketch
+   declares one (outside ``loop()``), passes it by reference and reads
+   :cpp:func:`MicroSDExpOp::kind`. It is not a handle to forge or retarget.
+
+.. cpp:function:: MicroSDExpOpKind MicroSDExpOp::kind() const
+
+   Operation the token names: ``MICROSDEXP_OP_OPEN_WRITE``,
+   ``MICROSDEXP_OP_OPEN_READ``, ``MICROSDEXP_OP_CLOSE``,
+   ``MICROSDEXP_OP_FORMAT``, ``MICROSDEXP_OP_QUERY`` or ``MICROSDEXP_OP_NONE``.
+   Informational only; ``pollOp()`` acts on the token itself.
+
+.. cpp:function:: MicroSDExpOpStatus I2CmicroSD::pollOp(const MicroSDExpOp &op)
+
+   One STATUS read for the operation the token names; it never sleeps. The
+   result type keeps the two categories apart:
+
+   * ``MicroSDExpOpStatus::Busy`` (-1) - still running, poll again later.
+   * ``MicroSDExpOpStatus::IoError`` (-2) - the STATUS read failed; the module
+     did not answer.
+   * ``MicroSDExpOpStatus::Ok`` (0) - the operation finished well.
+   * ``MicroSDExpOpStatus::Failed`` (1) - the operation finished with an error;
+     ``lastError()`` holds the mapped code (``OPEN_FAIL``, ``CARD_ERR``, ...).
+
+   A module error code is never returned as a number, so a cast to ``int`` is a
+   compile error rather than a silent mix of categories. The older names
+   ``MICROSDEXP_ASYNC_BUSY``, ``MICROSDEXP_ASYNC_OK``, ``MICROSDEXP_ASYNC_IOERR``
+   and ``MICROSDEXP_ASYNC_FAILED`` alias these enumerators, so earlier sketches
+   still compile.
+
+   The module's completion counter is one shot: poll each token once per
+   completion. A second poll of the same token reports ``Ok`` or ``Failed``
+   again; it does not repeat the operation.
+
+.. cpp:enum:: MicroSDExpOpStatus
+
+   Result of :cpp:func:`I2CmicroSD::pollOp`. The poll outcome and the operation
+   outcome are separate enumerators, never a bare module error code.
+
+   .. cpp:enumerator:: Busy = -1
+
+      Still running. Call ``pollOp()`` again on a later pass.
+
+   .. cpp:enumerator:: IoError = -2
+
+      The STATUS read failed; the module did not answer.
+
+   .. cpp:enumerator:: Ok = 0
+
+      The operation finished and the module reported success.
+
+   .. cpp:enumerator:: Failed = 1
+
+      The operation finished with an error. ``lastError()`` carries the mapped
+      code.
 
 .. cpp:function:: size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len)
 .. cpp:function:: size_t I2CmicroSD::readNow(uint8_t *buf, size_t len)
@@ -446,7 +513,7 @@ Build flavors
   translation units, so a sketch-only define still leaves the library sources
   built as the full core. The link succeeds anyway, because the tiny class is a
   subset of the full one, and nothing warns; ``examples/Tiny85_16B`` measures
-  7536 bytes of flash and 171 bytes of SRAM that way, against 4720 / 147 with
+  7562 bytes of flash and 170 bytes of SRAM that way, against 4756 / 146 with
   the flag in the build.
 
 Tiny switches

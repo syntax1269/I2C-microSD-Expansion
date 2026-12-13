@@ -53,7 +53,7 @@ Phase phase = PHASE_IDLE;
 static const uint8_t kPayload[] = "NON-BLOCKING HELLO";
 size_t sent = 0;          // bytes accepted by writeNow() so far
 uint32_t expected = 0;    // commit counter value before our payload
-int verdict = -99;        // pollOp() result of the close
+MicroSDExpOpStatus verdict = MICROSDEXP_ASYNC_BUSY;  // pollOp() result of the close
 
 void setup() {
   Serial.begin(115200);
@@ -85,13 +85,15 @@ void loop() {
 
     case PHASE_OPEN: {
       // One STATUS read per pass. BUSY means "call me again", not an error.
-      const int r = microSDexp.pollOp(op);
+      const MicroSDExpOpStatus r = microSDexp.pollOp(op);
       if (r == MICROSDEXP_ASYNC_BUSY) {
         break;
       }
       if (r != MICROSDEXP_ASYNC_OK) {
-        Serial.print(F("open failed, module error "));
-        Serial.println(r);
+        // FAILED carries no number: the mapped code is in lastError().
+        Serial.print(F("open failed: "));
+        Serial.println(r == MICROSDEXP_ASYNC_IOERR ? F("no answer")
+                                                   : F("module error, see lastError()"));
         phase = PHASE_IDLE;
         break;
       }
@@ -125,7 +127,7 @@ void loop() {
       break;
 
     case PHASE_CLOSE: {
-      const int r = microSDexp.pollOp(op);
+      const MicroSDExpOpStatus r = microSDexp.pollOp(op);
       if (r == MICROSDEXP_ASYNC_BUSY) {
         break;
       }

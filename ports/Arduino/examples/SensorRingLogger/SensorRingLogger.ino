@@ -105,8 +105,12 @@ void setup() {
     done = true;
     return;
   }
-  while (microSDexp.pollOp(op) == MICROSDEXP_ASYNC_BUSY) { /* do other work */ }
-  if (microSDexp.pollOp(op) != MICROSDEXP_ASYNC_OK || !microSDexp.lastCallOk()) {
+  // One token, one poll per pass: keep the last result, do not poll twice.
+  MicroSDExpOpStatus openResult = MICROSDEXP_ASYNC_BUSY;
+  while ((openResult = microSDexp.pollOp(op)) == MICROSDEXP_ASYNC_BUSY) {
+    /* do other work */
+  }
+  if (openResult != MICROSDEXP_ASYNC_OK || !microSDexp.lastCallOk()) {
     Serial.println(F("SensorRingLogger: open failed"));
     done = true;
     return;
@@ -162,7 +166,7 @@ void loop() {
   }
   if (closing && microSDexp.committedBytes() >= baseline + pushed) {
     if (microSDexp.beginClose(op)) {
-      int closeResult = MICROSDEXP_ASYNC_BUSY;
+      MicroSDExpOpStatus closeResult = MICROSDEXP_ASYNC_BUSY;
       while ((closeResult = microSDexp.pollOp(op)) == MICROSDEXP_ASYNC_BUSY) {
         /* wait */
       }
