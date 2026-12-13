@@ -56,7 +56,7 @@ wave bench below.
 
 The 0.1.60+ wave changed the async file state, the file-handle view and the
 read-prime handling in the Arduino, ESP-IDF, Zephyr, CircuitPython, Qwiic Python
-and MicroPython ports. Five of those ports were benched on 13 December 2026,
+and MicroPython ports. Six of those ports were benched on 13 December 2026,
 each against a module with a FAT16 card:
 
 | Library | Version | Host and bus | Module | Result |
@@ -66,9 +66,10 @@ each against a module with a FAT16 card:
 | Qwiic Python | 1.0.22 | ESP32-S3, 1 MHz | `v18.12.81` | 30 checks, 0 failed, 15.8 s |
 | ESP-IDF | 0.1.5 | ESP32-S3, 400 kHz | `v18.12.81` | diagnostics report, `Communication: OK` |
 | MicroPython | 1.0.9 | ESP32-S3, 1 MHz | `v18.12.81` | 22 checks, 0 failed, 18.6 s |
+| Zephyr | 1.0.5 | ESP32-S3, 100 kHz | `v18.12.81` | health report, `Communication: OK` |
 
-Every run wrote 64 KiB and read it back byte for byte, with CRC32 `D660AF09`
-and no mismatch, and removed its own file. The Arduino run took 2,794 ms to
+Every run except Zephyr's wrote 64 KiB and read it back byte for byte, with
+CRC32 `D660AF09` and no mismatch, and removed its own file. The Arduino run took 2,794 ms to
 write; the CircuitPython, Qwiic and MicroPython figures are host-side Python
 timings, not a throughput benchmark. Each run also covered the module identity
 and banner, the capability frame, the card and volume read, directory listings
@@ -80,8 +81,23 @@ read back of the file it wrote, and `Communication: OK`. The module on that
 harness is at `v18.12.81`, which is older than the `v18.12.86` on the ESP32
 harness; the version is printed in the table rather than merged.
 
-Zephyr at 1.0.5 has no bench run at its wave version, and ESPHome did not
-change in this wave, so the version table above still covers it at 0.1.2.
+The Zephyr run is the quickstart sample's own sequence on the same harness: it
+wrote `/zephyr.txt`, appended a second line, read the 30 bytes back, confirmed
+the file exists, and printed the diagnostics report that ends
+`Communication: OK`. The overlay for that board runs the bus at 100 kHz, which
+is the speed the report prints. ESPHome did not change in this wave, so the
+version table above still covers it at 0.1.2.
+
+One line in the Zephyr log comes from the platform, not from this library, and
+the page states it rather than hiding it. At every boot the Zephyr image logs
+`Detected size(4096k) larger than the size in the binary image header(2048k)`
+and then uses 2 MB, because the size it compares is the ROM's flash record and
+Zephyr's boot path leaves that at its 2 MB default. Neither sample setting that
+looks relevant changes it: `CONFIG_ESPTOOLPY_FLASHSIZE_4MB` was built, flashed
+and booted on this board and the line stayed, and `CONFIG_FLASH_SIZE` is not
+overridable from a sample fragment (the build kept 8388608). The sample itself
+lives inside the first 1 MB, so the clamp does not reach it. Read the Zephyr row
+as a health run on a 4 MB part whose upper 2 MB Zephyr does not address.
 
 ## Evidence index
 
