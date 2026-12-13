@@ -4,7 +4,7 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's existing desktop mock through the same six
+One runner drives each port's existing desktop mock through the same seven
 scenarios:
 
 1. failed pre-read        - a failed STATUS read must never baseline on 0
@@ -13,13 +13,16 @@ scenarios:
 4. NACK then retry        - a failed mode change must not poison the cache
 5. decoy device           - a wrong-answer device must not be adopted
 6. absent file            - a missing path is a clean failure, not success
+7. async token latch      - a finished token answers the same on every poll and
+                            reads no second frame; a failed STATUS read leaves
+                            the operation pending, not complete
 
 The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
 their own native suites, not this runner, are their gate. They are shown as
 ``native`` in the matrix and are never counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
-Exit status: 0 when all 18 mock-driven cells pass, 1 otherwise.
+Exit status: 0 when all 21 mock-driven cells pass, 1 otherwise.
 """
 
 import importlib
@@ -72,6 +75,14 @@ def cp_absent():
     assert b.last_error != cp.MicroSDExpError.OK
 
 
+def cp_token_latch():
+    # Poll twice: the second poll answers from the token and opens no frame.
+    cp.test_poll_op_is_single_consumer()
+    # A failed STATUS read leaves the op pending, so the next poll can still
+    # see it finish -- the other half of the same contract.
+    cp.test_poll_op_status_read_failure_keeps_op_pending()
+
+
 # ---- qwiic_Py --------------------------------------------------------------
 def _q(cls, method):
     case = getattr(q, cls)(method)
@@ -102,6 +113,11 @@ def q_absent():
     dev, _bus = q.make_device()
     assert dev.open_read("NO-SUCH.TXT") is False
     assert dev.last_error != q.qwiic_sd_expansion_py.MicroSDExpError.OK
+
+
+def q_token_latch():
+    _q("TestAsyncStateConsistency", "test_poll_op_is_single_consumer")
+    _q("TestAsyncStateConsistency", "test_poll_op_status_read_failure_keeps_op_pending")
 
 
 # ---- MicroPython -----------------------------------------------------------
@@ -142,6 +158,11 @@ def m_absent():
     assert sd.last_error == m.MicroSDExpError.OPEN_FAIL
 
 
+def m_token_latch():
+    m.test_poll_op_is_single_consumer()
+    m.test_poll_op_status_read_failure_keeps_op_pending()
+
+
 SCENARIOS = (
     ("failed pre-read", cp_failed_preread, q_failed_preread, m_failed_preread),
     ("prime NACK", cp_prime_nack, q_prime_nack, m_prime_nack),
@@ -149,6 +170,7 @@ SCENARIOS = (
     ("NACK then retry", cp_retry, q_retry, m_retry),
     ("decoy device", cp_decoy, q_decoy, m_decoy),
     ("absent file", cp_absent, q_absent, m_absent),
+    ("async token latch", cp_token_latch, q_token_latch, m_token_latch),
 )
 
 
