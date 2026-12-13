@@ -10,3 +10,10 @@
 CONFIG_ESP_CONSOLE_UART_DEFAULT=n
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# The S3 Super Mini class of boards carries 4 MB of in-package flash. Without
+# this line the image header records the 2 MB default, and the bootloader then
+# prints "Detected size(4096k) larger than the size in the binary image
+# header(2048k)" and uses 2 MB. State the real size so the header and the part
+# agree, and so partitions above 2 MB are usable on these boards.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

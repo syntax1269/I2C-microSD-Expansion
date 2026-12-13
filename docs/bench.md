@@ -49,30 +49,39 @@ The record covers all seven host libraries at these versions:
 Versions released after this table have not yet been through the bench. The
 table names the last set that was: releases after it are covered by their own
 port test suites, which is a compile and mock gate, not hardware evidence, until
-a bench run adds them here. The Arduino port at 0.1.62 is the first of them; see
-the wave bench below.
+a bench run adds them here. Five of the newer releases have such a run; see the
+wave bench below.
 
-## Wave bench — Arduino 0.1.62
+## Wave bench — the 0.1.60+ wave
 
 The 0.1.60+ wave changed the async file state, the file-handle view and the
 read-prime handling in the Arduino, ESP-IDF, Zephyr, CircuitPython, Qwiic Python
-and MicroPython ports. The Arduino port at 0.1.62 was benched on 13 December
-2026 on the ESP32 harness (SDA GPIO21, SCL GPIO22, 400 kHz) against a bridge at
-firmware `v18.12.86` with a FAT16 card:
+and MicroPython ports. Five of those ports were benched on 13 December 2026,
+each against a module with a FAT16 card:
 
-| Measure | Result |
-|---|---|
-| Bench checks | 32 passed, 0 failed |
-| 64 KiB round trip | CRC32 `D660AF09`, 0 mismatches, 2,794 ms to write |
-| Bridge banner | `v18.12.86` |
-| Capabilities frame | rev 2, firmware 18.12.86, featuresA `00000900`, featuresB `00000400` |
-| Card | FAT16, 3,862,528 sectors |
+| Library | Version | Host and bus | Module | Result |
+|---|---|---|---|---|
+| Arduino | 0.1.62 | ESP32, 400 kHz | `v18.12.86` | 32 checks, 0 failed |
+| CircuitPython | 1.0.21 | ESP32-S3, 1 MHz | `v18.12.81` | 26 checks, 0 failed, 17.4 s |
+| Qwiic Python | 1.0.22 | ESP32-S3, 1 MHz | `v18.12.81` | 30 checks, 0 failed, 15.8 s |
+| ESP-IDF | 0.1.5 | ESP32-S3, 400 kHz | `v18.12.81` | diagnostics report, `Communication: OK` |
+| MicroPython | 1.0.9 | ESP32-S3, 1 MHz | `v18.12.81` | 22 checks, 0 failed, 18.6 s |
 
-The run covers the module identity, the card and volume read, a 64 KiB write
-and read back with a matching CRC, directory listings, the error surface, the
-pin, ADC, temperature and clock calls, and a recovered listing after a refused
-open. The other six ports have no bench run at their wave versions yet. ESPHome
-did not change in this wave, so the table above still covers it at 0.1.2.
+Every run wrote 64 KiB and read it back byte for byte, with CRC32 `D660AF09`
+and no mismatch, and removed its own file. The Arduino run took 2,794 ms to
+write; the CircuitPython, Qwiic and MicroPython figures are host-side Python
+timings, not a throughput benchmark. Each run also covered the module identity
+and banner, the capability frame, the card and volume read, directory listings
+and the error surface, including a listing straight after a refused open.
+
+The ESP-IDF run is the example's own health report: it reports the pins it was
+built for (`SDA=2 SCL=1`), the module banner, the capability frame, a 31-byte
+read back of the file it wrote, and `Communication: OK`. The module on that
+harness is at `v18.12.81`, which is older than the `v18.12.86` on the ESP32
+harness; the version is printed in the table rather than merged.
+
+Zephyr at 1.0.5 has no bench run at its wave version, and ESPHome did not
+change in this wave, so the version table above still covers it at 0.1.2.
 
 ## Evidence index
 
