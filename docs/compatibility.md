@@ -53,6 +53,32 @@ sets the bit. The bit is reserved for that change — the module firmware is the
 intended carrier — so test it with `supports()` instead of assuming it from the
 module model.
 
+## Root directory limit
+
+The module formats and mounts the card as FAT16. A FAT16 root directory is a
+fixed-size table of 512 slots. One object uses one slot for its 8.3 name, plus
+one slot for each 13 characters of its long name. So the root fills at 512
+short-named objects, but at 128 objects whose names are 36 characters long.
+
+| Root objects created before the failure | Name length | Slots per object | Result of the next create |
+|---|---|---|---|
+| 512 | 12 characters (`ABCD1234.TXT`) | 1 | `open failed(2)` |
+| 128 | 36 characters (`RootFill_0128_IS0Q6S0R_benchmark.txt`) | 4 | `open failed(2)` |
+
+When the table is full, a new object in the root is refused: `OPEN` answers
+`ERR_OPEN` (STATUS `error` = 2, shown as `open failed`). Nothing else breaks.
+Files already in the root still open for read, and a new file in a subdirectory
+is created normally, because a subdirectory grows with its cluster chain.
+
+Measured on the bench harness (ESP32-S3, 1.88 GiB FAT16 card, firmware
+v18.12.86) after a fresh `aformat`, one file at a time through `aopen`,
+`awrite` and `aclose`. Both limits held on three retries, so they are a ceiling
+and not a busy-window glitch.
+
+Two consequences for a test harness: give each run its own subdirectory when it
+creates many files, and do not trust the free-space report as a fit test — it
+counts clusters, and clusters stay free while the root is full.
+
 ## Identification versus capability frame
 
 Two answers, two sources, and they are not interchangeable:
