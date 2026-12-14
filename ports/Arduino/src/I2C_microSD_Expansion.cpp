@@ -1449,6 +1449,7 @@ bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
     }
     uint8_t err = sendCmd(MICROSDEXP_CMD_WRITE, data, len, true);
     if (err == 0) {
+      _writePushes++;
       // Shrink from the wait that worked, not from the grown value: the growth
       // step applies to the next retry, not to this one.
       uint32_t worked = lastWait ? lastWait : waitMs;
@@ -1457,6 +1458,7 @@ bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
       if (_adaptDrainMs > 1) _adaptDrainMs--;
       return true;
     }
+    _writeNacks++;
     if (!waited) {
       waited = true;
       if (_adaptDrainMs > waitMs) waitMs = _adaptDrainMs;  // seed from the measurement

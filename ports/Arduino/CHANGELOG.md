@@ -17,6 +17,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per block. The `rxFree` gate is gone; a STATUS read every 16 attempts still
   reports `ST_ERROR`.
 
+### Added
+
+- `writePushes()` and `writeNacks()` report the WRITE pushes a streamed write
+  made and how many the module NACKed, so a host can measure the pacing cost.
+
 ### Removed
 
 - `I2CMICROSD_FLOW_POLL_MS` and the unused `_flowPollMs` member. The self-paced

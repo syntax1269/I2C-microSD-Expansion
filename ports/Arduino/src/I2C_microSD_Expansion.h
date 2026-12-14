@@ -444,6 +444,14 @@ class I2CmicroSD {
 
   MicroSDExpError lastError() const;   // result of the most recent call
   bool lastCallOk() const { return _lastError == MICROSDEXP_OK; }
+
+  /// Accepted WRITE pushes since begin(). One push carries one chunk
+  /// (I2CMICROSD_CHUNK_BYTES), so this counts chunks, not write() calls.
+  uint32_t writePushes() const { return _writePushes; }
+  /// WRITE pushes the module NACKed since begin(). Each one was retried, so
+  /// the pacing cost shows up here and the byte count never changes. Stays 0
+  /// in the tiny flavor, which does not pace its pushes.
+  uint32_t writeNacks() const { return _writeNacks; }
   MicroSDExpError stickyError() const; // first failure since clearError()
   void clearError();                   // reset lastError() and stickyError()
   // One-page health report for troubleshooting. Writes to any Print stream
@@ -505,6 +513,8 @@ class I2CmicroSD {
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
   uint8_t  _addr;
+  uint32_t _writePushes = 0;
+  uint32_t _writeNacks = 0;
 #if !defined(Tinyi2cStorage)
   static uint32_t _busHz;  // shared controller clock, 0 = not configured yet
   uint16_t _pollMs;
