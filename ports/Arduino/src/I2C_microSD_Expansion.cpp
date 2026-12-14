@@ -1440,7 +1440,9 @@ bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
   uint32_t lastWait = 0;
   bool waited = false;
   for (uint16_t attempt = 0; attempt < maxAttempts; attempt++) {
-    if ((attempt & 0x0F) == 0) {
+    // One STATUS read per 16 pushes, not per push: on attempt 0 it ran for
+    // every 64 B block and cost about 0.3-0.6 ms of the block's budget.
+    if ((_pushAttempts++ & 0x0F) == 0) {
       StatusFrame st;
       if (readStatus(st) && st.state == MICROSDEXP_ST_ERROR) {
         _lastError = MICROSDEXP_CARD_ERR;

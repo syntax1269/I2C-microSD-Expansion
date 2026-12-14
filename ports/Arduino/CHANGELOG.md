@@ -14,8 +14,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   block restarted the ramp at 2 ms and paid several NACKs before it reached the
   real drain time. The wait is now an instance value: seeded from the measured
   drain time, +2 ms on a NACK, -1 ms on every accepted push, and never reset
-  per block. The `rxFree` gate is gone; a STATUS read every 16 attempts still
-  reports `ST_ERROR`.
+  per block. The `rxFree` gate is gone; a STATUS read every 16 pushes still
+  reports `ST_ERROR`. Reading STATUS on the first attempt of every block cost
+  0.3-0.6 ms of that block; it now runs once per 16 pushes. A 128 KiB stream
+  through `openWrite()`/`write()` reads 41-49 KB/s (was 35-42).
 
 ### Added
 

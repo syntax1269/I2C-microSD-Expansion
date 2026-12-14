@@ -515,6 +515,7 @@ class I2CmicroSD {
   uint8_t  _addr;
   uint32_t _writePushes = 0;
   uint32_t _writeNacks = 0;
+  uint16_t _pushAttempts = 0;   // total push attempts, paces the STATUS check
 #if !defined(Tinyi2cStorage)
   static uint32_t _busHz;  // shared controller clock, 0 = not configured yet
   uint16_t _pollMs;
