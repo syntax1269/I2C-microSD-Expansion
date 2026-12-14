@@ -49,7 +49,6 @@
 #define I2CMICROSD_READ_CHUNK_BYTES 128
 #define I2CMICROSD_READ_CHUNK_MAX 256    // hard per-core cap (overridden below)
 #define I2CMICROSD_POLL_MS 10            // STATUS poll pause
-#define I2CMICROSD_FLOW_POLL_MS 2        // rxFree re-check while write-blocked
 #define I2CMICROSD_OP_TIMEOUT_MS 15000   // x (100000/busHz) at low clocks; >=2x below 50 kHz
 #define I2CMICROSD_COMMIT_TIMEOUT_MS 30000
 // A full FAT rebuild takes tens of seconds on a large card (a 7.4 GB card

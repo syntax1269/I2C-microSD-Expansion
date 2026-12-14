@@ -4,6 +4,24 @@ All notable changes to the Arduino host library are documented here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [0.1.63] - 2026-12-14
+
+### Changed
+
+- **Streamed writes pace themselves from the module's drain time.**
+  `pushWriteBlock()` kept its retry wait in a local variable, so every 64 B
+  block restarted the ramp at 2 ms and paid several NACKs before it reached the
+  real drain time. The wait is now an instance value: seeded from the measured
+  drain time, +2 ms on a NACK, -1 ms on every accepted push, and never reset
+  per block. The `rxFree` gate is gone; a STATUS read every 16 attempts still
+  reports `ST_ERROR`.
+
+### Removed
+
+- `I2CMICROSD_FLOW_POLL_MS` and the unused `_flowPollMs` member. The self-paced
+  write no longer polls `rxFree`.
+
 ## [0.1.62] - 2026-12-13
 
 ### Fixed

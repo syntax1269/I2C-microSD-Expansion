@@ -1,5 +1,5 @@
 // I2C_microSD_Expansion.cpp — protocol core for the I²C microSD Expansion
-// Arduino host library. Transport: repeated-START reads, flow-paced writes,
+// Arduino host library. Transport: repeated-START reads, self-paced writes,
 // CLOSE_FLUSH barrier on open after any gap. Zero heap, fixed buffers,
 // LE via shifts. Library never calls Serial — sketch owns output.
 #include "I2C_microSD_Expansion.h"
@@ -45,7 +45,6 @@ I2CmicroSD::I2CmicroSD()
     : _capsOk(false),
       _addr(I2CMICROSD_DEFAULT_ADDRESS),
       _pollMs(I2CMICROSD_POLL_MS),
-      _flowPollMs(I2CMICROSD_FLOW_POLL_MS),
       _readChunk(I2CMICROSD_READ_CHUNK_BYTES),
       _lastError(MICROSDEXP_OK),
       _fileOpen(false),
@@ -1429,30 +1428,44 @@ bool I2CmicroSD::openRead(const char *path) {
   return false;
 }
 
-// Flow-paced push: only when rxFree >= len, poll 2 ms
-// while waiting, 0 blind sleeps. 400 attempts, 1 ms NACK retry.
+// Self-paced push (AIMD): retry wait carried across blocks. It starts from the
+// wait the last block learned, is seeded from the measured drain time, grows on
+// a NACK and shrinks on every accepted push, so a long write settles on the
+// module's drain time instead of polling STATUS for every block. A STATUS read
+// every 16 attempts still reports ST_ERROR.
 bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
   uint32_t busHz = busClockHz();
   uint16_t maxAttempts = (busHz != 0 && busHz < 50000UL) ? 1200 : 400;
+  uint32_t waitMs = _adaptSleepMs;
+  uint32_t lastWait = 0;
+  bool waited = false;
   for (uint16_t attempt = 0; attempt < maxAttempts; attempt++) {
-    StatusFrame st;
-    if (!readStatus(st)) {
-      delay(_flowPollMs);
-      continue;
-    }
-    if (st.state == MICROSDEXP_ST_ERROR) {
-      _lastError = MICROSDEXP_CARD_ERR;
-      return false;
-    }
-    if (st.rxFree < (uint16_t)len) {
-      delay(_flowPollMs);
-      continue;
+    if ((attempt & 0x0F) == 0) {
+      StatusFrame st;
+      if (readStatus(st) && st.state == MICROSDEXP_ST_ERROR) {
+        _lastError = MICROSDEXP_CARD_ERR;
+        return false;
+      }
     }
     uint8_t err = sendCmd(MICROSDEXP_CMD_WRITE, data, len, true);
-    if (err == 0) return true;
-    // rxFree indicated space but the transfer was NACKed (split across buffers):
-    // count and re-check flow control instead of sleeping blind.
-    delay(1);
+    if (err == 0) {
+      // Shrink from the wait that worked, not from the grown value: the growth
+      // step applies to the next retry, not to this one.
+      uint32_t worked = lastWait ? lastWait : waitMs;
+      if (waited && lastWait > 0) _adaptDrainMs = (uint16_t)lastWait;
+      _adaptSleepMs = (uint16_t)(worked > 1 ? worked - 1 : 1);
+      if (_adaptDrainMs > 1) _adaptDrainMs--;
+      return true;
+    }
+    if (!waited) {
+      waited = true;
+      if (_adaptDrainMs > waitMs) waitMs = _adaptDrainMs;  // seed from the measurement
+    } else if (waitMs < 100) {
+      waitMs += 2;  // grow on NACK
+      if (waitMs > 100) waitMs = 100;
+    }
+    lastWait = waitMs;
+    delay(waitMs);
   }
   _lastError = MICROSDEXP_TIMEOUT;
   return false;

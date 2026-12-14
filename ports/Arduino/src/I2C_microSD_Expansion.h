@@ -508,7 +508,10 @@ class I2CmicroSD {
 #if !defined(Tinyi2cStorage)
   static uint32_t _busHz;  // shared controller clock, 0 = not configured yet
   uint16_t _pollMs;
-  uint16_t _flowPollMs;
+  // Adaptive write pacing (AIMD), kept across blocks: the retry wait in ms and
+  // the drain time measured on the last block that needed a wait.
+  uint16_t _adaptSleepMs = 2;
+  uint16_t _adaptDrainMs = 0;
   size_t   _readChunk;
 #endif
   // Last result plus the first failure since clearError(). Internal
