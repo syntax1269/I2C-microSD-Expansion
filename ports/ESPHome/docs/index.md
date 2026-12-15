@@ -1,8 +1,9 @@
 # I²C microSD Expansion — ESPHome Component
 
-FAT storage and six expansion pins in an ESPHome configuration, over two I²C
-wires. The module owns the SD card, the FAT filesystem, the SPI timing and the
-expansion pins; the ESP32 runs the sensor logic.
+FAT16, FAT32 and exFAT storage and up to six expansion pins in an ESPHome
+configuration, over two I²C wires. The module owns the SD card, the
+FAT16/FAT32/exFAT filesystem, the SPI timing and the expansion pins; the ESP32
+runs the sensor logic.
 
 This component is the ESPHome host library for the
 [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
@@ -24,7 +25,7 @@ The hub is designed to need as little YAML as possible:
 |---|---|
 | Find the module | Scans `0x6A`–`0x6F` at start-up. A candidate is accepted only when it answers with a revision-2 STATUS frame and a banner that starts with `v<digit>` and names the product. |
 | Choose the address | Uses the address that answered. A configured `address` is probed first, then the scan continues. |
-| Learn the limits | Reads the CAPABILITIES frame, checks its CRC-16, and takes the path limit and the read and write block sizes from it. |
+| Learn the limits | Reads the CAPABILITIES frame, checks its CRC-16, and takes the path limit, read and write block sizes, pin names and valid pin modes from it. |
 | Report capabilities | Publishes the supported feature bits from both capability bitmaps. |
 | Set the FAT clock | With a `time` source configured, sets the module clock at start-up and once an hour. |
 | Recover | A module that stops answering is rediscovered on a later poll. |
@@ -32,8 +33,8 @@ The hub is designed to need as little YAML as possible:
 ## Requirements
 
 * ESPHome 2026.11 or newer, on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
-* An I²C microSD Expansion module with a FAT16/FAT32 card, or an exFAT card the
-  module can format in place.
+* An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
+  (the module can format a card in place).
 * SDA, SCL, GND and one supply — 3.3 V or 5 V, never both.
 
 ## Installation
@@ -185,7 +186,7 @@ after the move.
 | Reads fail after discovery | Bus clock too high for the wiring | Set `frequency: 100kHz` |
 | `No usable capabilities frame` | Firmware predates the command | Not fatal: baseline limits are used |
 | Entities stay `unknown` | First interval not reached, or no card | Wait one interval; check `card_present` |
-| Card not mounted | exFAT or unformatted card | Call `format_card(0)` once |
+| Card not mounted | Unformatted card or unsupported filesystem | Call `format_card(0)` once; `1` forces FAT, `2` forces exFAT |
 | Module unresponsive after bad traffic | Invalid command latched the state | Press the `reboot` button |
 
 The wire protocol itself is documented in `wiki/Protocol-Reference.md`.

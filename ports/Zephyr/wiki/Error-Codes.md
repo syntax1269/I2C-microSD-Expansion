@@ -22,8 +22,10 @@ Three accessors cover error state:
 | `MICROSDEXP_UNSUPPORTED` | Command or feature not implemented | Fall back; check `supports()` first |
 
 Timeouts scale with the configured bus clock. `microsdexp_format()` is the
-exception: it uses a dedicated, unscaled budget because a FAT rebuild takes far
-longer than any file operation.
+exception: it uses a dedicated, unscaled budget because a FAT/exFAT rebuild
+takes far longer than any file operation. `FORMAT` accepts mode `0` (auto),
+`1` (force FAT) and `2` (force exFAT); any other mode returns
+`MICROSDEXP_INVALID` without bus traffic.
 
 The non-blocking API returns its own values — `MICROSDEXP_ASYNC_BUSY`,
 `MICROSDEXP_ASYNC_OK`, `MICROSDEXP_ASYNC_IOERR` — or a module error code from

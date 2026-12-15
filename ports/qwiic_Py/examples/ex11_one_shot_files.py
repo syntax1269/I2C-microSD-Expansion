@@ -16,7 +16,7 @@ WHY IT MATTERS
     that was never committed before power loss.
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires.
+    Module + FAT16/FAT32/exFAT card and the usual four wires.
 
 WHAT YOU SHOULD SEE
     ONESHOT.TXT created with a header and a small binary payload, then one

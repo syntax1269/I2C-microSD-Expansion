@@ -19,9 +19,10 @@ WHY IT MATTERS
     a microcontroller.
 
 WHAT YOU NEED
-    Module + FAT card, the usual four wires, an LED with resistor (or a scope)
-    on PB2, and a sensor on PA5 for the threshold to mean anything. With PA5
-    floating the reading is arbitrary, so expect alerts at random.
+    Module + FAT16/FAT32/exFAT card, the usual four wires, an LED with resistor (or a scope)
+    on logical ID 2 (PB2 on a three-pin board, PA6 on a six-pin board), and a
+    sensor on PA5 for the threshold to mean anything. With PA5 floating the
+    reading is arbitrary, so expect alerts at random.
 
 WHAT YOU SHOULD SEE
     A growing ALERT.CSV, a ``DONE alerts=N`` line after 30 s, and the LED

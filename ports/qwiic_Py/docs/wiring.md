@@ -15,9 +15,11 @@ The module needs four connections and translates bus logic levels for you.
   current spikes, so use a short, well-decoupled supply lead.
 - 3.3 kΩ pull-ups are fitted on the module; cut the underside trace if your host
   already provides pull-ups.
-- The expansion pins PA5, PB2, PB3 are 3.3 V logic. A 5 V WS2812B strip needs a
-  level shifter on DIN. Pin IDs 0 (PA0, digital), 1 (PA1, digital/PWM) and 4 (PA4, digital/PWM/ADC)
-  are also usable; ID `7` is reserved.
+- The expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter
+  on DIN. A three-pin board exposes PA5, PB2 and PB3. A six-pin board exposes
+  PA5, PA6, PA7, PA0, PA1 and PA4; PA6/PA7 have no PWM and PA0 is digital only.
+  The `CAPABILITIES` frame reports the board's names and valid modes. ID `7` is
+  reserved.
 
 ## Default address and discovery
 
@@ -47,6 +49,9 @@ southbridge uses Synopsys DesignWare I²C and is unaffected. See
 
 ## Before you start
 
-If the card is unformatted or came as exFAT (common above 32 GB), call `format()` once from your sketch — the module rebuilds the FAT in place, with no PC. Then verify the module with an I²C scanner
-at `0x6E`–`0x6F`, and check `version()` / `card_info()` before writing data. See
+If the card is unformatted or has an unknown filesystem, call `format(0)` once
+from your program. Auto mode selects FAT16/FAT32 up to 32 GiB and exFAT above;
+`format(1)` forces FAT and `format(2)` forces exFAT. The module rebuilds the
+card in place, with no PC. Then verify the module with an I²C scanner at
+`0x6E`–`0x6F`, and check `version()` / `card_info()` before writing data. See
 [Expansion Pins](../wiki/Expansion-Pins.md) for the raw pin commands.

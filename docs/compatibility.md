@@ -5,13 +5,13 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.63 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.21 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.22 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.9 | Python package |
-| ESP-IDF | C++ | 0.1.5 | ESP Component Registry |
-| Zephyr | C | 1.0.5 | Zephyr module |
-| ESPHome | C++ | 0.1.2 | ESPHome external component |
+| Arduino | C++ | 0.1.64 | Arduino Library Manager |
+| CircuitPython | Python | 1.0.22 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.23 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.10 | Python package |
+| ESP-IDF | C++ | 0.1.6 | ESP Component Registry |
+| Zephyr | C | 1.0.6 | Zephyr module |
+| ESPHome | C++ | 0.1.3 | ESPHome external component |
 
 ## Protocol
 
@@ -26,6 +26,31 @@ only in host language, package layout and API naming.
 The module and every library use the same command set, STATUS frame, error codes,
 path rules and timeout scaling. See the
 [protocol reference](Protocol-Reference.md).
+
+## Filesystems
+
+The module reads and writes FAT12, FAT16, FAT32 and exFAT; `CARD_INFO.fat_type`
+reports `64` for exFAT. `FORMAT` mode `0` selects FAT16/FAT32 on cards up to
+32 GiB and exFAT above 32 GiB; mode `1` forces FAT; mode `2` forces exFAT.
+Mode `2` needs firmware with the exFAT capability bit (bitmap B bit 24) and a
+card of at least 512 MiB. All format modes destroy the card contents.
+
+## Expansion-pin capabilities
+
+The `CAPABILITIES` frame (`0x45`) reports `pin_name_scheme` in byte `23` and six
+`pin_valid_modes[]` bytes in offsets `24`–`29`, in `PIN_MODE_READ` wire order.
+Scheme `0` names the slots PA5, PB2, PB3, PA0, PA1, PA4; scheme `1` names them
+PA5, PA6, PA7, PA0, PA1, PA4. Each mode byte is a bitmask of modes `0`–`4`
+(digital output, PWM output, digital input, input pull-up, analog input).
+
+A six-pin board advertises scheme `1` and masks `1F 1D 1D 0D 0F 1F`: PA5 and
+PA4 accept all modes; PA6 and PA7 accept digital and analog input but no PWM;
+PA0 is digital only; PA1 accepts digital and PWM. A three-pin board advertises
+scheme `0` and masks `1F 0F 0F 00 00 00`: PA5 accepts all modes, PB2 and PB3
+accept digital and PWM, and the remaining slots are absent. Firmware that
+leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses the
+same table by `expansion_pin_count` as a fallback. Host libraries validate pin
+modes against these masks before sending a command.
 
 ## File names
 
@@ -55,10 +80,11 @@ module model.
 
 ## Root directory limit
 
-The module formats and mounts the card as FAT16. A FAT16 root directory is a
-fixed-size table of 512 slots. One object uses one slot for its 8.3 name, plus
-one slot for each 13 characters of its long name. So the root fills at 512
-short-named objects, but at 128 objects whose names are 36 characters long.
+On a FAT16 volume, the root directory is a fixed-size table of 512 slots. One
+object uses one slot for its 8.3 name, plus one slot for each 13 characters of
+its long name. So a FAT16 root fills at 512 short-named objects, but at 128
+objects whose names are 36 characters long. FAT32 and exFAT root directories
+are cluster chains and do not have this fixed ceiling.
 
 | Root objects created before the failure | Name length | Slots per object | Result of the next create |
 |---|---|---|---|
@@ -70,14 +96,14 @@ When the table is full, a new object in the root is refused: `OPEN` answers
 Files already in the root still open for read, and a new file in a subdirectory
 is created normally, because a subdirectory grows with its cluster chain.
 
-Measured on the bench harness (ESP32-S3, 1.88 GiB FAT16 card, firmware
-v18.12.86) after a fresh `aformat`, one file at a time through `aopen`,
-`awrite` and `aclose`. Both limits held on three retries, so they are a ceiling
-and not a busy-window glitch.
+Measured on a FAT16 card (1.88 GiB, firmware v18.12.86, formatted by the
+module) after a fresh format, one file at a time through open, write and close.
+Both limits held on three retries, so they are a ceiling and not a busy-window
+glitch.
 
-Two consequences for a test harness: give each run its own subdirectory when it
-creates many files, and do not trust the free-space report as a fit test — it
-counts clusters, and clusters stay free while the root is full.
+Two consequences for a test harness on FAT16: give each run its own subdirectory
+when it creates many files, and do not trust the free-space report as a fit test
+— it counts clusters, and clusters stay free while the root is full.
 
 ## Identification versus capability frame
 

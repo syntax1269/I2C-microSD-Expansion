@@ -2,6 +2,34 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.23] - 2026-12-15
+
+### Added
+
+- **`FORMAT` mode `2` forces exFAT.** `format()` and `begin_format()` accept
+  modes `0` (auto), `1` (force FAT) and `2` (force exFAT), and send the mode
+  unchanged. Auto selects FAT16/FAT32 on cards up to 32 GiB and exFAT above
+  32 GiB; mode `2` needs firmware with the exFAT capability bit and a card of
+  at least 512 MiB. Other values are refused with `INVALID` before any bus
+  traffic.
+- **Per-pin capability metadata.** `Capabilities` now parses
+  `pin_name_scheme` (byte 23) and `pin_valid_modes[6]` (bytes 24–29) from the
+  `CAPABILITIES` frame. New `pin_names()`, `pin_name(pin)`,
+  `pin_supports_mode(pin, mode)` and `valid_mode_mask(pin)` helpers resolve the
+  board's labels and mode masks. A six-pin board reports PA5/PA6/PA7/PA0/PA1/PA4;
+  a three-pin board reports PA5/PB2/PB3/PA0/PA1/PA4. Pre-extension frames with
+  zero masks use the documented fallback by `expansion_pin_count`.
+- **Pin modes are validated against the board.** `set_pin_mode()`, `pwm_write()`
+  and `adc_pin()` reject an absent pin or a mode the pin does not advertise,
+  with `INVALID` and no bus traffic. On a six-pin board this rejects PWM on
+  PA6/PA7 and analog input on PA0/PA1; `pin_modes()` uses the resolved names.
+
+### Changed
+
+- Documentation now describes both pin layouts, the capability-frame fields
+  and the three `FORMAT` modes. Examples use pins that are valid on both
+  layouts or explain the layout-dependent names.
+
 ## [1.0.22] - 2026-12-13
 
 ### Fixed

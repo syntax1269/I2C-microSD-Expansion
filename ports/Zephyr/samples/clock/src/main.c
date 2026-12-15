@@ -6,7 +6,7 @@
  *   measured CPU clock.
  *
  * Why it matters
- *   The FAT filesystem stores a creation and modification time for every file.
+ *   The FAT/exFAT filesystem stores a creation and modification time for every file.
  *   The module keeps a small software RTC for those timestamps; it starts at a
  *   default date and keeps advancing once set. Set it at boot (from a host RTC
  *   or a time server) and every file you write afterwards carries a useful

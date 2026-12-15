@@ -10,7 +10,7 @@
    WHAT YOU NEED
      * two modules on the same bus, one re-addressed to 0x6C (0x6E is the
        factory address of both),
-     * one FAT card per module,
+     * one FAT16/FAT32/exFAT card per module,
      * a serial console at 115200 baud.
 
    WHAT YOU WILL SEE

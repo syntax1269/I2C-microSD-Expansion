@@ -9,7 +9,7 @@
 // "a/b/c" does not work unless "a" and "a/b" already exist, so the example
 // walks the path and creates each level in turn.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: the created path, the file's size, and the directory
 // listing (a "possibly truncated" note if the array fills up).
 // =============================================================================

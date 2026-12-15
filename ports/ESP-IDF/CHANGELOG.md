@@ -4,6 +4,29 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-15
+
+### Added
+
+- **`FORMAT` mode 2 (force exFAT).** `format()` and `beginFormat()` accept
+  modes `0` (auto), `1` (force FAT) and `2` (force exFAT). Other values are
+  rejected with `MICROSDEXP_INVALID` before bus traffic. Mode `0` chooses
+  FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB.
+- **Per-pin capability discovery.** `Capabilities` now exposes
+  `pinNameScheme` and `pinValidModes[6]` from bytes 23..29 of the
+  `CAPABILITIES` frame, with the fallback by pin count for pre-extension
+  frames. `pinSlotName()`, `pinName()`, `pinModeMask()` and
+  `pinSupportsMode()` resolve names and valid modes.
+- **Local pin-mode validation.** `setPinMode()`, `pwmWrite()` and `adcPin()`
+  reject a pin or mode the board does not advertise with
+  `MICROSDEXP_INVALID` before sending a command. `diagnostics()` prints pin
+  names from the capability frame.
+
+### Changed
+
+- Documentation and examples describe both pin layouts (three-pin
+  PA5/PB2/PB3 and six-pin PA5/PA6/PA7/PA0/PA1/PA4) and exFAT formatting.
+
 ## [0.1.5] - 2026-12-13
 
 ### Fixed

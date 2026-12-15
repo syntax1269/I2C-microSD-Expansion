@@ -147,6 +147,8 @@ button:
           id(confirm_format).turn_off();
           id(last_action).publish_state("formatting, the node will pause");
           ESP_LOGI("sd_maint", "formatting the card, this can take minutes");
+          // 0 = auto (FAT16/FAT32 up to 32 GiB, exFAT above), 1 = force FAT,
+          // 2 = force exFAT (needs exFAT support and a card of at least 512 MiB).
           if (id(microsd).format_card(0)) {
             id(last_action).publish_state("card formatted");
             ESP_LOGI("sd_maint", "the card is formatted and empty");

@@ -19,7 +19,7 @@
 // Safe to call before a successful begin(): unreadable fields print "n/a", so
 // the report itself becomes the diagnosis.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // =============================================================================
 
 #include <stdio.h>

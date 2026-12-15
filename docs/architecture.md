@@ -17,17 +17,18 @@ is the contract between that library and the module.
  I²C microSD Expansion module
        |
        v
- SD card and FAT filesystem
+ SD card and FAT16/FAT32/exFAT filesystem
 ```
 
 ## Responsibilities
 
-- **Module:** owns the SD card, the FAT filesystem, the expansion pins, the
+- **Module:** owns the SD card, the FAT16/FAT32/exFAT filesystem, the expansion pins, the
   bit-bang engine and the command/status handling.
 - **Wire protocol:** defines commands, responses, status frames, error codes,
   addressing and timeout behaviour.
 - **Host library:** presents native file, directory, pin and diagnostics
-  operations and translates them into protocol requests.
+  operations, reads the `CAPABILITIES` frame to learn pin names and valid
+  modes, and translates calls into protocol requests.
 - **Host application:** uses the library. It does not access the card or the
   module's internal state directly.
 
@@ -38,7 +39,8 @@ The public host API covers:
 - file creation, reading, writing, appending and removal;
 - directory creation, listing and traversal;
 - card metadata and free-space queries;
-- expansion-pin control and bit-bang scripts;
+- card formatting across FAT16, FAT32 and exFAT;
+- expansion-pin control, per-pin mode discovery and bit-bang scripts;
 - module status, diagnostics and protocol error reporting.
 
 The exact command set, STATUS layout, error codes and timing rules are in the

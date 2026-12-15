@@ -11,7 +11,7 @@
 // Use the checked form whenever "missing" and "unreachable" lead to different
 // behaviour, which for a control loop they almost always do.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: the size, then how many bytes were actually read.
 // =============================================================================
 

@@ -372,6 +372,9 @@ class TestFileApi(unittest.TestCase):
 
     def test_adc_requests_two_bytes(self):
         microSDexp, bus = make_device()
+        bus.microSDexp.set_pin_layout(
+            6, 1, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+        )
         sizes = []
         orig = bus.writeReadBlock
 
@@ -666,13 +669,14 @@ class TestFileApi(unittest.TestCase):
             MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
         )
 
+        # Default three-pin board: PB2/PB3 are the ID 2/3 names, and the
+        # other three slots are absent.
         microSDexp, bus = make_device()
         self.assertTrue(microSDexp.begin())
 
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA5), 0)
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PB2), 0)
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PB3), 0)
-        # PA0/PA1/PA4 are absent on this board variant.
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA0), 0xFF)
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA1), 0xFF)
         self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA4), 0xFF)
@@ -687,14 +691,104 @@ class TestFileApi(unittest.TestCase):
         microSDexp.pin_modes()
         self.assertEqual(bus.microSDexp.transactions, before + 1)
 
-        self.assertTrue(microSDexp.set_pin_mode(MICROSDEXP_PIN_PA4, 4))
-        self.assertEqual(microSDexp.pin_mode(MICROSDEXP_PIN_PA4), 4)
-        self.assertEqual(microSDexp.pin_modes()["PA4"], 4)
-        self.assertTrue(microSDexp.set_pin_mode(MICROSDEXP_PIN_PA0, 0))
-        self.assertEqual(microSDexp.pin_modes()["PA0"], 0)
-
+        # Absent pins and modes outside the advertised mask are rejected.
+        before = bus.microSDexp.transactions
+        self.assertFalse(microSDexp.set_pin_mode(MICROSDEXP_PIN_PA4, 4))
+        self.assertFalse(microSDexp.set_pin_mode(MICROSDEXP_PIN_PB2, 4))
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertEqual(
+            microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        )
         self.assertEqual(microSDexp.pin_mode(99), 0xFF)
         self.assertEqual(microSDexp.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+        # Six-pin board: the ID 2/3 names are PA6/PA7 and all six pins exist.
+        six, six_bus = make_device()
+        six_bus.microSDexp.set_pin_layout(
+            6, 1, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+        )
+        self.assertTrue(six.begin())
+        self.assertEqual(
+            six.pin_modes(),
+            {"PA5": 0, "PA6": 0, "PA7": 0, "PA0": None, "PA1": None, "PA4": None},
+        )
+        self.assertEqual(six.pin_name(MICROSDEXP_PIN_PB2), "PA6")
+        self.assertEqual(six.pin_name(MICROSDEXP_PIN_PB3), "PA7")
+        self.assertEqual(
+            six.pin_names(), ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
+        )
+        caps = six.capabilities()
+        self.assertEqual(caps.pin_name_scheme, 1)
+        self.assertEqual(caps.pin_valid_modes, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+        self.assertEqual(caps.valid_mode_mask(MICROSDEXP_PIN_PB2), 0x1D)
+        self.assertTrue(caps.pin_supports_mode(MICROSDEXP_PIN_PB2, 4))
+        self.assertFalse(caps.pin_supports_mode(MICROSDEXP_PIN_PB2, 1))
+
+        self.assertTrue(six.set_pin_mode(MICROSDEXP_PIN_PA4, 4))
+        self.assertEqual(six.pin_mode(MICROSDEXP_PIN_PA4), 4)
+        self.assertEqual(six.pin_modes()["PA4"], 4)
+        self.assertTrue(six.set_pin_mode(MICROSDEXP_PIN_PA0, 0))
+        self.assertEqual(six.pin_modes()["PA0"], 0)
+        self.assertTrue(six.set_pin_mode(MICROSDEXP_PIN_PB2, 4))
+        self.assertEqual(six.pin_modes()["PA6"], 4)
+
+        # Six-pin mode rules: PA6/PA7 have no PWM, PA0 is digital only,
+        # PA1 has no analog input, PA4 has no analog-input mode? It does;
+        # check PA4 PWM and PA1 analog rejection.
+        before = six_bus.microSDexp.transactions
+        for pin, mode in (
+            (MICROSDEXP_PIN_PB2, 1),
+            (MICROSDEXP_PIN_PB3, 1),
+            (MICROSDEXP_PIN_PA0, 1),
+            (MICROSDEXP_PIN_PA0, 4),
+            (MICROSDEXP_PIN_PA1, 4),
+        ):
+            self.assertFalse(six.set_pin_mode(pin, mode), (pin, mode))
+            self.assertEqual(
+                six.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID
+            )
+        self.assertFalse(six.pwm_write(MICROSDEXP_PIN_PB2, 128))
+        self.assertFalse(six.pwm_write(MICROSDEXP_PIN_PB3, 128))
+        self.assertFalse(six.pwm_write(MICROSDEXP_PIN_PA0, 128))
+        self.assertEqual(six_bus.microSDexp.transactions, before)
+
+        self.assertTrue(six.set_pin_mode(MICROSDEXP_PIN_PA1, 1))
+        self.assertTrue(six.pwm_write(MICROSDEXP_PIN_PA1, 128))
+        self.assertEqual(six.adc_pin(MICROSDEXP_PIN_PA4), 0x5678)
+        self.assertTrue(six.set_pin_mode(MICROSDEXP_PIN_PA4, 1))
+        self.assertTrue(six.pwm_write(MICROSDEXP_PIN_PA4, 128))
+
+    def test_capability_frame_fallbacks_and_missing_caps(self):
+        from qwiic_sd_expansion_py import (
+            Capabilities, MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2,
+            MICROSDEXP_PIN_PB3,
+        )
+
+        # Pre-extension frame: bytes 23..29 all zero, pin count decides.
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.set_pin_layout(6, 0, (0, 0, 0, 0, 0, 0))
+        caps = Capabilities(bus.microSDexp._caps_bytes())
+        self.assertEqual(caps.pin_name_scheme, 1)
+        self.assertEqual(caps.pin_valid_modes, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+        self.assertEqual(caps.pin_name(MICROSDEXP_PIN_PB2), "PA6")
+        bus.microSDexp.set_pin_layout(3, 0, (0, 0, 0, 0, 0, 0))
+        caps = Capabilities(bus.microSDexp._caps_bytes())
+        self.assertEqual(caps.pin_name_scheme, 0)
+        self.assertEqual(caps.pin_valid_modes, (0x1F, 0x0F, 0x0F, 0, 0, 0))
+        self.assertEqual(caps.pin_name(MICROSDEXP_PIN_PB3), "PB3")
+
+        # Old firmware that NACKs 0x45 still works with safe legacy defaults.
+        dev, bus = make_device()
+        bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_CAPABILITIES
+        ]
+        self.assertTrue(dev.begin())
+        dev._query_capabilities = lambda: False
+        self.assertEqual(
+            dev.pin_names(), ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+        )
+        self.assertTrue(dev.set_pin_mode(MICROSDEXP_PIN_PA5, 0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
 
     def test_volume_name(self):
         microSDexp, bus = make_device()
@@ -888,6 +982,9 @@ class TestFileApi(unittest.TestCase):
         )
 
         dev, _bus = make_device()
+        _bus.microSDexp.set_pin_layout(
+            6, 1, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+        )
         self.assertTrue(dev.begin())
 
         # PA0: digital only.
@@ -1224,13 +1321,13 @@ class TestAsyncStateConsistency(unittest.TestCase):
         self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
 
     def test_format_mode_is_validated(self):
-        """Only 0 and 1 reach the wire; a negative mode used to arrive as 0xFF."""
+        """Only 0/1/2 reach the wire; invalid values never reach the bus."""
         from qwiic_sd_expansion_py import AsyncOp
 
         dev, bus = make_device()
         self.assertTrue(dev.begin())
         before = bus.microSDexp.transactions
-        for bad in (-1, 2, 255, 1.0, "0", True, None):
+        for bad in (-1, 3, 255, 1.5, "0", True, None):
             self.assertFalse(dev.format(bad), bad)
             self.assertEqual(
                 dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad
@@ -1242,9 +1339,13 @@ class TestAsyncStateConsistency(unittest.TestCase):
             )
         self.assertEqual(bus.microSDexp.transactions, before)  # nothing was sent
         op = AsyncOp()
-        self.assertTrue(dev.begin_format(0, op))
+        self.assertTrue(dev.begin_format(2, op))
         self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(dev.format(2))
+        self.assertEqual(bus.microSDexp._format_modes, [2, 2])
         self.assertTrue(dev.format(0))
+        self.assertTrue(dev.format(1))
+        self.assertEqual(bus.microSDexp._format_modes, [2, 2, 0, 1])
 
     def test_pin_mode_and_bitbang_pin_are_validated(self):
         """Out-of-range modes and unwired bit-bang pins never reach the bus."""

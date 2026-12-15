@@ -870,6 +870,10 @@ bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode) {
       _lastError = MICROSDEXP_INVALID;
       return false;
   }
+  if (mode > MICROSDEXP_PIN_MODE_ANALOG_INPUT) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   _scratch[0] = mode;
   return sendCmd(cmd, _scratch, 1, true) == 0;
 }

@@ -4,6 +4,24 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.6
+
+- `FORMAT` accepts mode `2` to force exFAT in both `microsdexp_format()` and
+  `microsdexp_begin_format()`. Mode `0` is automatic (FAT16/FAT32 up to
+  32 GiB, exFAT above 32 GiB) and mode `1` forces FAT; other modes are rejected
+  locally with `MICROSDEXP_INVALID`.
+- `struct microsdexp_caps` now parses `pin_name_scheme` (byte 23) and
+  `pin_valid_modes[6]` (bytes 24–29) from the capability frame, with the
+  documented fallback for frames that leave those bytes zero. Add
+  `microsdexp_pin_name()`, `microsdexp_pin_valid_modes()` and
+  `microsdexp_pin_mode_supported()`.
+- Pin mode validation uses the capability masks: a pin or mode it does not
+  advertise is rejected with `MICROSDEXP_INVALID` before bus traffic. The
+  diagnostics report uses the resolved pin names (PA6/PA7 on the six-pin
+  layout, PB2/PB3 on the three-pin layout).
+- Documentation and samples cover the two pin layouts, the capability pin
+  fields and exFAT formatting.
+
 ## v1.0.5
 
 - A rejected read prime no longer reports a successful async open:

@@ -10,7 +10,7 @@
        not the only failure mode - see README.md for the power-cut matrix).
 
    WHAT YOU NEED
-     * the module, a FAT card and 2-wire I2C wiring,
+     * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * a serial console at 115200 baud (the sketch pauses ~7 s twice).
 
    WHAT YOU WILL SEE

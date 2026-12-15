@@ -2,6 +2,32 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.10] - 2026-12-15
+
+### Added
+
+- **`FORMAT` mode 2 forces exFAT.** `format()` and `begin_format()` accept
+  modes `0` (auto), `1` (force FAT) and `2` (force exFAT) and reject every
+  other value with `INVALID` before any bus traffic. Mode `0` selects
+  FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB.
+- **Capability-frame pin metadata.** `Capabilities` parses bytes 23–29:
+  `pin_name_scheme` (0 = PA5/PB2/PB3/PA0/PA1/PA4, 1 = PA5/PA6/PA7/PA0/PA1/PA4)
+  and `pin_valid_modes` (six mode bitmasks in `PIN_MODE_READ` order). It adds
+  `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)` and
+  `pin_supports_mode(pin_id, mode)`; `I2CmicroSD` exposes the same helpers.
+  Pre-extension frames with all masks zero fall back by `expansion_pin_count`,
+  and a missing capability frame keeps a usable baseline.
+
+### Changed
+
+- **Pin names follow the board layout.** `pin_modes()` and `diagnostics()` use
+  the resolved scheme names: PA5/PA6/PA7/PA0/PA1/PA4 on a six-pin board instead
+  of the legacy PB2/PB3 labels.
+- **Pin mode checks use the advertised masks.** `set_pin_mode()`, `pwm_write()`
+  and `adc_pin()` reject an absent pin or a mode the pin does not advertise
+  locally with `INVALID`. On the six-pin layout PA6/PA7 reject PWM, PA0 is
+  digital-only and PA1 has no analog-input mode.
+
 ## [1.0.9] - 2026-12-13
 
 ### Fixed

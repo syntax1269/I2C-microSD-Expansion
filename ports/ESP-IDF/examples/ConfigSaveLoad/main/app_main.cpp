@@ -13,7 +13,7 @@
 // window in which a reset can lose the old file is as small as the hardware
 // allows - and far smaller than writing the live file directly.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: the staged file, a verification pass, then the promoted
 // CONFIG.INI size.
 // =============================================================================

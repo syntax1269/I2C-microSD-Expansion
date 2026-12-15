@@ -14,7 +14,8 @@
  *     4. close the file, so the module flushes and releases its handle.
  *
  * What you need
- *   - an I2C microSD Expansion module with a FAT-formatted microSD card;
+ *   - an I2C microSD Expansion module with a formatted microSD card (FAT16,
+ *     FAT32 or exFAT);
  *   - SDA, SCL, GND and one power wire (3.3 V or 5 V, never both);
  *   - a board overlay that declares the module node (see boards/).
  *

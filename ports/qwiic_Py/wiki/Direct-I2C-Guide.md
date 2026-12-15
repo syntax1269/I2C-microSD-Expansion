@@ -37,7 +37,7 @@ Most read commands can be issued repeatedly to drain successive chunks; the
 ```
 R 0x6E [0x0F] -> up to 112 bytes       # VERSION → 3-line firmware banner (no clock)
 R 0x6E [0x1B] -> 4 bytes               # MODULE_CLOCK → measured CPU Hz (LE)
-R 0x6E [0x1E] -> 6 bytes               # PIN_MODE_READ → PA5,PB2,PB3,PA0,PA1,PA4
+R 0x6E [0x1E] -> 6 bytes               # PIN_MODE_READ → slots PA5, ID2, ID3, PA0, PA1, PA4
 R 0x6E [0x1F] -> 16 bytes              # VOLUME_NAME → NUL-terminated FAT label
 R 0x6E [0x20] -> 12 bytes              # STATUS → rev, state, ...
 R 0x6E [0x29] -> 24 bytes              # CARD_INFO → is a card mounted?
@@ -158,7 +158,7 @@ wait on `STATUS.result` reaching the committed-byte target. Full detail is in
 | `FILE_SIZE` returns 0 | Read `result` before op completed | Poll STATUS first; `result` latches on completion |
 | Last pixels stay lit | Sent I²C during a bit-bang frame | Keep the bus quiet for the whole frame duration |
 | `version()` returns a clock number | Parsed the old `Clock:` banner line | The banner no longer carries a clock; read `MODULE_CLOCK` (`0x1B`) / `module_clock_hz()`. `version()` returns the whole 3-line banner |
-| Card not mounted | exFAT or unformatted card | Call `format()` once (no PC needed); check `CARD_INFO.mounted` |
+| Card not mounted | exFAT or unformatted card | Call `format(0)` for auto, or `format(2)` to force exFAT (no PC needed); check `CARD_INFO.mounted` |
 
 ## 8. Recommended setup
 

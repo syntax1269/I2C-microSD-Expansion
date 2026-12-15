@@ -22,8 +22,9 @@
 #include <I2C_microSD_Expansion.h>
 #include <Wire.h>
 
-// Pick the pin your board's expansion header exposes: PA5 (pin 1, default),
-// PB2 (HW v3 header) or PB3.
+// Pick the pin your board's expansion header exposes: PA5 (default) or ID 2/3.
+// ID 2/3 are PB2/PB3 on a three-pin layout and PA6/PA7 on a six-pin layout.
+// The library's pinName()/pinModeMask() helpers show the board's labels/modes.
 #define NEO_PIN MICROSDEXP_PIN_PA5
 #define NEO_COUNT 8  // pixels in your strip
 // Frame time (8 px ~ 256 us) plus the WS2812B latch reset (~300 us), rounded
@@ -62,7 +63,7 @@ void setup() {
     return;
   }
   if (!microSDexp.setPinMode(NEO_PIN, 0)) {  // 0 = digital output
-    Serial.println(F("NeoPixelBlit: setPinMode FAILED (pin must be PA5, PB2 or PB3)"));
+    Serial.println(F("NeoPixelBlit: setPinMode FAILED (pin must be PA5 or a present ID 2/3)"));
     return;
   }
   // The mode change applies immediately in RAM - no EEPROM write happens

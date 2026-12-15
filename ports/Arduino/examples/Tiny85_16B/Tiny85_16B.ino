@@ -10,7 +10,7 @@
    WHAT YOU NEED
      * an ATtiny85 (8 KB flash, 512 B SRAM) running at 8 MHz or faster,
      * the TinyWireM library (Library Manager: "TinyWireM"),
-     * the module and a FAT card, 2-wire I2C wiring,
+     * the module and a FAT16/FAT32/exFAT card, 2-wire I2C wiring,
      * PB0 = SDA, PB2 = SCL, plus GND and power to the module,
      * build flag -DTinyi2cStorage for the whole build. The #define below only
        keeps this file in agreement; it does not reach the library's own

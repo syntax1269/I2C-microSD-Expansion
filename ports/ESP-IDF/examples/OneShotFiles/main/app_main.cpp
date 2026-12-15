@@ -17,7 +17,7 @@
 //   * many writes to the same file            -> openWrite()/write()/close()
 //   * writes that must not block your loop    -> the submit/poll API
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: one appended CSV row per second, forever.
 // =============================================================================
 

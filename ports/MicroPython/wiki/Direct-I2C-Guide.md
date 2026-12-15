@@ -53,7 +53,11 @@ the fallback. The driver auto-detects which one works on the first read.
 | STATUS | `0x20` | 12 B frame |
 | CARD_INFO | `0x29` | 24 B snapshot |
 | CARD_PRESENT | `0x39` | 1 B flag |
-| CAPABILITIES | `0x45` | 32 B capability discovery frame |
+| CAPABILITIES | `0x45` | 32 B capability frame (bytes 23–29: pin scheme + valid-mode masks) |
+
+`FORMAT (0x28)` is a write command with a one-byte payload: `0` automatic
+(FAT16/FAT32 up to 32 GiB, exFAT above), `1` force FAT, `2` force exFAT. All
+modes destroy the card contents; poll STATUS after STOP.
 
 ## Streaming file writes over raw I²C
 

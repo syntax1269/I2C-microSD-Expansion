@@ -8,7 +8,7 @@
      * the checked form returns success separately from the answer.
 
    WHAT YOU NEED
-     * the module, a FAT card and 2-wire I2C wiring,
+     * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * one file created by an earlier example (or by your own sketch).
 
    WHAT YOU WILL SEE

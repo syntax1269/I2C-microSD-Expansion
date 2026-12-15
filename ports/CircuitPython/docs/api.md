@@ -22,7 +22,11 @@ only to override hosts whose bus cannot report its frequency.
 | `module_clock_hz()` | Measured CPU clock in Hz (CMD 0x1B); 0 on error |
 | `firmware_clock_hz()` | Deprecated alias of `module_clock_hz()` |
 | `pin_mode(pin_id)` | Pin mode 0..4, or `0xFF` if the pin is absent (one 0x1E read) |
-| `pin_modes()` | `{"PA5": …, "PB2": …, "PB3": …, "PA0": …, "PA1": …, "PA4": …}`; `None` = absent (one 0x1E read) |
+| `pin_modes()` | Board pin names -> mode or `None` (one 0x1E read); keys follow `CAPABILITIES.pin_name_scheme` |
+| `pin_names()` / `pin_name(pin_id)` | Board labels in wire order / one pin label, from the capability frame |
+| `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | Valid-mode mask / validation from the capability frame |
+| `capabilities()` | Cached `Capabilities` frame, or `None` when unavailable |
+| `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | Capability bitmap helpers |
 | `volume_name()` | NUL-terminated volume label (CMD 0x1F); `""` when unset |
 | `temperature_k()` | Die temperature in whole kelvin (2-byte LE); `0xFFFF` on error |
 | `adc_pa5()` | Raw 12-bit ADC word, `0xFFFF` if unavailable |
@@ -69,11 +73,20 @@ length=None)`, `bitbang_execute(profile)`, `bitbang_clear()`,
 `show_neopixels(pin, grb, pixel_count=None)`.
 
 `mode` is `0..4`; any other value is refused with `INVALID` and no bus traffic.
-`bitbang_set_mode()` accepts only PA5, PB2 and PB3, the pins the engine drives.
-`bitbang_clear()` returns `True` on ACK and `False` on NACK.
+`set_pin_mode()`, `pwm_write()` and `adc_pin()` also check the pin's advertised
+mode mask and refuse an absent pin or unsupported mode locally with `INVALID`.
+`bitbang_set_mode()` accepts only IDs 5, 2 and 3, the pins the engine drives;
+those are PA5 and PB2/PB3 on the three-pin layout, or PA5 and PA6/PA7 on the
+six-pin layout. `bitbang_clear()` returns `True` on ACK and `False` on NACK.
 
-PA0 is digital-only; PB3 is a threshold output rather than true PWM. PA1 and
-PA4 support true PWM when they are present on your board variant.
+| Layout | Pins and valid modes |
+|---|---|
+| Three-pin | PA5: all five modes + ADC read; PB2: digital + PWM; PB3: digital + threshold PWM. PA0/PA1/PA4 absent. |
+| Six-pin | PA5: all five modes + ADC read; PA6/PA7: digital + analog input, no PWM (no ADC read command); PA0: digital only; PA1: digital + PWM; PA4: all five modes + ADC read. |
+
+`adc_pin(pin)` has read commands for PA5 and PA4 only. `PB2_SET_MODE` and
+`PB3_SET_MODE` are the legacy slot names for logical IDs 2 and 3; on the six-pin
+layout they address PA6 and PA7.
 
 ### Housekeeping
 
@@ -88,8 +101,11 @@ of `set_clock()`. The clock keeps advancing once set; the boot default is
 
 `reboot()` returns `True` on ACK and `False` on NACK; it also releases the host
 file state, because the reset closes whatever the module had open.
-`format(mode=0)` is destructive and takes up to 300 s; `mode` is `0` (auto) or
-`1` (force FAT), and any other value is refused with `INVALID` before the bus.
+`format(mode=0)` is destructive and takes up to 300 s; `mode` is `0` (auto),
+`1` (force FAT) or `2` (force exFAT), and any other value is refused with
+`INVALID` before the bus. Mode `0` selects FAT16/FAT32 on cards up to 32 GiB and
+exFAT above 32 GiB; mode `2` needs a card of at least 512 MiB. `begin_format()`
+accepts the same three modes.
 
 ## `CardInfo`
 
@@ -97,6 +113,19 @@ file state, because the reset closes whatever the module had open.
 `cluster_count`, `sck_hz`; `free_bytes` property; readable `__repr__`.
 
 `fat_type` uses filesystem type values: `0` unmounted, `12`/`16`/`32`/`64`.
+
+## `Capabilities`
+
+Parsed from capability frame bytes `0..29`: `rev`, `fw_major`, `fw_minor`,
+`fw_patch`, `features_a`, `features_b`, `max_path`, `rx_block_bytes`,
+`tx_block_bytes`, `expansion_pin_count`, `card_detect_present`,
+`max_open_files`, `current_storage_mode`, `max_file_name`, `pin_name_scheme`
+(`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4),
+`pin_valid_modes` (six bitmasks in `PIN_MODE_READ` wire order; bit `m` means
+mode `m` is valid) and `pin_modes_advertised` (false when the frame used the
+pre-extension fallback). Methods: `pin_names()`, `pin_name(pin_id)`,
+`pin_mode_mask(pin_id)` and `pin_supports_mode(pin_id, mode)`. A zero-mask frame
+from pre-extension firmware falls back by `expansion_pin_count` (6 or 3).
 
 ## `DirEntry`
 

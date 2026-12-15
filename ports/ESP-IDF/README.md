@@ -1,11 +1,11 @@
 # I²C microSD Expansion — ESP-IDF component
 
-**Add a FAT filesystem to any ESP32-family project over two I²C wires.**
+**Add FAT16, FAT32 and exFAT storage to any ESP32-family project over two I²C wires.**
 
 The I²C microSD Expansion module owns the SD card and the filesystem. Your
 firmware opens files, writes and reads bytes, lists directories, queries card
 health and drives the module's spare pins — without an SD driver, an SPI bus, a
-FAT stack or a level shifter in your application.
+FAT/exFAT stack or a level shifter in your application.
 
 This component is the native ESP-IDF host library for the
 [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
@@ -27,8 +27,8 @@ the same wire protocol in C.
 | Task | Without the module | With the module |
 |---|---|---|
 | Write a data file | SD library + SPI + several pins + level shifting | `microSDexp.writeText("log.csv", row)` |
-| Read a config file | Same, plus FAT parsing and RAM buffers | `openRead()` → `read()` |
-| List a directory | Write your own FAT directory parser | `listDir()` returns ready-to-use entries |
+| Read a config file | Same, plus FAT/exFAT parsing and RAM buffers | `openRead()` → `read()` |
+| List a directory | Write your own FAT/exFAT directory parser | `listDir()` returns ready-to-use entries |
 | Check card health | Mount the volume and parse the CSD | `cardInfo()` returns capacity, FAT type, card clock |
 | Long file names | LFN support costs code size | Works out of the box (paths up to 259 characters) |
 | Blink an indicator | Another GPIO and a timer, competing with Wi-Fi | One command starts a timed script on the module |
@@ -61,8 +61,8 @@ or the bus (the HTTP examples rely on the server task serializing handlers).
 
 * **ESP-IDF 5.2 or newer**, C++17, and an ESP32, ESP32-S3, ESP32-C3 or other
   ESP32-family target.
-* An **I²C microSD Expansion module** with a microSD card — FAT16/FAT32, or an
-  exFAT card the module can format in place (no PC required).
+* An **I²C microSD Expansion module** with a microSD card — FAT16, FAT32 or
+  exFAT, or a card the module can format in place (no PC required).
 * Two signal wires plus power. No external level shifter, no external pull-ups.
 
 ---
@@ -79,8 +79,9 @@ or the bus (the HTTP examples rely on the server task serializing handlers).
 * The module handles 3.3 V and 5 V bus logic on the I²C lines.
 * 3.3 kΩ pull-ups are fitted on the module. If your board already has them,
   remove the module's via the underside trace cut.
-* Expansion pins (PA5, PB2, PB3, PA0, PA1, PA4) are 3.3 V logic. A 5 V WS2812B
-  strip needs a level shifter on its data input.
+* Expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter on
+  its data input. The pin names and valid modes come from the capability frame;
+  see [Expansion pins, PWM and NeoPixel](#expansion-pins-pwm-and-neopixel).
 
 The pins are passed to `begin()`; there is no separate `Wire.begin()` step.
 See [docs/wiring.md](docs/wiring.md) for the pinout and board notes.
@@ -253,7 +254,30 @@ if (microSDexp.capabilities(&caps)) {
 A module that predates the capability frame answers `MICROSDEXP_UNSUPPORTED`,
 which is not fatal: the core file, pin and bit-bang API still work.
 
+Bytes 23–29 of the frame carry the pin layout: `pinNameScheme` and six
+`pinValidModes` masks in wire-slot order (PA5, ID 2, ID 3, PA0, PA1, PA4). Scheme
+`0` names ID 2/3 **PB2/PB3**; scheme `1` names them **PA6/PA7**. Each mask bit is
+one mode (`0` digital output, `1` PWM, `2` digital input, `3` input with
+pull-up, `4` analog input); zero means absent. A pre-extension frame that leaves
+all masks zero uses the documented fallback by `expansionPinCount` (six pins:
+scheme `1` with masks `1F 1D 1D 0D 0F 1F`; three pins: scheme `0` with masks
+`1F 0F 0F 00 00 00`). Use `pinSlotName()`, `pinName()`, `pinModeMask()` and
+`pinSupportsMode()` to read the resolved values.
+
 ### Expansion pins, PWM and NeoPixel
+
+There are two board layouts:
+
+| Layout | Pins (wire slots 0..5) | Valid modes |
+|---|---|---|
+| Three-pin | PA5, PB2, PB3 | PA5: all 5 modes + ADC read; PB2: digital + PWM; PB3: digital + threshold-only PWM; PA0/PA1/PA4 absent |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5 and PA4: all 5 modes + ADC read; PA6 and PA7: digital + analog input, no PWM (no ADC read command); PA0: digital only; PA1: digital + PWM |
+
+The command names `PB2_SET_MODE` and `PB3_SET_MODE` are legacy slot names for
+logical IDs 2 and 3; on the six-pin layout they address PA6 and PA7. The library
+checks `pinSupportsMode()` before sending `setPinMode()`, `pwmWrite()` or
+`adcPin()`, and rejects an absent pin or unsupported mode with
+`MICROSDEXP_INVALID` and no bus traffic.
 
 ```cpp
 microSDexp.setPinMode(MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT);
@@ -279,13 +303,16 @@ The bit-bang workspace is 256 bytes, so a NeoPixel frame is at most 255 bytes
 microSDexp.setClock(2026, 11, 30, 9, 30, 0);   // FAT timestamps for new files
 microSDexp.readClock(&year, &month, &day, &hour, &minute, &second);
 microSDexp.reboot();
-microSDexp.format(0);                          // DESTRUCTIVE: mode 0 = automatic
+microSDexp.format(0);                          // DESTRUCTIVE: 0 auto, 1 FAT, 2 exFAT
 ```
 
 The module's clock is a software RTC, not a battery-backed one: it starts at a
-default date on boot and advances once set. `format()` rebuilds the FAT and can
-take tens of seconds; it has its own 300 s budget instead of the normal 15 s
-operation timeout.
+default date on boot and advances once set. `format()` rebuilds the filesystem
+and can take tens of seconds; it has its own 300 s budget instead of the normal
+15 s operation timeout. Mode `0` selects FAT16/FAT32 on cards up to 32 GiB and
+exFAT above 32 GiB; mode `1` forces FAT; mode `2` forces exFAT (at least
+512 MiB, firmware with the exFAT capability bit). Other mode values are
+rejected with `MICROSDEXP_INVALID` before bus traffic.
 
 ### Diagnostics
 
@@ -384,7 +411,7 @@ idf.py build flash monitor
 |---|---|---|
 | `begin()` returns false | Wrong pins/address, no common ground, or both supplies connected | Check wiring; scan for `0x6E`; power from 3.3 V **or** 5 V |
 | `MICROSDEXP_NO_CARD` | No card inserted | Insert a card; `cardPresent()` reports the state |
-| Card not mounted | exFAT or unformatted card | Call `format(0)` once — the module rebuilds the FAT in place |
+| Card not mounted | Unformatted or unmounted card | Call `format(0)` once; use `format(2)` to force exFAT — check `CARD_INFO.mounted` and `fat_type` afterward |
 | `TIMEOUT` | Bus too slow for the operation, or the module stopped answering | Lower the clock to 100/400 kHz; check power |
 | `OVERFLOW` | Writing faster than the module commits | The library flow-paces; check the card and wiring |
 | `OPEN_FAIL` | Bad path or no card | Check the path syntax and `cardPresent()` |

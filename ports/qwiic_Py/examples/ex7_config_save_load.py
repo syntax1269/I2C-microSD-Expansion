@@ -17,7 +17,7 @@ WHY IT MATTERS
     defaults" rather than "trust whatever bytes are there".
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires.
+    Module + FAT16/FAT32/exFAT card and the usual four wires.
 
 WHAT YOU SHOULD SEE
     ``created default config`` on the first run, ``loaded existing config`` on

@@ -8,7 +8,7 @@
 //   * the one-page diagnostics report, in both output forms
 //
 // Hardware
-//   * I²C microSD Expansion module + FAT-formatted microSD card
+//   * I²C microSD Expansion module + FAT16/FAT32/exFAT-formatted microSD card
 //   * SDA -> GPIO21, SCL -> GPIO22 (see the override below), GND, 3.3 V or 5 V
 //
 // Build and run
@@ -82,6 +82,11 @@ extern "C" void app_main(void) {
     // between the frame and the firmware it claims to be.
     ESP_LOGI(TAG, "bitmaps: A=0x%08X B=0x%08X",
              (unsigned)caps.featuresA, (unsigned)caps.featuresB);
+    ESP_LOGI(TAG, "pin layout: count=%u scheme=%u masks=%02X %02X %02X %02X %02X %02X",
+             (unsigned)caps.expansionPinCount, (unsigned)caps.pinNameScheme,
+             (unsigned)caps.pinValidModes[0], (unsigned)caps.pinValidModes[1],
+             (unsigned)caps.pinValidModes[2], (unsigned)caps.pinValidModes[3],
+             (unsigned)caps.pinValidModes[4], (unsigned)caps.pinValidModes[5]);
     ESP_LOGI(TAG, "exFAT support: %s",
              microSDexp.supports(MICROSDEXP_CAPB_EXFAT) ? "yes" : "no");
     ESP_LOGI(TAG, "UTF-8 names: %s (reserved, clear on every firmware to date)",

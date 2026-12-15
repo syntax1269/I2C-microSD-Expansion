@@ -15,7 +15,7 @@ WHY START HERE
     known good, and every other example will work.
 
 WHAT YOU NEED
-    * The module with a FAT-formatted microSD card inserted.
+    * The module with a FAT16/FAT32/exFAT-formatted microSD card inserted.
     * Four wires: SDA, SCL, GND and power (3.3 V or 5 V - never both).
       Pull-ups are fitted on the module.
     * This library installed (``pip install .``) and a Qwiic/Blinka-capable

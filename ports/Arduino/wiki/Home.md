@@ -15,7 +15,7 @@ module directly with raw I²C commands if you would rather write your own driver
 | Send my own I²C commands | [Direct I²C Guide](Direct-I2C-Guide.md) |
 | Implement file read/write myself | [File Operations](File-Operations.md) |
 | Know when an operation is really done | [Status and Polling](Status-and-Polling.md) |
-| Control PA5 / PB2 / PB3 | [Expansion Pins](Expansion-Pins.md) |
+| Control the expansion pins | [Expansion Pins](Expansion-Pins.md) |
 | Drive WS2812B or play a pin script | [Bit-Bang Engine](Bit-Bang-Engine.md) |
 | Decode an error | [Error Codes](Error-Codes.md) |
 | Know the RAM/Flash cost on each board | [Memory and Flash](Memory-and-Flash.md) |
@@ -23,8 +23,8 @@ module directly with raw I²C commands if you would rather write your own driver
 ## The 60-second summary
 
 The module is an I²C peripheral at address **`0x6E`** (re-addressable to
-`0x6A`–`0x6F`). It owns the SD card and FAT filesystem, so the host never runs a
-FAT stack. Every exchange is one command byte plus an optional payload; reads use
+`0x6A`–`0x6F`). It owns the SD card and the FAT16/FAT32/exFAT filesystem, so the
+host never runs a FAT/exFAT stack. Every exchange is one command byte plus an optional payload; reads use
 a repeated START after the command byte.
 
 ```cpp

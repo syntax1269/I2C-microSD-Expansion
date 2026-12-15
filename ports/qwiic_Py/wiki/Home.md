@@ -15,7 +15,7 @@ you would rather write your own driver.
 | Write my own I²C driver | [Direct I²C Guide](Direct-I2C-Guide.md) |
 | Raw file read/write | [File Operations](File-Operations.md) |
 | Completion / polling | [Status and Polling](Status-and-Polling.md) |
-| PA5 / PB2 / PB3 | [Expansion Pins](Expansion-Pins.md) |
+| PA5 / ID 2 / ID 3 (PB2/PB3 or PA6/PA7) | [Expansion Pins](Expansion-Pins.md) |
 | WS2812B / scripts | [Bit-Bang Engine](Bit-Bang-Engine.md) |
 | Decode an error | [Error Codes](Error-Codes.md) |
 
@@ -33,7 +33,7 @@ f.close()                      # returns once bytes are committed
 ```
 
 The module is an I²C peripheral at `0x6E` (re-addressable to `0x6A`–`0x6F`) that
-owns the FAT filesystem. This driver maps it onto the `qwiic_i2c`
+owns the FAT16/FAT32/exFAT filesystem. This driver maps it onto the `qwiic_i2c`
 register-style API: `writeCommand()` / `writeBlock()` for writes with STOP, and
 `writeReadBlock()` for reads with a repeated START. The critical rule: an ACK is
 not a commit — poll the STATUS `opDone` counter and `result` latch before

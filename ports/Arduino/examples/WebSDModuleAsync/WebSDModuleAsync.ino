@@ -527,7 +527,7 @@ static void handleRoot(AsyncWebServerRequest *req) {
                    "async function stats(){try{const v=await (await fetch('/api/version')).json();"
                    "document.getElementById('st-version').textContent=v.version;}catch(e){}}"
                    "async function info(){try{const v=await (await fetch('/api/info')).json();"
-                   "const fat=(v.fatType==12||v.fatType==1)?'FAT12':(v.fatType==16||v.fatType==2)?'FAT16':(v.fatType==32||v.fatType==3)?'FAT32':'FAT'+v.fatType;"
+                   "const fat=(v.fatType==12||v.fatType==1)?'FAT12':(v.fatType==16||v.fatType==2)?'FAT16':(v.fatType==32||v.fatType==3)?'FAT32':(v.fatType==64)?'exFAT':'FAT'+v.fatType;"
                    "const card=(v.cardType==1)?'SD1':(v.cardType==2)?'SD2':(v.cardType==3)?'SDHC':'card '+v.cardType;"
                    "document.getElementById('st-fat').textContent=fat;"
                    "document.getElementById('st-card').textContent=card;"

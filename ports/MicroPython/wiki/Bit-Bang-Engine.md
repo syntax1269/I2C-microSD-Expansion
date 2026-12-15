@@ -36,7 +36,7 @@ The workspace is shared with other module operations, so `BITBANG_BUFFER`
 
 | Cmd | Name | Payload | Effect |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, PB2=`2`, PB3=`3` |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, ID 2=`2`, ID 3=`3` |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, ...data]` | Copy `len` bytes to workspace at `offset` |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | Run profile `1` (NeoPixel) or `2` (script) |
 | `0x2E` | `BITBANG_CLEAR` | none | Zero workspace and reset the length mark |
@@ -47,7 +47,9 @@ each small enough for your host's I²C write buffer.
 
 `BITBANG_SET_MODE` does **not** set the pin direction. Set the pin to digital
 output first with `PA5_SET_MODE` / `PB2_SET_MODE` / `PB3_SET_MODE` (`0x10` /
-`0x12` / `0x14`) with mode `0`.
+`0x12` / `0x14`) with mode `0`. IDs 2 and 3 are PB2/PB3 on the three-pin
+layout and PA6/PA7 on the six-pin layout; the legacy command names still
+address the same logical IDs.
 
 ## 1. Drive a WS2812B strip
 

@@ -83,7 +83,8 @@ Two modules on one bus, with ``sticky_error`` failover.
 Sensor alert with a module-side strobe
 --------------------------------------
 
-CSV logging plus a timed bit-bang script the module plays on PB2.
+CSV logging plus a timed bit-bang script the module plays on logical ID 2
+(PB2 on a three-pin board, PA6 on a six-pin board).
 
 .. literalinclude:: ../examples/ex9_threshold_bitbang_alert.py
     :caption: examples/ex9_threshold_bitbang_alert.py

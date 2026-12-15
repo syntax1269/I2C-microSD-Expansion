@@ -51,8 +51,9 @@ int main(void)
 	}
 
 	/*
-	 * Select the bit-bang data pin. PA5 is the default; PB2 and PB3 are the
-	 * alternatives. The driver also sets the pin's mode, so no separate
+	 * Select the bit-bang data pin. PA5 is the default; logical IDs 2 and 3
+	 * are the alternatives (PB2/PB3 on the three-pin layout, PA6/PA7 on the
+	 * six-pin layout). The driver also sets the pin's mode, so no separate
 	 * set_pin_mode() call is needed here.
 	 */
 	if (!microsdexp_bitbang_set_mode(&sd, MICROSDEXP_PIN_PA5)) {

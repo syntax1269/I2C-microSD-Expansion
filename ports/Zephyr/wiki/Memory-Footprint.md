@@ -11,7 +11,7 @@ board.
 | `scratch` | `CONFIG_MICROSDEXP_SCRATCH_BYTES` (128) | STATUS, capability and card-info reads, filename staging |
 | `append_path` | `CONFIG_MICROSDEXP_PATH_MAX` (260) | Append bookkeeping |
 | `pin_last_mode` | 8 bytes | Avoids redundant mode writes to the module's EEPROM |
-| `caps`, file handle, counters | ~80 bytes | Cached capability frame and bookkeeping |
+| `caps`, file handle, counters | ~90 bytes | Cached capability frame (including pin names/masks) and bookkeeping |
 | `k_mutex` | kernel-defined | Only with `CONFIG_MICROSDEXP_THREAD_SAFE=y` |
 
 Write payloads are **not** copied into the context: the command byte is sent

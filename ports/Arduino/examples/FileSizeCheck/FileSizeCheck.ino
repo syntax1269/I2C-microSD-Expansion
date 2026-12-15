@@ -8,7 +8,7 @@
      * how to size a read from that number instead of guessing.
 
    WHAT YOU NEED
-     * the module, a FAT card and 2-wire I2C wiring,
+     * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * a serial console at 115200 baud.
 
    WHAT YOU WILL SEE

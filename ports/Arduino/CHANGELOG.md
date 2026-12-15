@@ -5,6 +5,29 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.64] - 2026-12-15
+
+### Added
+
+- **`FORMAT` mode `2` forces exFAT.** `format()` and `beginFormat()` accept
+  modes `0` (auto), `1` (force FAT) and `2` (force exFAT); other values are
+  rejected with `MICROSDEXP_INVALID` before any bus traffic. Auto selects
+  FAT16/FAT32 up to 32 GiB and exFAT above; mode 2 needs firmware with exFAT
+  support and a card of at least 512 MiB.
+- **Per-pin capability metadata.** `Capabilities` now exposes
+  `pinNameScheme` (byte 23) and `pinValidModes[6]` (bytes 24–29).
+  `pinName()` resolves the board labels (PB2/PB3 or PA6/PA7), and
+  `pinModeMask()` / `pinSupportsMode()` resolve the valid modes, including the
+  six-pin and three-pin fallback when older firmware leaves bytes 23–29 zero.
+  `setPinMode()`, `pwmWrite()` and `adcPin()` check the mask locally before
+  sending a command; `diagnostics()` prints the resolved pin names.
+
+### Fixed
+
+- **Pin-mode validation matches the hardware.** On the six-pin layout PA6 and
+  PA7 reject PWM mode `1`; PA0 rejects PWM and analog input; PA1 rejects analog
+  input. Unsupported pins and modes return `MICROSDEXP_INVALID` with no traffic.
+
 ## [0.1.63] - 2026-12-14
 
 ### Changed

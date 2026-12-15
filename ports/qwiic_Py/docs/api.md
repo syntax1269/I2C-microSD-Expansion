@@ -36,7 +36,7 @@ rate; there is no per-module bus speed.
 | `last_error` / `sticky_error` / `clear_error()` | Last result / first failure since clear / reset both |
 | `file_open` | `True` while a file is open |
 | `read_status()` | Raw 12-byte `StatusFrame` |
-| `capabilities()` | Parsed capability frame (CRC-checked), or `None` if unsupported/unreadable |
+| `capabilities()` | Parsed capability frame (CRC-checked), including `pin_name_scheme` and `pin_valid_modes`, or `None` if unsupported/unreadable |
 | `supports(bit)` | `True` if the module advertises that feature bit |
 | `version()` | Whole 3-line firmware banner (NUL padding stripped, internal newlines kept) |
 | `firmware_banner()` | Full CMD `0x0F` answer |
@@ -77,15 +77,21 @@ need no length argument. Use the streaming API for large files.
 
 `set_pin_mode(pin, mode)`, `write_pin(pin, value)`, `pwm_write(pin, duty)`,
 `save_pin_mode()`, `pin_mode(pin_id)` (mode `0..4`, `0xFF` if absent) and
-`pin_modes()` (names `PA5/PB2/PB3/PA0/PA1/PA4` -> mode or `None` for absent)
-— both from one CMD `0x1E` read. Modes are `DIGITAL_OUTPUT`, `PWM_OUTPUT`,
-`DIGITAL_INPUT`, `INPUT_PULLUP`, `ANALOG_INPUT`. Pin IDs: `PA5=5`, `PB2=2`,
-`PB3=3`, `PA0=0`, `PA1=1`, `PA4=4`.
+`pin_modes()` (resolved names -> mode or `None` for absent) — both from one CMD
+`0x1E` read. Modes are `DIGITAL_OUTPUT`, `PWM_OUTPUT`, `DIGITAL_INPUT`,
+`INPUT_PULLUP`, `ANALOG_INPUT`. Pin IDs: `PA5=5`, ID 2 = 2, ID 3 = 3, `PA0=0`,
+`PA1=1`, `PA4=4`. The ID 2/3 names come from `CAPABILITIES`: PB2/PB3 on a
+three-pin board, PA6/PA7 on a six-pin board.
+
+`pin_names()`, `pin_name(pin)` and `pin_supports_mode(pin, mode)` expose the
+resolved layout. `set_pin_mode()`, `pwm_write()` and `adc_pin()` validate
+against the advertised mask before sending anything; an absent pin or an
+unsupported mode sets `INVALID` with no bus traffic.
 
 For PWM, call `set_pin_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)` first, then
-`pwm_write(pin, duty)` with `0..255`. PA0 is digital-only; PB3 is a threshold
-output rather than true PWM. PA1/PA4 PWM depends on the expansion header
-fitted to your board; confirm the mode with `pin_mode()` before relying on it.
+`pwm_write(pin, duty)` with `0..255`. On a six-pin board PA5, PA1 and PA4 have
+PWM; PA6/PA7 and PA0 do not. On a three-pin board PA5, PB2 and PB3 have PWM;
+PB3 is a threshold output rather than true timer PWM.
 `bitbang_set_mode(pin)`, `bitbang_buffer(offset, data, length=None)`,
 `bitbang_execute(profile)`, `bitbang_clear()`, `show_neopixels(pin, grb,
 pixel_count=None)`.
@@ -102,6 +108,9 @@ module boots at `2026-11-01 00:00:00`. See `examples/set_clock.py`.
 
 `set_clock_time(y, mo, d, h, mi, s)` is the older raw-byte writer (no conversion
 or validation). Also `reboot()` and `format(mode=0)` (destructive, up to 300 s).
+`format()` and `begin_format()` accept mode `0` (auto), `1` (force FAT) or `2`
+(force exFAT); mode `2` needs firmware with the exFAT capability bit and a card
+of at least 512 MiB.
 
 ## Classes
 
@@ -111,7 +120,9 @@ or validation). Also `reboot()` and `format(mode=0)` (destructive, up to 300 s).
 - `Capabilities` — `rev`, `fw_major`, `fw_minor`, `fw_patch`, `features_a`,
   `features_b`, `max_path`, `rx_block_bytes`, `tx_block_bytes`,
   `expansion_pin_count`, `card_detect_present`, `max_open_files`,
-  `current_storage_mode`, `max_file_name`.
+  `current_storage_mode`, `max_file_name`, `pin_name_scheme`,
+  `pin_valid_modes`; helpers `pin_names()`, `pin_name(pin)`,
+  `valid_mode_mask(pin)` and `pin_supports_mode(pin, mode)`.
 - `StatusFrame` — `rev`, `state`, `op_done`, `error`, `rx_free`, `tx_avail`,
   `result`.
 - `CardInfo` — `mounted`, `fat_type`, `card_type`, `sector_count`,

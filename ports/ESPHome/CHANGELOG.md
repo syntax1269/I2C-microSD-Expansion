@@ -4,6 +4,31 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-15
+
+### Added
+
+- `format_card(2)` forces exFAT. Mode `0` remains automatic (FAT16/FAT32 up to
+  32 GiB, exFAT above), mode `1` forces FAT, and modes above `2` are rejected
+  locally with `ERR_INVALID`. Mode `2` needs exFAT support and a card of at
+  least 512 MiB; older firmware rejects the mode byte.
+- The CAPABILITIES frame now decodes `pin_name_scheme` (byte 23) and
+  `pin_valid_modes[6]` (bytes 24–29), with the six-pin and three-pin fallback
+  masks when older firmware reports all six masks as zero. New helpers
+  `pin_name(pin)`, `pin_mode_mask(pin)` and `pin_supports_mode(pin, mode)` resolve
+  the layout; `capabilities()` exposes both fields.
+
+### Changed
+
+- `set_pin_mode()`, `write_pin()` and `pwm_write()` validate the pin and mode
+  against the resolved capability mask before bus traffic and set `ERR_INVALID`
+  on a local refusal. Six-pin boards report PA6/PA7 and reject PWM on them;
+  PA0 rejects PWM and analog input; PA1 rejects analog input.
+- Documentation, examples and logs describe both pin layouts, per-pin valid
+  modes, and all three format modes. The pin example now uses PA5 for PWM and
+  logical pin 2 (PB2 on three-pin, PA6 on six-pin) for the heartbeat so it works
+  on both layouts.
+
 ## [0.1.2] - 2026-12-12
 
 ### Fixed
@@ -97,6 +122,7 @@ uses [semantic versioning](https://semver.org/).
 - An operation timeout logs the module's last state and error code, so a stalled
   call says what the module was doing.
 
+[0.1.3]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.3
 [0.1.2]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.2
 [0.1.1]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.1
 [0.1.0]: https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/releases/tag/v0.1.0

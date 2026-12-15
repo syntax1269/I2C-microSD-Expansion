@@ -1,29 +1,38 @@
 # Expansion Pins Over Raw I²C
 
-Besides storage, the module exposes spare pins. Up to six are available —
-**PA5**, **PB2**, **PB3**, **PA0**, **PA1** and **PA4** — depending on your board
-variant. You can drive them as digital outputs or PWM, read their state,
-sample PA5/PA4 with the ADC, and persist their configuration to EEPROM. This
-page gives the raw commands; the host libraries wrap them as
-`setPinMode()` / `writePin()` / `pwmWrite()` (C++) or `set_pin_mode()` /
-`write_pin()` / `pwm_write()` (Python).
+Besides storage, the module exposes up to six spare pins. The board layout
+decides which pins are present and what each pin accepts. The `CAPABILITIES`
+frame (`0x45`) reports `pin_name_scheme` (byte 23) and `pin_valid_modes[6]`
+(bytes 24–29), so a host can validate every mode before sending traffic. The
+host libraries wrap the raw commands as `setPinMode()` / `writePin()` /
+`pwmWrite()`, read the current modes and use the same capability frame.
 
 ## Pin IDs vs. connector pins
 
-| Signal | Pin ID | Digital | PWM | ADC |
-|---|---|---|---|---|
-| PA5 | `5` | yes | yes | yes |
-| PB2 | `2` | yes | yes | no |
-| PB3 | `3` | yes | threshold-only* | no |
-| PA0 | `0` | yes | **no** | no |
-| PA1 | `1` | yes | yes | no |
-| PA4 | `4` | yes | yes | yes |
+Wire slots are always in `PIN_MODE_READ` order: PA5, ID 2, ID 3, PA0, PA1, PA4.
+The names of ID 2 and ID 3 depend on `pin_name_scheme`:
 
-\* PB3 mode `1` is a threshold output, not true timer PWM: duty `0..127`
-drives LOW and `128..255` drives HIGH. Use PA5, PB2, PA1 or PA4 for real PWM.
+| Layout | Scheme | Wire slots 0..5 | Valid modes |
+|---|---|---|---|
+| Three-pin | `0` | PA5, PB2, PB3, PA0, PA1, PA4 | PA5: all modes + ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only*); PA0/PA1/PA4 absent |
+| Six-pin | `1` | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all modes + ADC read; PA6/PA7: digital + analog input, no PWM, no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all modes + ADC read |
 
-Pin IDs are the module port numbers, **not** the expansion-connector pin positions.
-ID `7` is reserved.
+Mode values: `0` digital output, `1` PWM output, `2` digital input, `3` input
+with pull-up, `4` analog input. Each `pin_valid_modes[]` byte is a bitmask:
+bit `m` set means mode `m` is valid; bits 5–7 are reserved and ignored; `0`
+means the pin is absent. If all six masks are zero (pre-extension firmware),
+use the pin-count fallback: 6 pins gives scheme `1` and masks
+`1F 1D 1D 0D 0F 1F`; 3 pins gives scheme `0` and masks `1F 0F 0F 00 00 00`.
+
+\* PB3 and PB2 accept PWM mode on the three-pin layout; PB3 mode `1` is a
+threshold output, not true timer PWM: duty `0..127` drives LOW and `128..255`
+drives HIGH. PA6 and PA7 on the six-pin layout reject PWM mode `1`. Use PA5,
+PA1 or PA4 for real PWM on the six-pin layout.
+
+Logical pin IDs are PA0 = `0`, PA1 = `1`, PA4 = `4`, PA5 = `5`, ID `2` and ID
+`3`. The command names `PB2_SET_MODE` / `PB2_CONTROL` (`0x12` / `0x13`) and
+`PB3_SET_MODE` / `PB3_CONTROL` (`0x14` / `0x15`) are legacy slot names for IDs
+2 and 3; on a six-pin layout they address PA6 and PA7. ID `7` is reserved.
 
 ## 1. Set a pin's mode
 
@@ -36,7 +45,10 @@ ID `7` is reserved.
 | `0x35` | `PA1_SET_MODE` | 1 byte mode |
 | `0x37` | `PA4_SET_MODE` | 1 byte mode |
 
-Mode `0` = digital output, `1` = PWM output. A PWM request on PA0 is NACKed.
+Mode `0` = digital output, `1` = PWM output, `2` = digital input, `3` = input
+with pull-up, `4` = analog input. A pin accepts only the modes in its
+`pin_valid_modes[]` mask; unsupported requests are NACKed by the module and are
+rejected locally by the Arduino library with `MICROSDEXP_INVALID`.
 
 ```
 W [0x12, 0x00]        # set PB2 to digital output
@@ -78,11 +90,11 @@ W [0x36, 0x80]        # PA1 = 128/255 duty (~50%)
 
 `R [0x1C] -> 1 byte`, a bitmask of the current pin levels:
 
-| Bit | Pin |
+| Bit | Slot |
 |---|---|
 | 0 | PA5 |
-| 1 | PB2 |
-| 2 | PB3 |
+| 1 | ID 2 (PB2 or PA6) |
+| 2 | ID 3 (PB3 or PA7) |
 | 3 | PA4 |
 | 4 | PA0 |
 | 5 | PA1 |
@@ -103,7 +115,9 @@ R [0x18] -> adc_word (LE)         # PA5, 0..4095, or 0xFFFF if unavailable
 R [0x34] -> adc_word (LE)         # PA4, extended board only
 ```
 
-`R [0x19]` (PB3 ADC) always returns `0xFF` — that pin has no ADC on that pin.
+`R [0x19]` (ID 3 ADC slot) always returns `0xFF` — the protocol has no ADC read
+command for ID 3 (PB3 or PA7). PA6 and PA7 accept analog-input mode `4`, but
+their ADC values have no dedicated read command; only PA5 and PA4 can be read.
 
 ## 5. Temperature
 

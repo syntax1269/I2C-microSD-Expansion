@@ -148,7 +148,19 @@ Main class
    .. method:: pin_mode(pin_id) / pin_modes()
 
       Current mode of one or all expansion pins. ``0xFF`` means the pin is
-      absent on this module.
+      absent on this module. ``pin_modes()`` keys use the name scheme from the
+      capability frame: PA5, PB2, PB3, PA0, PA1, PA4 on scheme 0; PA5, PA6,
+      PA7, PA0, PA1, PA4 on scheme 1.
+
+   .. method:: pin_names() / pin_name(pin_id)
+   .. method:: pin_mode_mask(pin_id) / pin_supports_mode(pin_id, mode)
+
+      Resolve the pin metadata from the capability frame (bytes 23–29).
+      ``pin_mode_mask()`` returns the five-bit valid-mode mask for a logical
+      pin ID; ``pin_supports_mode()`` is true when that bit is set. A
+      pre-extension frame with all masks zero falls back by
+      ``expansion_pin_count``. Without the capability command, the driver keeps
+      a usable baseline table.
 
    .. method:: volume_name()
 
@@ -157,7 +169,10 @@ Main class
    .. method:: temperature_k() / adc_pin(pin) / adc_pa5()
 
       Die temperature in whole kelvin and raw 12-bit ADC words. Both use
-      ``0xFFFF`` as their error sentinel.
+      ``0xFFFF`` as their error sentinel. ``adc_pin()`` accepts PA5 and PA4,
+      only when the pin advertises analog input and the module supports the
+      read command; PA6 and PA7 accept analog input mode on a six-pin board but
+      have no ADC read command in this protocol.
 
    .. method:: card_info()
 
@@ -183,19 +198,36 @@ Main class
 
    .. method:: format(mode=0)
 
-      Format the card. Mode ``0`` keeps the current FAT type; ``1`` forces a
-      rebuild. Destructive, takes tens of seconds, and uses its own timeout
-      budget.
+      Format the card. Mode ``0`` is automatic (FAT16/FAT32 on cards up to
+      32 GiB, exFAT above 32 GiB); ``1`` forces FAT; ``2`` forces exFAT (needs
+      firmware with exFAT support and a card of at least 512 MiB). Any other
+      value is rejected locally with ``INVALID``. Destructive, takes tens of
+      seconds, and uses its own 300 s timeout budget.
 
    .. method:: set_pin_mode(pin, mode) / write_pin(pin, value)
    .. method:: pwm_write(pin, duty) / save_pin_mode()
 
-      Expansion-pin control. Mode ``0`` is digital output, ``1`` is PWM output.
-      ``pwm_write`` sends duty ``0..255``; ``write_pin`` passes its value
-      through unchanged, so in PWM mode the two are equivalent. PA0 is
-      digital-only; PB3 behaves as a threshold output. ``save_pin_mode``
-      persists modes and address to EEPROM — call it once when the
-      configuration is final.
+      Expansion-pin control. Modes are ``0`` digital output, ``1`` PWM output,
+      ``2`` digital input, ``3`` input with pull-up and ``4`` analog input.
+      ``set_pin_mode``, ``pwm_write`` and ``adc_pin`` validate the pin and mode
+      against the capability frame before any bus traffic. ``pwm_write`` sends
+      duty ``0..255``; ``write_pin`` passes its value through unchanged, so in
+      PWM mode the two are equivalent. ``save_pin_mode`` persists modes and
+      address to EEPROM — call it once when the configuration is final.
+
+      Pin modes by layout:
+
+      * Three-pin (PA5, PB2, PB3): PA5 accepts all five modes and has an ADC
+        read command; PB2 accepts digital and PWM modes; PB3 accepts digital
+        and PWM modes, with PWM behaving as a threshold output.
+      * Six-pin (PA5, PA6, PA7, PA0, PA1, PA4): PA5 and PA4 accept all five
+        modes and have ADC read commands; PA6 and PA7 accept digital and analog
+        input modes but no PWM; PA0 is digital-only; PA1 accepts digital and
+        PWM modes.
+
+      PB2/PB3 are legacy command names for logical IDs 2 and 3; on a six-pin
+      board those IDs are PA6 and PA7. Pre-extension frames with bytes 23–29
+      zero fall back by ``expansion_pin_count``.
 
    .. method:: bitbang_set_mode(pin) / bitbang_buffer(offset, data, length=None)
    .. method:: bitbang_execute(profile) / bitbang_clear()
@@ -210,6 +242,8 @@ Main class
    .. method:: begin_query(cmd, path, op)
 
       Submit a command without waiting; :meth:`poll_op` follows up.
+      ``begin_format(mode, op)`` accepts the same modes ``0``/``1``/``2`` as
+      :meth:`format`.
 
    .. method:: poll_op(op)
 
@@ -272,7 +306,13 @@ Value objects
    ``rev``, ``fw_major``, ``fw_minor``, ``fw_patch``, ``features_a``,
    ``features_b``, ``max_path``, ``rx_block_bytes``, ``tx_block_bytes``,
    ``expansion_pin_count``, ``card_detect_present``, ``max_open_files``,
-   ``current_storage_mode``, ``max_file_name``.
+   ``current_storage_mode``, ``max_file_name``, ``pin_name_scheme`` and
+   ``pin_valid_modes`` (six masks in ``PIN_MODE_READ`` wire order).
+   ``pin_name_scheme`` is 0 for PA5/PB2/PB3/PA0/PA1/PA4 and 1 for
+   PA5/PA6/PA7/PA0/PA1/PA4. Each mask bit 0..4 enables the matching mode
+   (digital output, PWM, digital input, input pull-up, analog input).
+   Helpers: ``pin_names()``, ``pin_name(pin_id)``, ``pin_mode_mask(pin_id)``
+   and ``pin_supports_mode(pin_id, mode)``.
 
 .. class:: MicroSDExpError
 

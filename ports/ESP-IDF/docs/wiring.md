@@ -14,8 +14,10 @@ Four wires connect the host to the module:
 - 3.3 kΩ pull-ups are fitted on the module. If your board already supplies
   pull-ups, remove the module's via the underside trace cut.
 - Power from 3.3 V **or** 5 V, never both at once.
-- Expansion pin outputs (PA5, PB2, PB3, PA0, PA1, PA4) are 3.3 V logic. A 5 V
-  WS2812B strip needs a level shifter on DIN.
+- Expansion pin outputs are 3.3 V logic. A 5 V WS2812B strip needs a level
+  shifter on DIN. The board layout uses either PA5/PB2/PB3 (three-pin) or
+  PA5/PA6/PA7/PA0/PA1/PA4 (six-pin); the `CAPABILITIES` frame reports the pin
+  names and the valid modes for each pin.
 
 ## Pin selection in firmware
 

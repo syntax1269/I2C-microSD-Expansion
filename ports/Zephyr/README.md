@@ -1,13 +1,13 @@
 # I²C microSD Expansion — Zephyr driver
 
-**Add FAT file storage to any Zephyr board with two I²C wires.**
+**Add FAT16, FAT32 and exFAT file storage to any Zephyr board with two I²C wires.**
 
-The I²C microSD Expansion module owns the SD card and the FAT filesystem. Your
-application opens files, streams bytes, lists directories and queries card
-health over an ordinary I²C bus — with no SD driver, SPI bus, level shifter or
-FAT stack in your firmware. The same module also exposes six spare expansion
-pins and a bit-bang engine that can drive a WS2812B strip or play a timed pin
-script on its own.
+The I²C microSD Expansion module owns the SD card and the FAT16/FAT32/exFAT
+filesystem. Your application opens files, streams bytes, lists directories and
+queries card health over an ordinary I²C bus — with no SD driver, SPI bus, level
+shifter or FAT/exFAT stack in your firmware. The same module also exposes up to six spare
+expansion pins and a bit-bang engine that can drive a WS2812B strip or play a
+timed pin script on its own.
 
 This repository is the **native Zephyr driver** for the
 [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
@@ -28,8 +28,8 @@ behaviour and examples carry across.
 | Task | Without the module | With the module |
 |---|---|---|
 | Write a log file | SD library + SPI + 4+ pins + level shifting | `microsdexp_write_text(&sd, "/log.csv", row)` |
-| Read a config file | Same, plus FAT parsing and RAM buffers | `microsdexp_open_read()` → `microsdexp_read()` |
-| List a directory | A FAT directory parser of your own | `microsdexp_list_dir()` returns ready-to-use entries |
+| Read a config file | Same, plus FAT/exFAT parsing and RAM buffers | `microsdexp_open_read()` → `microsdexp_read()` |
+| List a directory | A FAT/exFAT directory parser of your own | `microsdexp_list_dir()` returns ready-to-use entries |
 | Check card health | Mount the volume and parse CSD | `microsdexp_card_info()` gives capacity, FAT type, SPI clock |
 | Long file names | LFN support costs code size | Built in (paths up to 259 characters) |
 | Drive a WS2812B strip | An LED library plus RMT/SPI and extra pins | `microsdexp_show_neopixels()` |
@@ -49,8 +49,9 @@ cut.
 
 - **Zephyr 3.7 LTS or newer**, with the matching Zephyr SDK.
 - A board with an I²C controller (`CONFIG_I2C=y`).
-- An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an
-  exFAT card the module can format in place — no PC needed).
+- An I²C microSD Expansion module with a microSD card. FAT16, FAT32 and exFAT
+  are supported, and an unformatted or unknown card can be formatted in place
+  — no PC needed.
 - `CONFIG_I2C=y`, `CONFIG_LOG=y` and `CONFIG_MICROSDEXP=y`.
 
 ## Wiring
@@ -281,6 +282,8 @@ struct microsdexp_caps caps;
 if (microsdexp_capabilities(&sd, &caps)) {
 	LOG_INF("max path %u, max open files %u",
 		caps.max_path, caps.max_open_files);
+	LOG_INF("pin scheme %u, %u pins", caps.pin_name_scheme,
+		caps.expansion_pin_count);
 }
 if (microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT)) {
 	LOG_INF("exFAT cards supported");
@@ -288,15 +291,17 @@ if (microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT)) {
 ```
 
 Older modules may not implement the capability frame; the query then reports
-`MICROSDEXP_UNSUPPORTED` and the rest of the API keeps working.
+`MICROSDEXP_UNSUPPORTED` and the rest of the API keeps working. Bytes 23–29 of
+the frame report `pin_name_scheme` and one valid-mode mask per pin. Frames that
+leave those bytes zero (pre-extension firmware) fall back by pin count.
 
 ### Expansion pins and PWM
 
 ```c
 /* Mode 0 = digital output; the change applies in RAM immediately. */
-microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PB2,
+microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA5,
 			MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT);
-microsdexp_write_pin(&sd, MICROSDEXP_PIN_PB2, 1);
+microsdexp_write_pin(&sd, MICROSDEXP_PIN_PA5, 1);
 
 /* PWM: select mode 1 first, then send a duty of 0..255. */
 microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA1,
@@ -304,11 +309,24 @@ microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA1,
 microsdexp_pwm_write(&sd, MICROSDEXP_PIN_PA1, 128);   /* ~50 % */
 
 uint16_t adc = microsdexp_adc_pin(&sd, MICROSDEXP_PIN_PA4); /* 0xFFFF on error */
+
+/* Board names and valid modes come from the capability frame. */
+const char *name = microsdexp_pin_name(&sd, MICROSDEXP_PIN_PB2); /* PB2 or PA6 */
+uint8_t mask = microsdexp_pin_valid_modes(&sd, MICROSDEXP_PIN_PA1);
 ```
 
+The board has one of two expansion-pin layouts:
+
+| Layout | Pins (wire slots 0..5) | Valid modes |
+|---|---|---|
+| Three-pin | PA5, PB2, PB3 | PA5: all five modes and ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only). PA0/PA1/PA4 absent. |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all five modes and ADC read; PA6/PA7: digital + analog input, no PWM and no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all five modes and ADC read. |
+
 Pin IDs are `MICROSDEXP_PIN_PA5`, `_PB2`, `_PB3`, `_PA0`, `_PA1` and `_PA4`.
-PA0 is digital-only; PA1 and PA4 add PWM; PA4 and PA5 are ADC-capable; PA5,
-PB2 and PB3 are the bit-bang data pins.
+The constants for IDs 2 and 3 are named `PB2` and `PB3`; on the six-pin layout
+those IDs are PA6 and PA7. `microsdexp_pin_name()` resolves the board name,
+`microsdexp_pin_valid_modes()` returns the pin's mask, and
+`microsdexp_pin_mode_supported()` validates a mode before any bus traffic.
 
 Modes take effect in RAM only. Persist the final configuration once with
 `microsdexp_save_pin_modes()`; the driver never writes the module's EEPROM on
@@ -499,7 +517,7 @@ PWM and bit-bang support are compiled in unconditionally.
 | Small file OK, large file truncates | Brown-out under SD write load | One power source only; short, decoupled wiring |
 | `MICROSDEXP_TIMEOUT` | Bus too slow for the operation | Lower the bus speed; timeouts scale with the clock |
 | `MICROSDEXP_OVERFLOW` | Writing faster than the module commits | Write in larger blocks; the driver already flow-paces |
-| Card not mounted | exFAT or unformatted card | Call `microsdexp_format()` once |
+| Card not mounted | exFAT or unformatted card | Call `microsdexp_format(&sd, 0)` once; use mode `1` for FAT or mode `2` for exFAT |
 | `MICROSDEXP_NO_CARD` | No card inserted | Insert a card; `microsdexp_card_present()` reports it |
 | Strip stays dark | Wrong data pin or pin mode | Use PA5 after `microsdexp_set_pin_mode(PA5, DIGITAL_OUTPUT)`; check the strip's DIN |
 | Last pixels show an old colour | I²C traffic during a frame | Wait a frame time after `microsdexp_show_neopixels()` |

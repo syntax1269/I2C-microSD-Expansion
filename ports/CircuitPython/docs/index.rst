@@ -1,8 +1,8 @@
 I2C microSD Expansion — CircuitPython Library
 ==============================================
 
-Add FAT file storage to any CircuitPython board with just two I²C wires.
-The module owns the SD card and filesystem; this library opens files, reads and
+Add FAT16, FAT32 and exFAT file storage to any CircuitPython board with just two
+I²C wires. The module owns the SD card and FAT16/FAT32/exFAT filesystem; this library opens files, reads and
 writes bytes, lists directories, queries card health and drives the module's
 expansion pins and bit-bang engine.
 
@@ -30,11 +30,13 @@ Requirements
 ------------
 
 * A CircuitPython board with a ``busio.I2C`` bus.
-* An I²C microSD Expansion module with a FAT16/FAT32 card.
+* An I²C microSD Expansion module with a FAT16, FAT32 or exFAT card.
 * Protocol revision 2 for files, pins/bit-bang, the 3-line identification
   banner (``microSDexp.version()``), the measured CPU clock
-  (``module_clock_hz()``), pin-mode readback (``pin_mode()`` / ``pin_modes()``), the volume
-  label (``volume_name()``) and the software RTC date/time (``read_clock()``).
+  (``module_clock_hz()``), capability pin names and valid modes
+  (``capabilities()``, bytes 23..29), pin-mode readback (``pin_mode()`` /
+  ``pin_modes()``), the volume label (``volume_name()``) and the software RTC
+  date/time (``read_clock()``).
 
 Installation
 ------------
@@ -123,7 +125,8 @@ Timeouts scale up on slow buses and are capped at 120 s by the host.
 times; ``write()``/``read()``/``sync()``/``close()`` can each wait tens of
 seconds; ``format()`` is destructive and can take minutes (its own unscaled 300 s budget).
 ``bitbang*()``/``show_neopixels()``/``save_pin_mode()``/``diagnostics()`` only do a
-bounded number of I²C transactions.
+bounded number of I²C transactions. ``format(mode)`` accepts ``0`` (auto),
+``1`` (force FAT) and ``2`` (force exFAT); all modes destroy the card contents.
 
 Non-blocking API
 ----------------

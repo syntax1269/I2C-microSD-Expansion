@@ -19,7 +19,7 @@
  *
  * What you will see
  *   Feature bitmaps, the module's limits, card geometry, the volume label, the
- *   six pin modes in wire order and the die temperature in kelvin.
+ *   expansion-pin modes in wire order and the die temperature in kelvin.
  */
 
 #include <zephyr/kernel.h>
@@ -66,8 +66,9 @@ int main(void)
 		 * driver's supports() helper knows which bitmap to test, so
 		 * always ask through it rather than shifting bits yourself.
 		 */
-		LOG_INF("pins=%u cardDetect=%u exFAT=%s neoLoop=%s",
-			caps.expansion_pin_count, caps.card_detect_present,
+		LOG_INF("pins=%u scheme=%u cardDetect=%u exFAT=%s neoLoop=%s",
+			caps.expansion_pin_count, caps.pin_name_scheme,
+			caps.card_detect_present,
 			microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT) ? "yes"
 									: "no",
 			microsdexp_supports(&sd, MICROSDEXP_CAPB_NEO_LOOP) ? "yes"
@@ -96,15 +97,22 @@ int main(void)
 	}
 
 	/*
-	 * Pin modes are reported in wire order: PA5, PB2, PB3, PA0, PA1, PA4.
-	 * 0xFF ("invalid") means the pin is absent on this module revision.
+	 * Pin modes are reported in wire order for logical pin IDs 5, 2, 3, 0, 1,
+	 * 4. 0xFF ("invalid") means the pin is absent on this module revision.
+	 * The capability frame supplies the board pin names and valid-mode masks.
 	 */
+	static const uint8_t pins[6] = {
+		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+		MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
+	};
 	uint8_t modes[6];
 
 	if (microsdexp_read_all_pin_modes(&sd, modes)) {
-		LOG_INF("pin modes: PA5=%u PB2=%u PB3=%u PA0=%u PA1=%u PA4=%u",
-			modes[0], modes[1], modes[2], modes[3], modes[4],
-			modes[5]);
+		for (int i = 0; i < 6; i++) {
+			LOG_INF("pin %s: mode=%u valid=0x%02X",
+				microsdexp_pin_name(&sd, pins[i]), modes[i],
+				microsdexp_pin_valid_modes(&sd, pins[i]));
+		}
 	}
 
 	/*

@@ -38,14 +38,17 @@ qwiic_sd_expansion_py
 =====================
 Python module for the I2C microSD Expansion module.
 
-SD-card storage over just 2 wires (I2C): full FAT file storage on a micro-SD
-card -- create, append, list, and stream files -- without running a FAT stack,
-SPI driver, or level shifter on your host. The module owns the card; your code
-speaks plain I2C.
+SD-card storage over just 2 wires (I2C): FAT16/FAT32/exFAT file storage on a
+micro-SD card -- create, append, list, and stream files -- without running a
+FAT/exFAT stack, SPI driver, or level shifter on your host. The module owns the card;
+your code speaks plain I2C. FORMAT mode 0 auto-selects FAT up to 32 GiB and
+exFAT above, mode 1 forces FAT and mode 2 forces exFAT.
 
-The module also exposes six expansion pins: digital I/O on all six, PWM on five
-of them, and ADC input on PA5/PA4. A module-side bit-bang engine drives a
-WS2812B strip or plays a timed token script with no host involvement at all.
+The module breaks out up to six expansion pins. The CAPABILITIES frame reports
+the board's pin names and the valid modes for each pin; a three-pin board uses
+PA5/PB2/PB3, and a six-pin board uses PA5/PA6/PA7/PA0/PA1/PA4. A module-side
+bit-bang engine drives a WS2812B strip or plays a timed token script with no
+host involvement at all.
 
 This package plugs into the Qwiic Python ecosystem (`Qwiic_Py
 <https://github.com/sparkfun/Qwiic_Py>`_) through the ``sparkfun_qwiic_i2c``
@@ -71,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.22"
+__version__ = "1.0.23"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -153,11 +156,11 @@ MICROSDEXP_CMD_PB3_CONTROL = 0x15
 MICROSDEXP_CMD_I2C_SET_ADDR = 0x16
 MICROSDEXP_CMD_TEMP_READ = 0x17
 MICROSDEXP_CMD_ADC_READ_PA5 = 0x18
-MICROSDEXP_CMD_ADC_READ_PB3 = 0x19
+MICROSDEXP_CMD_ADC_READ_PB3 = 0x19  # always 0xFF: no ADC read command for ID 3
 MICROSDEXP_CMD_SAVEEEPROM = 0x1A  # STOP -> persist pin modes + I2C addr to EEPROM
 MICROSDEXP_CMD_MODULE_CLOCK = 0x1B  # read: 4 B LE measured CPU Hz
 MICROSDEXP_CMD_PIN_STATE_READ = 0x1C
-MICROSDEXP_CMD_PIN_MODE_READ = 0x1E  # read: 6 B modes PA5,PB2,PB3,PA0,PA1,PA4 (0xFF = absent)
+MICROSDEXP_CMD_PIN_MODE_READ = 0x1E  # read: 6 B wire order PA5, ID2, ID3, PA0, PA1, PA4 (0xFF = absent)
 MICROSDEXP_CMD_VOLUME_NAME = 0x1F  # read: 16 B NUL-terminated volume label
 # Extra user pins
 MICROSDEXP_CMD_PA0_SET_MODE = 0x32
@@ -171,6 +174,20 @@ MICROSDEXP_CMD_PA4_CONTROL = 0x38
 # Pin modes accepted by SET_MODE / reported by PIN_MODE_READ (0x1E).
 MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT = 0
 MICROSDEXP_PIN_MODE_PWM_OUTPUT = 1
+MICROSDEXP_PIN_MODE_DIGITAL_INPUT = 2
+MICROSDEXP_PIN_MODE_INPUT_PULLUP = 3
+MICROSDEXP_PIN_MODE_ANALOG_INPUT = 4
+MICROSDEXP_PIN_MODE_INVALID = 0xFF
+
+# CAPABILITIES pin metadata (bytes 23..29).
+MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3 = 0
+MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7 = 1
+MICROSDEXP_PIN_MODE_MASK_DIGITAL_OUTPUT = 1 << 0
+MICROSDEXP_PIN_MODE_MASK_PWM_OUTPUT = 1 << 1
+MICROSDEXP_PIN_MODE_MASK_DIGITAL_INPUT = 1 << 2
+MICROSDEXP_PIN_MODE_MASK_INPUT_PULLUP = 1 << 3
+MICROSDEXP_PIN_MODE_MASK_ANALOG_INPUT = 1 << 4
+MICROSDEXP_PIN_MODE_MASK_ALL = 0x1F
 
 # ---- Async protocol (rev 2) ----
 MICROSDEXP_CMD_STATUS = 0x20  # read: 12-byte status frame
@@ -179,7 +196,7 @@ MICROSDEXP_CMD_WRITE = 0x22  # write: payload block -> RX buffers
 MICROSDEXP_CMD_READ = 0x23  # write: request block; read: drain TX buffer
 MICROSDEXP_CMD_CLOSE_FLUSH = 0x24  # write: STOP enqueues CLOSE (flush + close)
 MICROSDEXP_CMD_OPEN_READ = 0x25  # write: filename bytes; STOP enqueues OPEN (read-only)
-MICROSDEXP_CMD_FORMAT = 0x28  # write: 1 B mode (0=auto, 1=force FAT); STOP enqueues format
+MICROSDEXP_CMD_FORMAT = 0x28  # write: 1 B mode (0=auto, 1=force FAT, 2=force exFAT); STOP enqueues format
 MICROSDEXP_CMD_CARD_INFO = 0x29  # read: 24-byte card/volume snapshot (LE)
 MICROSDEXP_CMD_BITBANG_SET_MODE = 0x2B
 MICROSDEXP_CMD_BITBANG_BUFFER = 0x2C
@@ -357,6 +374,49 @@ class Capabilities(object):
         self.max_open_files = b[20]
         self.current_storage_mode = b[21]
         self.max_file_name = b[22]
+        raw_modes = tuple(b[24 + i] & MICROSDEXP_PIN_MODE_MASK_ALL for i in range(6))
+        if any(raw_modes):
+            self.pin_name_scheme = 1 if b[23] == 1 else 0
+            self.pin_valid_modes = raw_modes
+        elif self.expansion_pin_count == 6:
+            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+            self.pin_valid_modes = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+        elif self.expansion_pin_count == 3:
+            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3
+            self.pin_valid_modes = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
+        else:
+            self.pin_name_scheme = 1 if b[23] == 1 else 0
+            count = min(self.expansion_pin_count, 6)
+            self.pin_valid_modes = tuple(
+                0x1F if i < count else 0 for i in range(6)
+            )
+
+    def pin_names(self):
+        """Pin labels for wire slots 0..5, in PIN_MODE_READ order."""
+        if self.pin_name_scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7:
+            return _PIN_NAMES_PA6_PA7
+        return _PIN_NAMES_PB2_PB3
+
+    def pin_name(self, pin):
+        """Resolved pin label for a logical pin ID, or None if unknown."""
+        index = _PIN_MODE_READ_INDEX.get(pin)
+        if index is None:
+            return None
+        return self.pin_names()[index]
+
+    def valid_mode_mask(self, pin):
+        """Bitmask of valid modes (bit m = mode m) for a logical pin ID."""
+        index = _PIN_MODE_READ_INDEX.get(pin)
+        if index is None:
+            return 0
+        return self.pin_valid_modes[index]
+
+    def pin_supports_mode(self, pin, mode):
+        """True when ``mode`` is valid for ``pin`` according to this frame."""
+        if (not isinstance(mode, int) or isinstance(mode, bool)
+                or not (0 <= mode <= _PIN_MODE_MAX)):
+            return False
+        return (self.valid_mode_mask(pin) & (1 << mode)) != 0
 
 
 class _ErrorSlot:
@@ -506,9 +566,11 @@ _PIN_CONTROL_CMD = {
     MICROSDEXP_PIN_PA1: MICROSDEXP_CMD_PA1_CONTROL,
     MICROSDEXP_PIN_PA4: MICROSDEXP_CMD_PA4_CONTROL,
 }
+# CAPABILITIES pin_name_scheme 0 and 1 label sets, in PIN_MODE_READ wire order.
+_PIN_NAMES_PB2_PB3 = ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+_PIN_NAMES_PA6_PA7 = ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
 # CMD_PIN_MODE_READ (0x1E) frame order and the index each logical pin ID maps
 # to. A byte of 0xFF means the pin is not present on the board.
-_PIN_MODE_READ_ORDER = ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
 _PIN_MODE_READ_INDEX = {
     MICROSDEXP_PIN_PA5: 0,
     MICROSDEXP_PIN_PB2: 1,
@@ -524,7 +586,8 @@ _PIN_MODE_NAMES = (
     "INPUT_PULLUP",
     "ANALOG_INPUT",
 )
-# PWM-capable pins. PA0 is digital-only; PB3 is threshold-only (documented).
+# Legacy fallback PWM pins when CAPABILITIES is unavailable. When the frame is
+# present, the per-pin valid-mode mask is authoritative.
 _PWM_PINS = frozenset((
     MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
     MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
@@ -613,6 +676,7 @@ class QwiicSDExpansion(object):
         self._read_chunk = READ_CHUNK_BYTES
         self._caps = None
         self._caps_ok = False
+        self._caps_attempted = False
         self._raw_i2c = None
         self._raw_read = None
         self._txbuf = None
@@ -727,6 +791,7 @@ class QwiicSDExpansion(object):
         """
         self.reset_async_state()  # a re-begin follows a power cycle / reconnect
         self._caps_ok = False     # a power cycle invalidates the cache
+        self._caps_attempted = False
         if self._plausible():
             self._last_error = MicroSDExpError.OK
             self._query_capabilities()  # NACK on old firmware is non-fatal
@@ -750,6 +815,7 @@ class QwiicSDExpansion(object):
 
     def _query_capabilities(self):
         """Read and validate the 32-byte capability frame; cache it on success."""
+        self._caps_attempted = True
         b = self._read(MICROSDEXP_CMD_CAPABILITIES, 32)
         if b is None or len(b) < 32:
             self._last_error = MicroSDExpError.UNSUPPORTED
@@ -798,6 +864,40 @@ class QwiicSDExpansion(object):
         if not self._caps_ok and not self._query_capabilities():
             return False
         return bool(self._caps.features_b & bit)
+
+    def _pin_layout(self):
+        """Return cached Capabilities, querying once without changing errors."""
+        if not self._caps_ok and not self._caps_attempted:
+            saved_last = self._last_error
+            saved_sticky = getattr(self, "_sticky_error", MicroSDExpError.OK)
+            self._query_capabilities()
+            self._last_error = saved_last
+            setattr(self, "_sticky_error", saved_sticky)
+        return self._caps if self._caps_ok else None
+
+    def pin_names(self):
+        """Pin names in PIN_MODE_READ wire order for the detected layout."""
+        caps = self._pin_layout()
+        if caps is not None:
+            return caps.pin_names()
+        return _PIN_NAMES_PB2_PB3
+
+    def pin_name(self, pin):
+        """Resolved label for a logical pin ID, or None if unknown."""
+        index = _PIN_MODE_READ_INDEX.get(pin)
+        if index is None:
+            return None
+        return self.pin_names()[index]
+
+    def pin_supports_mode(self, pin, mode):
+        """True if the board supports ``mode`` on logical pin ID ``pin``."""
+        if (pin not in _PIN_MODE_CMD or not isinstance(mode, int)
+                or isinstance(mode, bool) or not (0 <= mode <= _PIN_MODE_MAX)):
+            return False
+        caps = self._pin_layout()
+        if caps is not None:
+            return caps.pin_supports_mode(pin, mode)
+        return True
 
     def set_address(self, address):
         """
@@ -1463,7 +1563,7 @@ class QwiicSDExpansion(object):
         """
         Read the configured mode of one expansion pin (CMD 0x1E).
 
-        :param pin_id: MICROSDEXP_PIN_PA5 / _PB2 / _PB3 / _PA0 / _PA1 / _PA4
+        :param pin_id: logical pin ID (PA5=5, ID 2=2, ID 3=3, PA0=0, PA1=1, PA4=4)
         :type pin_id: int
         :return: Mode 0..4, 0xFF if the pin is absent, 0xFF on error
         :rtype: int
@@ -1483,8 +1583,12 @@ class QwiicSDExpansion(object):
         """
         Read all six expansion-pin modes in one CMD 0x1E transaction.
 
-        :return: Mapping ``PA5, PB2, PB3, PA0, PA1, PA4`` -> mode (0..4),
-                  or ``None`` for a pin absent on the board. Empty on error.
+        Keys follow the board's pin-name scheme from CAPABILITIES: PA5, PB2,
+        PB3, PA0, PA1, PA4 on scheme 0; PA5, PA6, PA7, PA0, PA1, PA4 on scheme
+        1. Each value is mode 0..4 or ``None`` for an absent pin. Empty on
+        error.
+
+        :return: Mapping of resolved pin names to modes or ``None``
         :rtype: dict
         """
         buf = self._read(MICROSDEXP_CMD_PIN_MODE_READ, 6)
@@ -1494,7 +1598,7 @@ class QwiicSDExpansion(object):
         self._last_error = MicroSDExpError.OK
         return {
             name: (None if buf[index] == 0xFF else buf[index])
-            for index, name in enumerate(_PIN_MODE_READ_ORDER)
+            for index, name in enumerate(self.pin_names())
         }
 
     def volume_name(self):
@@ -1536,6 +1640,11 @@ class QwiicSDExpansion(object):
             MICROSDEXP_PIN_PA4: MICROSDEXP_CMD_ADC_READ_PA4,
         }
         if pin not in commands:
+            self._last_error = MicroSDExpError.INVALID
+            return 0xFFFF
+        caps = self._pin_layout()
+        if caps is not None and not caps.pin_supports_mode(
+                pin, MICROSDEXP_PIN_MODE_ANALOG_INPUT):
             self._last_error = MicroSDExpError.INVALID
             return 0xFFFF
         buf = self._read(commands[pin], 2)
@@ -1649,7 +1758,7 @@ class QwiicSDExpansion(object):
         clock = self.module_clock_hz()
         lines.append("Module Clock:      %s" % ("%d Hz" % clock if clock else "n/a"))
         modes = self.pin_modes()
-        for name in _PIN_MODE_READ_ORDER:
+        for name in self.pin_names():
             mode = modes.get(name)
             if mode is None:
                 text = "absent" if modes else "n/a"
@@ -1726,11 +1835,11 @@ class QwiicSDExpansion(object):
         """
         Submit FORMAT without waiting (destructive).
 
-        ``mode`` is 0 (auto) or 1 (force FAT); any other value is refused with
-        ``INVALID`` and no bus traffic.
+        ``mode`` is 0 (auto), 1 (force FAT) or 2 (force exFAT); any other value
+        is refused with ``INVALID`` and no bus traffic.
         """
         if (not isinstance(mode, int) or isinstance(mode, bool)
-                or mode not in (0, 1) or self._async_pending):
+                or mode not in (0, 1, 2) or self._async_pending):
             self._last_error = MicroSDExpError.INVALID
             return False
         st = self.read_status()
@@ -2420,20 +2529,24 @@ class QwiicSDExpansion(object):
         """
         Put an expansion pin in ``mode`` (0 = digital output).
 
-        Applies immediately in RAM. Modes persist to the module EEPROM only on
-        an explicit save_pin_mode() -- the module never writes EEPROM on a mode
-        change, so repeated identical applies are a library-side no-op.
+        Applies immediately in RAM. The mode is validated against the pin's
+        ``CAPABILITIES`` mask before any bus traffic. Modes persist to the
+        module EEPROM only on an explicit save_pin_mode() -- the module never
+        writes EEPROM on a mode change, so repeated identical applies are a
+        library-side no-op.
 
-        :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PB2 / MICROSDEXP_PIN_PB3
+        :param pin: logical pin ID (0 PA0, 1 PA1, 2 PB2/PA6, 3 PB3/PA7, 4 PA4, 5 PA5)
         :type pin: int
-        :param mode: The pin mode (0 = digital output)
+        :param mode: The pin mode (0 = digital output, 1 = PWM, 2 = input,
+            3 = input pull-up, 4 = analog input)
         :type mode: int
         :return: `True` on success
         :rtype: bool
         """
         cmd = _PIN_MODE_CMD.get(pin)
         if (cmd is None or not isinstance(mode, int) or isinstance(mode, bool)
-                or not (0 <= mode <= _PIN_MODE_MAX)):
+                or not (0 <= mode <= _PIN_MODE_MAX)
+                or not self.pin_supports_mode(pin, mode)):
             self._last_error = MicroSDExpError.INVALID
             return False
         # Dedup: only RAM applies, only an explicit save persists, so a
@@ -2486,19 +2599,25 @@ class QwiicSDExpansion(object):
         """
         Set the PWM duty of a pin already in PWM mode.
 
-        Call ``set_pin_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)`` first. PA0
-        has no PWM; PB3 produces a threshold output rather than true PWM.
-        PA1/PA4 PWM depends on the expansion header fitted to your board;
-        confirm the mode with ``pin_mode()`` before relying on it.
+        Call ``set_pin_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)`` first. The
+        pin must advertise PWM in its ``CAPABILITIES`` valid-mode mask: PA5,
+        PA1 and PA4 on a six-pin board, PA5, PB2 and PB3 on a three-pin board.
+        PA6/PA7 (logical IDs 2/3 on a six-pin board) and PA0 have no PWM.
 
-        :param pin: a PWM-capable MICROSDEXP_PIN_* logical pin ID
+        :param pin: a PWM-capable logical pin ID
         :type pin: int
         :param duty: 0..255 (0 = off, 255 = full)
         :type duty: int
         :return: `True` on success
         :rtype: bool
         """
-        if pin not in _PWM_PINS or not (0 <= duty <= 255):
+        caps = self._pin_layout()
+        if caps is not None:
+            pwm_ok = caps.pin_supports_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)
+        else:
+            pwm_ok = pin in _PWM_PINS
+        if (not pwm_ok or not isinstance(duty, int) or isinstance(duty, bool)
+                or not (0 <= duty <= 255)):
             self._last_error = MicroSDExpError.INVALID
             return False
         cmd = _PIN_CONTROL_CMD[pin]
@@ -2506,11 +2625,12 @@ class QwiicSDExpansion(object):
 
     def bitbang_set_mode(self, pin):
         """
-        Select the bit-bang engine's data pin (PA5 / PB2 / PB3).
+        Select the bit-bang engine's data pin (PA5 and logical IDs 2/3).
 
         This only selects the pin for the engine; it does not set its
         direction -- call set_pin_mode(pin, 0) first. A pin the engine cannot
-        drive is refused with ``INVALID`` and no bus traffic.
+        drive is refused with ``INVALID`` and no bus traffic. ID 2/3 are
+        PB2/PB3 on a three-pin board and PA6/PA7 on a six-pin board.
 
         :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PB2 / MICROSDEXP_PIN_PB3
         :type pin: int
@@ -2770,7 +2890,7 @@ class QwiicSDExpansion(object):
         Format the card -- DESTRUCTIVE. Explicit call only: the library keeps
         no token, the guard belongs in the sketch/UI.
 
-        :param mode: 0 = auto, 1 = force FAT
+        :param mode: 0 = auto, 1 = force FAT, 2 = force exFAT
         :type mode: int
         :return: `True` on success
         :rtype: bool
@@ -2778,9 +2898,9 @@ class QwiicSDExpansion(object):
         if self._async_pending:
             self._last_error = MicroSDExpError.INVALID
             return False
-        if not isinstance(mode, int) or isinstance(mode, bool) or mode not in (0, 1):
+        if not isinstance(mode, int) or isinstance(mode, bool) or mode not in (0, 1, 2):
             # A negative mode used to pass ``mode > 1`` and reach the wire as
-            # 0xFF. Only the two documented modes are sent.
+            # 0xFF. Only the three documented modes are sent.
             self._last_error = MicroSDExpError.INVALID
             return False
         done_before = self._op_done_before()

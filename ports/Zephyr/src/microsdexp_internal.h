@@ -30,11 +30,11 @@
 #define CMD_I2C_SET_ADDR 0x16
 #define CMD_TEMP_READ    0x17
 #define CMD_ADC_READ_PA5 0x18
-#define CMD_ADC_READ_PB3 0x19
+#define CMD_ADC_READ_PB3 0x19  // always 0xFF: no ADC read command for ID 3
 #define CMD_SAVE_EEPROM  0x1A
 #define CMD_MODULE_CLOCK 0x1B
 #define CMD_PIN_STATE_READ 0x1C
-#define CMD_PIN_MODE_READ  0x1E
+#define CMD_PIN_MODE_READ  0x1E  // wire order: PA5, ID2, ID3, PA0, PA1, PA4
 #define CMD_VOLUME_NAME    0x1F
 
 #define CMD_STATUS         0x20
@@ -43,7 +43,7 @@
 #define CMD_READ           0x23
 #define CMD_CLOSE_FLUSH    0x24
 #define CMD_OPEN_READ      0x25
-#define CMD_FORMAT         0x28
+#define CMD_FORMAT         0x28  // 1 B mode: 0=auto, 1=force FAT, 2=force exFAT
 #define CMD_CARD_INFO      0x29
 #define CMD_BITBANG_SET_MODE 0x2B
 #define CMD_BITBANG_BUFFER   0x2C

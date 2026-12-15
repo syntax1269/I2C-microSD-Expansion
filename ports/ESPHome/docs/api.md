@@ -33,24 +33,45 @@ the entry.
 | `reboot()` | `bool` | Restarts the module; it stops answering for a moment |
 | `save_config()` | `bool` | Persists pin modes and the I²C address to EEPROM |
 | `change_address(new_address)` | `bool` | Moves the module to `0x6A`–`0x6F`, follows it there and saves the address. Discovery finds it at the new address on the next boot |
-| `format_card(mode)` | `bool` | **Destructive.** `0` = automatic, `1` = force FAT. Up to 300 s |
+| `format_card(mode)` | `bool` | **Destructive.** `0` = auto (FAT16/FAT32 up to 32 GiB, exFAT above), `1` = force FAT, `2` = force exFAT. Up to 300 s |
+
+`format_card(2)` requires exFAT support (CAPABILITIES bitmap B bit 24) and a card
+of at least 512 MiB; older firmware rejects it. Every format mode erases the
+card.
 
 ## Expansion pins
 
 | Call | Returns | Notes |
 |---|---|---|
-| `set_pin_mode(pin, mode)` | `bool` | Modes: `0` digital output, `1` PWM, `2` digital input, `3` input with pull-up, `4` analog input |
-| `write_pin(pin, level)` | `bool` | Digital level on a pin configured as output |
-| `pwm_write(pin, duty)` | `bool` | Duty `0`–`255`; PA5, PB2, PA1 and PA4 only |
+| `set_pin_mode(pin, mode)` | `bool` | Modes: `0` digital output, `1` PWM, `2` digital input, `3` input with pull-up, `4` analog input. The mode must be in the pin's valid mode mask |
+| `write_pin(pin, level)` | `bool` | Digital level on a present pin configured as output |
+| `pwm_write(pin, duty)` | `bool` | Duty `0`–`255`; only a pin whose capability mask includes mode `1` |
 
-Pin numbers are the module's own: `0` = PA0, `1` = PA1, `2` = PB2, `3` = PB3,
-`4` = PA4, `5` = PA5. PA0 is digital only.
+Pin numbers are logical IDs `0`–`5`. Names and valid modes are taken from the
+CAPABILITIES frame (`pin_name_scheme` and `pin_valid_modes[0..5]`). Use
+`pin_name(pin)`, `pin_mode_mask(pin)` and `pin_supports_mode(pin, mode)` on the
+hub to resolve them. The masks are in `PIN_MODE_READ` wire slot order
+(`5, 2, 3, 0, 1, 4`); bit `m` means mode `m` is valid and `0` means absent.
 
-These calls report the bus answer: `true` means the module took the command.
-A pin that the board does not break out reads as absent (`0xFF` in
-`PIN_MODE_READ`) and its command is refused with `false` and `ERR_INVALID` (5).
-A module with PA5, PB2 and PB3 only is common, so check which pins answer before
-you rely on one.
+| ID | Three-pin layout | Six-pin layout | Valid modes |
+|---|---|---|---|
+| `0` | absent | PA0 | digital only |
+| `1` | absent | PA1 | digital, PWM |
+| `2` | PB2 | PA6 | three-pin: digital, PWM; six-pin: digital, analog input (no PWM) |
+| `3` | PB3 | PA7 | three-pin: digital, threshold PWM; six-pin: digital, analog input (no PWM) |
+| `4` | absent | PA4 | digital, PWM, analog input; ADC read |
+| `5` | PA5 | PA5 | digital, PWM, analog input; ADC read |
+
+PA6 and PA7 accept analog-input mode but have no ADC read command; ADC read
+commands exist only for PA5 and PA4. All five modes: `0` digital output,
+`1` PWM, `2` digital input, `3` input with pull-up, `4` analog input.
+
+A frame with any non-zero mask is authoritative for all six slots. When old
+firmware reports all six masks as zero, the component applies the layout above
+as fallback by `expansion_pin_count` (6 or 3). An absent pin or a mode outside
+the mask is refused before bus traffic with `false` and `ERR_INVALID` (5).
+These pin calls still report the module's bus answer when the command is valid
+locally: `true` means the module took the command.
 
 Pin modes take effect in module RAM immediately. Nothing is written to EEPROM
 until you press `save_config` or call it.
@@ -67,7 +88,10 @@ until you press `save_config` or call it.
 | `volume_name(buffer, capacity)` | `bool` | FAT volume label |
 | `module_present()` | `bool` | A module has answered and been configured |
 | `module_address()` | `uint8_t` | The address discovery settled on, `0` before that |
-| `capabilities()` | `const Capabilities &` | `valid`, firmware triplet, both feature bitmaps, `max_path`, `max_rx_block`, `max_tx_block`, `max_open_files`, `storage_mode`, `max_name_bytes` |
+| `capabilities()` | `const Capabilities &` | `valid`, firmware triplet, both feature bitmaps, `max_path`, `max_rx_block`, `max_tx_block`, `max_open_files`, `storage_mode`, `max_name_bytes`, `expansion_pin_count`, `pin_name_scheme`, `pin_valid_modes[6]` |
+| `pin_name(pin)` | `const char *` | Resolved pin name from the layout, e.g. `PA6` on six-pin |
+| `pin_mode_mask(pin)` | `uint8_t` | Valid mode bitmask for a pin; `0` means absent |
+| `pin_supports_mode(pin, mode)` | `bool` | True when the pin exists and its mask allows the mode |
 | `last_error()` | `uint8_t` | Protocol error of the last failed call: `0` none, `1` no file, `2` open failed, `3` card, `4` queue full, `5` invalid, `6` overflow |
 
 ## Example

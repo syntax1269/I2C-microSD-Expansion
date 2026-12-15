@@ -17,7 +17,7 @@ WHY IT MATTERS
     RAM use, which is the right trade for a small host.
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires. Replace the simulated sample
+    Module + FAT16/FAT32/exFAT card and the usual four wires. Replace the simulated sample
     with a real sensor read where marked.
 
 WHAT YOU SHOULD SEE

@@ -1,26 +1,41 @@
 # Expansion Pins Over Raw I²C
 
-Besides storage, the module exposes spare pins. Every module provides
-**PA5**, **PB2** and **PB3**; modules with the six-pin connector add **PA0**,
-**PA1** and **PA4**. You can drive them as digital outputs or PWM, read their
-state, sample PA5/PA4 with the ADC, and persist their configuration to EEPROM.
-The MicroPython driver wraps all of this as `set_pin_mode()` / `write_pin()` /
-`pwm_write()` / `pin_modes()` / `save_pin_mode()`; the raw commands below are
-the same wire traffic.
+Besides storage, the module exposes spare pins in one of two board layouts.
+Read the names and valid modes from `CAPABILITIES` bytes 23–29, or through
+`pin_names()` / `pin_supports_mode()`, instead of assuming them from a logical
+ID. The MicroPython driver wraps all of this as `set_pin_mode()` /
+`write_pin()` / `pwm_write()` / `pin_modes()` / `save_pin_mode()`; the raw
+commands below are the same wire traffic.
 
-## Pin IDs vs. connector pins
+## Pin layouts, names and valid modes
 
-| Signal | Pin ID | Digital | PWM | ADC | Verification |
-|---|---|---|---|---|---|
-| PA5 | `5` | yes | yes | yes | every module |
-| PB2 | `2` | yes | yes | no | every module |
-| PB3 | `3` | yes | threshold-only* | no | every module |
-| PA0 | `0` | yes | **no** | no | six-pin modules |
-| PA1 | `1` | yes | yes | no | six-pin modules |
-| PA4 | `4` | yes | yes | yes | six-pin modules |
+| Layout | Signal | Pin ID | Digital | PWM | Analog input | ADC read |
+|---|---|---|---|---|---|---|
+| Three-pin | PA5 | `5` | yes | yes | yes | yes (`0x18`) |
+| Three-pin | PB2 | `2` | yes | yes | no | no |
+| Three-pin | PB3 | `3` | yes | threshold-only* | no | no |
+| Six-pin | PA5 | `5` | yes | yes | yes | yes (`0x18`) |
+| Six-pin | PA6 | `2` | yes | **no** | yes | no read command |
+| Six-pin | PA7 | `3` | yes | **no** | yes | no read command |
+| Six-pin | PA0 | `0` | yes | **no** | no | no |
+| Six-pin | PA1 | `1` | yes | yes | no | no |
+| Six-pin | PA4 | `4` | yes | yes | yes | yes (`0x34`) |
 
 \* PB3 mode `1` is a threshold output, not true timer PWM: duty `0..127`
-drives LOW and `128..255` drives HIGH. Use PA5, PB2, PA1 or PA4 for real PWM.
+drives LOW and `128..255` drives HIGH. Use PA5, PA1 or PA4 on the six-pin
+layout, or PA5 or PB2 on the three-pin layout, for real PWM.
+
+`PB2` and `PB3` are the legacy command names for logical pin IDs 2 and 3. On
+the six-pin layout, IDs 2 and 3 are physical pins **PA6** and **PA7**. The
+generic SET_MODE / CONTROL commands still address them by their logical IDs.
+
+`CAPABILITIES` byte 23 (`pin_name_scheme`) selects the labels: `0` is
+PA5/PB2/PB3/PA0/PA1/PA4, `1` is PA5/PA6/PA7/PA0/PA1/PA4. Bytes 24–29 are the
+six valid-mode masks in `PIN_MODE_READ` wire order: bit 0 digital output, bit 1
+PWM, bit 2 digital input, bit 3 input pull-up, bit 4 analog input; bits 5–7
+are ignored and `0x00` means absent. Pre-extension firmware that leaves those
+bytes zero falls back by `expansion_pin_count`: 6 -> scheme 1 with masks
+`1F 1D 1D 0D 0F 1F`; 3 -> scheme 0 with masks `1F 0F 0F 00 00 00`.
 
 Pin IDs are the module's internal port names, **not** the expansion-connector pin positions.
 ID `7` is reserved.
@@ -36,7 +51,9 @@ ID `7` is reserved.
 | `0x35` | `PA1_SET_MODE` | 1 byte mode |
 | `0x37` | `PA4_SET_MODE` | 1 byte mode |
 
-Mode `0` = digital output, `1` = PWM output. A PWM request on PA0 is NACKed.
+Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input with
+pull-up and `4` analog input. A mode the pin does not advertise is rejected
+locally with `INVALID`; a PWM request on PA0, PA6 or PA7 is not valid.
 
 ```
 W [0x12, 0x00]        # set PB2 to digital output
@@ -81,8 +98,8 @@ W [0x36, 0x80]        # PA1 = 128/255 duty (~50%)
 | Bit | Pin |
 |---|---|
 | 0 | PA5 |
-| 1 | PB2 |
-| 2 | PB3 |
+| 1 | ID 2 (PB2 or PA6) |
+| 2 | ID 3 (PB3 or PA7) |
 | 3 | PA4 |
 | 4 | PA0 |
 | 5 | PA1 |
@@ -96,14 +113,16 @@ R [0x1C] -> mask         # e.g. 0b001 = PA5 high
 `R [0x18] -> 2 bytes` returns the 12-bit ADC word from PA5. Six-pin modules
 also provide `R [0x34] -> 2 bytes` for PA4. The ADC uses an internal `1.024 V`
 reference, roughly `1 mV` per LSB. An unavailable channel is reported as
-`0xFFFF`.
+`0xFFFF`. PA6 and PA7 accept mode `4` (analog input) on a six-pin board but
+have no ADC read command in this protocol.
 
 ```
 R [0x18] -> adc_word (LE)         # PA5, 0..4095, or 0xFFFF if unavailable
 R [0x34] -> adc_word (LE)         # PA4, extended board only
 ```
 
-`R [0x19]` (PB3 ADC) always returns `0xFF` — that pin has no ADC on this module.
+`R [0x19]` (legacy `ADC_READ_PB3`) always returns `0xFF` — there is no ADC read
+command for logical pin ID 3 (PB3 or PA7).
 
 ## 5. Temperature
 
@@ -147,11 +166,11 @@ module — all six addresses are discoverable by the Qwiic driver.
 ## 8. Blinking a pin from raw commands
 
 ```
-W [0x14, 0x00]        # PB3 = output
+W [0x14, 0x00]        # ID 3 = output (PB3 or PA7)
 loop:
-    W [0x15, 0x01]    # PB3 high
+    W [0x15, 0x01]    # ID 3 high
     delay(200)
-    W [0x15, 0x00]    # PB3 low
+    W [0x15, 0x00]    # ID 3 low
     delay(200)
 ```
 

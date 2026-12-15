@@ -76,6 +76,12 @@ class MockMicroSDExp(object):
         self._pb2_mode = 0
         self._pb3_mode = 0
         self._eeprom_saved = False
+        # CAPABILITIES pin metadata (bytes 23..29). The default is a
+        # three-pin board; tests can switch to a six-pin layout.
+        self.pin_count = 3
+        self.pin_name_scheme = 0
+        self.pin_valid_modes = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
+        self._format_modes = []
         # CMD 0x0E is bidirectional: write [year-2000, M, D, h, m, s], read the
         # same six bytes back. The module boots at 2026-11-01 00:00:00.
         self._clock = (26, 11, 1, 0, 0, 0)
@@ -121,6 +127,34 @@ class MockMicroSDExp(object):
         if result is not None:
             self._pending_result = result
             self._committed = result
+
+    def set_pin_layout(self, pin_count, pin_name_scheme, pin_valid_modes):
+        """Set CAPABILITIES pin count, name scheme and six valid-mode masks."""
+        self.pin_count = pin_count
+        self.pin_name_scheme = pin_name_scheme
+        self.pin_valid_modes = tuple(pin_valid_modes)
+
+    def _caps_bytes(self):
+        out = bytearray(32)
+        out[0] = 2
+        out[1:4] = bytes((1, 0, 0))
+        out[4:8] = (0x09000900).to_bytes(4, "little")
+        out[8:12] = (0x00000580).to_bytes(4, "little")
+        out[12:14] = (259).to_bytes(2, "little")
+        out[14:16] = (128).to_bytes(2, "little")
+        out[16:18] = (128).to_bytes(2, "little")
+        out[18] = self.pin_count
+        out[19] = 1
+        out[20] = 1
+        out[21] = 0
+        out[22] = 255
+        out[23] = self.pin_name_scheme
+        for i in range(6):
+            out[24 + i] = self.pin_valid_modes[i] & 0xFF
+        crc = protocol._caps_crc16(out[:30])
+        out[30] = crc & 0xFF
+        out[31] = (crc >> 8) & 0xFF
+        return bytes(out)
 
     def seed_file(self, path, data):
         self._files[self._norm(path)] = bytearray(data)
@@ -186,35 +220,20 @@ class MockMicroSDExp(object):
                 raise OSError(3, "NACK filename overflow")
             self._filename = data.split(b"\x00")[0].decode("utf-8", "replace")
             return
-        if cmd == protocol.MICROSDEXP_CMD_PA5_SET_MODE:
-            if data and data[0] > 4:
+        set_mode_slots = {
+            protocol.MICROSDEXP_CMD_PA5_SET_MODE: (0, "_pa5_mode"),
+            protocol.MICROSDEXP_CMD_PB2_SET_MODE: (1, "_pb2_mode"),
+            protocol.MICROSDEXP_CMD_PB3_SET_MODE: (2, "_pb3_mode"),
+            protocol.MICROSDEXP_CMD_PA0_SET_MODE: (3, "_pa0_mode"),
+            protocol.MICROSDEXP_CMD_PA1_SET_MODE: (4, "_pa1_mode"),
+            protocol.MICROSDEXP_CMD_PA4_SET_MODE: (5, "_pa4_mode"),
+        }
+        if cmd in set_mode_slots:
+            slot, attr = set_mode_slots[cmd]
+            mode = data[0] if data else 0
+            if mode > 4 or not (self.pin_valid_modes[slot] & (1 << mode)):
                 raise OSError(3, "NACK mode")
-            self._pa5_mode = data[0] if data else 0
-            return
-        if cmd == protocol.MICROSDEXP_CMD_PB2_SET_MODE:
-            if data and data[0] > 3:
-                raise OSError(3, "NACK mode")
-            self._pb2_mode = data[0] if data else 0
-            return
-        if cmd == protocol.MICROSDEXP_CMD_PB3_SET_MODE:
-            if data and data[0] > 3:
-                raise OSError(3, "NACK mode")
-            self._pb3_mode = data[0] if data else 0
-            return
-        if cmd == protocol.MICROSDEXP_CMD_PA0_SET_MODE:
-            if data and (data[0] > 3 or data[0] == 1):
-                raise OSError(3, "NACK mode (PA0 digital only)")
-            self._pa0_mode = data[0] if data else 0
-            return
-        if cmd == protocol.MICROSDEXP_CMD_PA1_SET_MODE:
-            if data and data[0] > 3:
-                raise OSError(3, "NACK mode")
-            self._pa1_mode = data[0] if data else 0
-            return
-        if cmd == protocol.MICROSDEXP_CMD_PA4_SET_MODE:
-            if data and data[0] > 4:
-                raise OSError(3, "NACK mode")
-            self._pa4_mode = data[0] if data else 0
+            setattr(self, attr, mode)
             return
         if cmd in (
             protocol.MICROSDEXP_CMD_PA5_CONTROL,
@@ -350,8 +369,10 @@ class MockMicroSDExp(object):
             self._bump(0)
             return
         if cmd == protocol.MICROSDEXP_CMD_FORMAT:
-            if data and data[0] > 1:
+            mode = data[0] if data else 0
+            if mode > 2:
                 raise OSError(3, "NACK format mode")
+            self._format_modes.append(mode)
             self._files = {}
             self._bump(0)
             return
@@ -416,8 +437,10 @@ class MockMicroSDExp(object):
             data = bytes(bytearray(self._clock or (26, 11, 1, 0, 0, 0)))
             if self._clock_read_len is not None:
                 data = data[: self._clock_read_len]
+        elif cmd == protocol.MICROSDEXP_CMD_CAPABILITIES:
+            data = self._caps_bytes()
         elif cmd == protocol.MICROSDEXP_CMD_PIN_MODE_READ:
-            # PA5, PB2, PB3, PA0, PA1, PA4; 0xFF = pin absent on the board.
+            # Wire order PA5, ID 2, ID 3, PA0, PA1, PA4; 0xFF = absent.
             # The three extra pins are absent until a mode is configured.
             data = bytes(
                 (

@@ -15,7 +15,7 @@
 //   0x01 SET_HIGH (1 byte)        0x02 SET_LOW (1 byte)
 //   0x04 <ms> DELAY_MS (2 bytes)  0x05 <offset> <passes> LOOP_GOTO (3 bytes)
 //
-// Hardware: module + FAT card; an LED (with its resistor) from PA5 to GND for
+// Hardware: module + FAT16/FAT32/exFAT card; an LED (with its resistor) from PA5 to GND for
 // the visual check. SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: one appended row per second and a strobe every 10 rows.
 // =============================================================================

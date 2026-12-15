@@ -28,22 +28,26 @@ total bus capacitance matters at 1 MHz.
 
 ## Expansion pins
 
-Three spare pins are brought out: **PA5**, **PB2**, **PB3**.
+The board layout decides which pins are brought out. The `CAPABILITIES` frame
+reports the pin-name scheme and a valid-mode mask for every pin; the library
+checks that mask before it sends a mode command.
 
-| Signal | Pin ID | Capabilities |
+| Layout | Wire slots 0..5 | Valid modes |
 |---|---|---|
-| PA5 | `5` | Digital output, PWM, 12-bit ADC input |
-| PB2 | `2` | Digital output, PWM |
-| PB3 | `3` | Digital output, PWM mode (threshold output, not a smooth fade) |
+| Three-pin | PA5, PB2, PB3 | PA5: all five modes and ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold output, not a smooth fade); PA0, PA1, PA4 absent |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all five modes and ADC read; PA6 and PA7: digital + analog input, no PWM, no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all five modes and ADC read |
 
-Three more user pins are also exposed: **PA0** (ID 0, digital only),
-**PA1** (ID 1, digital/PWM) and **PA4** (ID 4, digital/PWM/ADC). ID `7` is
-reserved.
+Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input with
+pull-up and `4` analog input. ADC read commands exist only for PA5 and PA4.
 
-These are **3.3 V logic**. To drive a 5 V WS2812B strip, use a level shifter on
-the strip's DIN. Pin IDs are the module port numbers, not connector positions.
+Logical pin IDs are PA0 = `0`, PA1 = `1`, PA4 = `4`, PA5 = `5`, ID `2` and ID
+`3`. The command names `PB2_SET_MODE` / `PB2_CONTROL` (`0x12` / `0x13`) and
+`PB3_SET_MODE` / `PB3_CONTROL` (`0x14` / `0x15`) are legacy names for IDs 2 and
+3; on a six-pin board they address PA6 and PA7. ID `7` is reserved.
 
-See [Expansion Pins](../wiki/Expansion-Pins.md) for the raw commands.
+All expansion pins are **3.3 V logic**. To drive a 5 V WS2812B strip, use a
+level shifter on the strip's DIN. See [Expansion Pins](../wiki/Expansion-Pins.md)
+for the raw commands.
 
 ## Board notes
 
@@ -81,7 +85,7 @@ southbridge uses Synopsys DesignWare I²C and is unaffected. See
 
 ## Before you start
 
-1. Insert a microSD card. If it is unformatted or came as exFAT (common for cards over 32 GB), call `format()` once from your sketch — the module rebuilds it as FAT16/FAT32 in place, with no PC.
+1. Insert a microSD card. FAT16, FAT32 and exFAT are supported. If the card is unformatted or unknown, call `format()` once from your sketch: mode `0` chooses FAT16/FAT32 up to 32 GiB and exFAT above, mode `1` forces FAT and mode `2` forces exFAT. The module rebuilds the filesystem in place, with no PC.
 2. Verify the module is visible with an I²C scanner — it should answer at
    `0x6E` (or one of `0x6A`–`0x6F` if re-addressed).
 3. Check `version()` and `cardInfo()` in your sketch to confirm firmware and

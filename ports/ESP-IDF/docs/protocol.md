@@ -32,13 +32,19 @@ or a file-as-directory returns `ERROR` with no stream.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | `0` = digital output. RAM only; never writes EEPROM. |
+| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | Sets logical ID 5 / 2 / 3. Mode `0` = digital output; valid modes come from `CAPABILITIES`. RAM only; never writes EEPROM. |
 | `0x1A` | `SAVEEEPROM` | — | Persist pin modes + I²C address (explicit only; STOP only) |
 | `0x11` / `0x13` / `0x15` | `PA5/PB2/PB3_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
 | `0x16` | `I2C_SET_ADDR` | 1 B address | Live address change (`0x6A`–`0x6F`) |
 | `0x18` | `ADC_READ_PA5` | — | 12-bit ADC, 1.024 V VREF (~1 mV/LSB) |
-| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC on PB3) |
-| `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, PB2 = bit 1, PB3 = bit 2 |
+| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC read command for ID 3) |
+| `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
+
+`PB2_SET_MODE` and `PB3_SET_MODE` are legacy slot names for IDs 2 and 3. On the
+six-pin layout those IDs are **PA6** and **PA7**; the names and valid modes come
+from the `CAPABILITIES` frame bytes 23–29 (`pin_name_scheme` and
+`pin_valid_modes[]`, with the fallback by `expansion_pin_count` when the masks
+are zero). See `wiki/Protocol-Reference.md` §7 and `wiki/Expansion-Pins.md`.
 
 ## Identification and info queries
 
@@ -47,7 +53,7 @@ or a file-as-directory returns `ERROR` with no stream.
 | `0x0E` | `CLOCK` | W: 6 B `[year-2000, month, day, hour, minute, second]` (STOP applies). R: the same 6 bytes. See below. |
 | `0x0F` | `VERSION` | NUL-terminated 3-line banner: `v<version>`, `I2C microSD Expansion`, `Copyright (C) 2026 syntax1269@gmail.com`. No clock. |
 | `0x1B` | `MODULE_CLOCK` | 4 bytes LE — measured CPU frequency in Hz |
-| `0x1E` | `PIN_MODE_READ` | 6 bytes in order PA5, PB2, PB3, PA0, PA1, PA4; `0..4` = mode, `0xFF` = absent |
+| `0x1E` | `PIN_MODE_READ` | 6 bytes in wire-slot order PA5, ID 2, ID 3, PA0, PA1, PA4; `0..4` = mode, `0xFF` = absent |
 | `0x1F` | `VOLUME_NAME` | 16 bytes, NUL-terminated FAT volume label (11 chars max) |
 
 The ESP-IDF component maps these to `setClock()` / `readClock()` (`0x0E`),
@@ -55,6 +61,33 @@ The ESP-IDF component maps these to `setClock()` / `readClock()` (`0x0E`),
 `readAllPinModes()` and `volumeName()`.
 `firmwareClockHz()` is a deprecated alias of `moduleClockHz()`, kept for code
 that used to parse the clock out of the identification banner.
+
+## Formatting
+
+| `FORMAT` mode | Meaning |
+|---|---|
+| `0` | Auto: FAT16/FAT32 on cards up to 32 GiB, exFAT above 32 GiB |
+| `1` | Force FAT |
+| `2` | Force exFAT |
+
+All modes destroy the card contents. Mode `2` needs firmware with the exFAT
+capability bit (bitmap B bit 24) and a card of at least 512 MiB; older firmware
+NACKs the mode byte. The component rejects modes above `2` with
+`MICROSDEXP_INVALID` before any bus traffic and sends the accepted mode
+unchanged.
+
+## Capability frame
+
+`CAPABILITIES (0x45)` returns 32 bytes. Bytes 23–29 describe the expansion
+pins: byte 23 is `pin_name_scheme` (`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` =
+PA5/PA6/PA7/PA0/PA1/PA4), and bytes 24–29 are `pin_valid_modes[]` in
+`PIN_MODE_READ` wire order. Each mode byte has bit `m` set when mode `m` is
+valid; `0x00` means absent. A pre-extension frame with all six masks zero uses
+the fallback by `expansion_pin_count`: six pins are scheme `1` with masks
+`1F 1D 1D 0D 0F 1F`; three pins are scheme `0` with masks
+`1F 0F 0F 00 00 00`. The component exposes the parsed fields in
+`Capabilities` and the resolved names and masks through `pinSlotName()`,
+`pinName()`, `pinModeMask()` and `pinSupportsMode()`.
 
 ## Date/time (FAT file timestamps)
 
@@ -80,7 +113,7 @@ not the calendar clock.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, `PB2=2`, `PB3=3`); does not set direction |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, ID 2 = `2`, ID 3 = `3`); does not set direction |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, …data]` | Copy bytes into the 256 B workspace; bytes past the end are dropped |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | `1` = NeoPixel, `2` = script |
 | `0x2E` | `BITBANG_CLEAR` | — | Zero workspace and reset the buffered-length mark |

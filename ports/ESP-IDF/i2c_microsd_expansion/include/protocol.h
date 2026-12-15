@@ -40,12 +40,13 @@
 #define MICROSDEXP_CMD_I2C_SET_ADDR     0x16  // write: 1 B new address
 #define MICROSDEXP_CMD_TEMP_READ        0x17  // read: temperature
 #define MICROSDEXP_CMD_ADC_READ_PA5     0x18  // read: 12-bit ADC (PA5)
-#define MICROSDEXP_CMD_ADC_READ_PB3     0x19  // read: 0xFF (PB3 has no ADC on this module)
+#define MICROSDEXP_CMD_ADC_READ_PB3     0x19  // read: always 0xFF (no ADC read command for ID 3)
 #define MICROSDEXP_CMD_SAVEEEPROM       0x1A  // STOP -> persist pin modes + I2C address to EEPROM
 #define MICROSDEXP_CMD_MODULE_CLOCK     0x1B  // read: 4 B LE, measured CPU clock in Hz
 #define MICROSDEXP_CMD_PIN_STATE_READ   0x1C  // read: pin-state mask
-#define MICROSDEXP_CMD_PIN_MODE_READ    0x1E  // read: 6 B [PA5, PB2, PB3, PA0, PA1, PA4];
-                                             //   0..4 = mode, 0xFF = pin absent on board
+#define MICROSDEXP_CMD_PIN_MODE_READ    0x1E  // read: 6 B in wire order [PA5, ID2, ID3, PA0, PA1, PA4];
+                                             //   0..4 = mode, 0xFF = pin absent; names come from
+                                             //   CAPABILITIES pin_name_scheme
 #define MICROSDEXP_CMD_VOLUME_NAME      0x1F  // read: 16 B, NUL-terminated FAT volume label (<=11 chars)
 
 // Mode values returned by MICROSDEXP_CMD_PIN_MODE_READ (and accepted by SET_MODE).
@@ -63,7 +64,10 @@
 #define MICROSDEXP_CMD_READ         0x23  // write: request block; read: drain TX buffer
 #define MICROSDEXP_CMD_CLOSE_FLUSH  0x24  // write: STOP enqueues CLOSE (flush + close)
 #define MICROSDEXP_CMD_OPEN_READ    0x25  // write: filename bytes; STOP enqueues OPEN (read-only)
-#define MICROSDEXP_CMD_FORMAT       0x28  // write: 1 B mode (0=auto, 1=force FAT); STOP enqueues format
+#define MICROSDEXP_CMD_FORMAT       0x28  // write: 1 B mode (0=auto, 1=force FAT, 2=force exFAT); STOP enqueues format
+#define MICROSDEXP_FORMAT_AUTO      0
+#define MICROSDEXP_FORMAT_FAT       1
+#define MICROSDEXP_FORMAT_EXFAT     2
 #define MICROSDEXP_CMD_CARD_INFO    0x29  // read: 24-byte card/volume snapshot (le always)
 #define MICROSDEXP_CMD_BITBANG_SET_MODE  0x2B  // write: 1 B pin ID
 #define MICROSDEXP_CMD_BITBANG_BUFFER    0x2C  // write: [offLSB, offMSB, len, ...data]

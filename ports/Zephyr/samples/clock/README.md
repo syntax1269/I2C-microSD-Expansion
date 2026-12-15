@@ -1,7 +1,7 @@
 # clock — correct FAT timestamps
 
 Sets the module's software RTC, reads it back, and prints the module's measured
-CPU clock. The RTC is what the FAT filesystem uses for file creation and
+CPU clock. The RTC is what the FAT/exFAT filesystem uses for file creation and
 modification times, so setting it at boot is what makes a later directory
 listing useful.
 

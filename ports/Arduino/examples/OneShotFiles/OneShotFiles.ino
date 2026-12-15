@@ -8,7 +8,7 @@
      * why append is the right pattern for logs and counters.
 
    WHAT YOU NEED
-     * the I2C microSD Expansion module, a FAT card, and 2-wire I2C wiring,
+     * the I2C microSD Expansion module, a FAT16/FAT32/exFAT card, and 2-wire I2C wiring,
      * power from 3.3 V or 5 V (one only), common GND.
 
    WHAT YOU WILL SEE

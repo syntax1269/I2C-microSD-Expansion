@@ -76,8 +76,10 @@ Status and discovery
 ``microsdexp_capabilities(dev, out)``
    Read and cache the capability frame: protocol revision, firmware version
    fields, feature bitmaps, path and block sizes, pin count, card-detect
-   presence, open-file limit and file-name limit. Reports
-   ``MICROSDEXP_UNSUPPORTED`` on modules that do not implement it.
+   presence, open-file limit, file-name limit, pin-name scheme and the six
+   per-pin valid-mode masks. Reports ``MICROSDEXP_UNSUPPORTED`` on modules that
+   do not implement it. A pre-extension frame with zero masks falls back by pin
+   count; see ``wiki/Capability-Discovery.md``.
 
 ``microsdexp_supports(dev, feature_bit)``
    Test a feature bit. Bitmap-B bits (``MICROSDEXP_CAPB_*``) are routed
@@ -108,8 +110,9 @@ Status and discovery
    Module die temperature as a whole number of kelvin; ``0xFFFF`` on error.
 
 ``microsdexp_adc_pin(dev, pin)`` / ``microsdexp_adc_pa5(dev)``
-   Raw ADC counts for an ADC-capable expansion pin; ``0xFFFF`` on error or when
-   the channel is unavailable.
+   Raw ADC counts for PA5 (``0x18``) or PA4 (``0x34``); ``0xFFFF`` on error or
+   when the channel is unavailable. PA6 and PA7 accept analog-input mode on the
+   six-pin layout but have no ADC read command in this protocol.
 
 ``microsdexp_committed_bytes(dev)``
    Committed byte counter from one STATUS read.
@@ -173,15 +176,31 @@ Expansion pins, PWM and bit-bang
 
 ``microsdexp_set_pin_mode(dev, pin, mode)``
    Apply a mode in RAM immediately: digital output, PWM output, digital input,
-   input with pull-up, or analog input. Redundant applies are local no-ops, so
-   they cost no bus transaction.
+   input with pull-up, or analog input. The pin and mode must be advertised by
+   the capability frame (or its fallback table); otherwise the call fails with
+   ``MICROSDEXP_INVALID`` and sends no frame. Redundant applies are local
+   no-ops, so they cost no bus transaction.
 
 ``microsdexp_write_pin(dev, pin, value)``
-   Drive a digital output.
+   Drive a digital output. An absent pin is rejected with
+   ``MICROSDEXP_INVALID`` before bus traffic.
 
 ``microsdexp_pwm_write(dev, pin, duty)``
    Send a PWM duty of 0..255 after selecting ``MICROSDEXP_PIN_MODE_PWM_OUTPUT``.
-   PA0 has no PWM mode.
+   The capability mask rejects PA0 and the six-pin PA6/PA7 before bus traffic.
+
+``microsdexp_pin_name(dev, pin)``
+   Resolve a logical pin ID to its board name from ``pin_name_scheme``:
+   ``PA6``/``PA7`` for scheme ``1`` or ``PB2``/``PB3`` for scheme ``0``. Returns
+   a static string, or ``""`` for an unknown pin ID.
+
+``microsdexp_pin_valid_modes(dev, pin)``
+   Return the pin's valid-mode bitmask from ``pin_valid_modes[]`` (bits 0..4
+   map to modes 0..4). Returns ``0`` for an unknown pin. Without a capability
+   frame, a known ID returns the legacy baseline mask.
+
+``microsdexp_pin_mode_supported(dev, pin, mode)``
+   True when the pin advertises the mode and the mode is in range 0..4.
 
 ``microsdexp_save_pin_modes(dev)``
    Persist current pin modes and the module's address to its EEPROM. The only
@@ -222,8 +241,11 @@ RTC, reboot, format and diagnostics
    Reboot the module.
 
 ``microsdexp_format(dev, mode)``
-   Rebuild the card's FAT. Destructive, and it uses a dedicated long timeout.
-   Mode ``0`` keeps the card's current FAT type; mode ``1`` forces a rebuild.
+   Rebuild the card filesystem. Destructive, and it uses a dedicated long
+   timeout. Mode ``0`` is automatic (FAT16/FAT32 up to 32 GiB, exFAT above
+   32 GiB); mode ``1`` forces FAT; mode ``2`` forces exFAT. Mode ``2`` needs
+   firmware with exFAT support and a card of at least 512 MiB. Other modes are
+   rejected with ``MICROSDEXP_INVALID``.
 
 ``microsdexp_diagnostics(dev, buf, len)``
    Write a one-page health report into the caller's buffer and log its length.
@@ -265,7 +287,29 @@ Structures
    ``rev``, ``fw_major``/``fw_minor``/``fw_patch``, ``features_a``,
    ``features_b``, ``max_path``, ``rx_block_bytes``, ``tx_block_bytes``,
    ``expansion_pin_count``, ``card_detect_present``, ``max_open_files``,
-   ``current_storage_mode``, ``max_file_name``.
+   ``current_storage_mode``, ``max_file_name``, ``pin_name_scheme`` and
+   ``pin_valid_modes[6]``.
+
+Pin layouts
+-----------
+
+**Three-pin layout (PA5, PB2, PB3):**
+
+- PA5: all five modes and ADC read.
+- PB2: digital + PWM; no ADC read.
+- PB3: digital + PWM (threshold-only); no ADC read.
+- PA0, PA1 and PA4: absent.
+
+**Six-pin layout (PA5, PA6, PA7, PA0, PA1, PA4):**
+
+- PA5: all five modes and ADC read.
+- PA6 and PA7: digital + analog input, no PWM and no ADC read command.
+- PA0: digital only.
+- PA1: digital + PWM.
+- PA4: all five modes and ADC read.
+
+Use the helper calls or inspect ``pin_name_scheme`` and ``pin_valid_modes[]``
+rather than assuming a fixed pin table.
 
 ``struct microsdexp_dir_entry``
    ``is_dir``, ``size`` and a 64-byte ``name``.

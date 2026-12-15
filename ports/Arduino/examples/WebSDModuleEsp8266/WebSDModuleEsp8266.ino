@@ -14,7 +14,8 @@
 
    WHAT YOU NEED
      * an ESP-01S (ESP8266, 1 MB flash) or any ESP8266 board,
-     * the I2C microSD Expansion module with a FAT-formatted microSD card,
+     * the I2C microSD Expansion module with a formatted microSD card
+       (FAT16, FAT32 or exFAT),
      * SDA on GPIO0, SCL on GPIO2, plus GND and 3.3 V (one rail only),
      * your Wi-Fi SSID and password filled in below, in your own copy.
 

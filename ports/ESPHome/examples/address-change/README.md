@@ -12,7 +12,7 @@ register by hand and without adding an `address:` line afterwards.
 - why discovery then finds the module at the new address on the next boot, with
   the same configuration file
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA → GPIO21, SCL → GPIO22, GND, 3.3 V (or 5 V, never both). The module's
 3.3 kΩ pull-ups mean no external pull-ups are needed.
 

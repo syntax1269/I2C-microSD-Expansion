@@ -55,6 +55,15 @@ returns `MICROSDEXP_ASYNC_BUSY`, `MICROSDEXP_ASYNC_OK` or
 sleep; zero means "try again later". Only one async operation may be pending at
 a time. See `samples/async`.
 
+## Formatting
+
+`microsdexp_format(&sd, mode)` rebuilds the card filesystem and destroys every
+file on it. Mode `0` is automatic (FAT16/FAT32 up to 32 GiB, exFAT above
+32 GiB); mode `1` forces FAT; mode `2` forces exFAT. ExFAT mode needs firmware
+with exFAT support and a card of at least 512 MiB. Any mode above `2` is
+rejected with `MICROSDEXP_INVALID` before bus traffic. `begin_format()` submits
+the same modes without waiting; poll the token with `microsdexp_poll_op()`.
+
 ## Durability
 
 An I²C ACK is not a commit. `microsdexp_sync()` waits for the committed byte

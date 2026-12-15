@@ -16,7 +16,9 @@ requirements below. The tests are language-native; the requirements are shared.
 | Paths | `/` separator with optional leading `/`; trailing `/` = directory; 259-byte cap checked before I2C; 8.3 names compare case-insensitively, long names as stored; no host-side folding or alias generation |
 | Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
-| Pins | Mode read order PA5, PB2, PB3, PA0, PA1, PA4; `0xFF` means absent |
+| Capabilities | Read and CRC-check the 32-byte frame; use `pin_name_scheme` and `pin_valid_modes[]` (bytes 23–29), with the documented fallback when masks are zero |
+| Pins | Mode read wire order slots 0..5 (PA5, ID 2, ID 3, PA0, PA1, PA4); names come from `pin_name_scheme`; `0xFF` means absent; reject a mode the pin does not advertise |
+| Formatting | `FORMAT` accepts modes `0` auto, `1` force FAT and `2` force exFAT; reject other values locally |
 | Errors | Map module error codes to the port's public error type; no silent success on a short frame |
 | Timeouts | Scale with the bus clock, never below the base; `FORMAT` uses its own budget |
 

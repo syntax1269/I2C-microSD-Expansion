@@ -11,8 +11,9 @@ the module from the dashboard.
 - why a format pauses the node, and when to use the module's `reboot` button
 
 **Hardware:** I²C microSD Expansion module with a microSD card — any card, since
-the format button makes an empty FAT filesystem on it. SDA → GPIO21,
-SCL → GPIO22, GND, 3.3 V (or 5 V, never both).
+the format button makes an empty filesystem on it (mode `0` picks FAT16/FAT32
+up to 32 GiB and exFAT above). SDA → GPIO21, SCL → GPIO22, GND, 3.3 V (or 5 V,
+never both).
 
 **Run**
 
@@ -27,8 +28,8 @@ esphome run card_maintenance.yaml
 ```
 
 The exact numbers come from the card. `mounted, ...` means the module holds a
-working filesystem; `not mounted` means the card is missing, unreadable or
-exFAT, and a format is the usual fix.
+working filesystem; `not mounted` means the card is missing, unreadable or has
+no supported filesystem, and a format is the usual fix.
 
 **The two-step format**
 
@@ -37,8 +38,11 @@ exFAT, and a format is the usual fix.
 2. Press **Format the card**. The press turns the switch off first, then calls
    `format_card(0)`, so a second press needs a second confirmation.
 
-`0` means automatic: the module keeps a FAT filesystem that already works and
-builds one when the card is empty or exFAT. `1` forces a fresh FAT build.
+`0` means automatic: the module keeps a filesystem that already works and
+builds FAT16/FAT32 on cards up to 32 GiB or exFAT above 32 GiB when the card is
+empty or unreadable. `1` forces a fresh FAT build. `2` forces exFAT; it needs
+exFAT support in CAPABILITIES bitmap B bit 24 and a card of at least 512 MiB,
+and older firmware rejects it. All three modes erase every file on the card.
 
 **What a format does to the node**
 

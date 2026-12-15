@@ -14,7 +14,7 @@ commands if you would rather write your own driver.
 | Understand the raw command set | [Protocol Reference](Protocol-Reference.md) |
 | Send my own I²C commands | [Direct I²C Guide](Direct-I2C-Guide.md) |
 | Know when an operation is really done | [Status and Polling](Status-and-Polling.md) |
-| Control PA5 / PB2 / PA0 / PA1 / PA4 | [Expansion Pins](Expansion-Pins.md) |
+| Control the expansion pins and read their valid modes | [Expansion Pins](Expansion-Pins.md) |
 | Drive WS2812B or play a pin script | [Bit-Bang Engine](Bit-Bang-Engine.md) |
 | Decode an error | [Error Codes](Error-Codes.md) |
 | Component size / build notes | [Build & Memory Matrix](Build-and-Memory-Matrix.md) |
@@ -22,8 +22,8 @@ commands if you would rather write your own driver.
 ## The 60-second summary
 
 The module is an I²C peripheral at address **`0x6E`** (re-addressable to
-`0x6A`–`0x6F`). It owns the SD card and FAT filesystem, so the host never runs a
-FAT stack. Every exchange is one command byte plus an optional payload; reads use
+`0x6A`–`0x6F`). It owns the SD card and the FAT16/FAT32/exFAT filesystem, so the
+host never runs a FAT/exFAT stack. Every exchange is one command byte plus an optional payload; reads use
 a repeated START after the command byte. The ESP-IDF port uses
 `driver/i2c_master.h` and has no Arduino dependency.
 

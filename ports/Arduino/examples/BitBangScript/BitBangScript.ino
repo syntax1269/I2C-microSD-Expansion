@@ -25,7 +25,7 @@
 #include <I2C_microSD_Expansion.h>
 #include <Wire.h>
 
-#define BB_PIN MICROSDEXP_PIN_PA5  // PA5 (pin 1), PB2 or PB3
+#define BB_PIN MICROSDEXP_PIN_PA5  // PA5, or ID 2/3 (PB2/PB3 or PA6/PA7)
 
 // Blink: 200 ms high, 200 ms low, five passes (2 s).
 // Byte offsets: 0 = SET_HIGH, 1 = DELAY_MS(200), 3 = SET_LOW,
@@ -73,7 +73,7 @@ void setup() {
     return;
   }
   if (!microSDexp.setPinMode(BB_PIN, 0)) {  // 0 = digital output
-    Serial.println(F("BitBangScript: setPinMode FAILED (pin must be PA5, PB2 or PB3)"));
+    Serial.println(F("BitBangScript: setPinMode FAILED (pin must be PA5 or a present ID 2/3)"));
     return;
   }
   // Modes apply immediately in RAM; EEPROM is written only by savePINMode().

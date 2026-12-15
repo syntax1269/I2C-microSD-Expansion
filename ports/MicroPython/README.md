@@ -1,11 +1,11 @@
 # I²C microSD Expansion — MicroPython driver
 
-**Add a real FAT filesystem to any MicroPython board with two wires.**
+**Add a real FAT16/FAT32/exFAT filesystem to any MicroPython board with two wires.**
 
 The [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
-module owns the SD card, the FAT filesystem and the SPI bus. Your MicroPython
+module owns the SD card, the FAT16/FAT32/exFAT filesystem and the SPI bus. Your MicroPython
 code just says "open this file and write these bytes" over I²C — no SD driver,
-no SPI pins, no level shifter, no FAT stack in your program.
+no SPI pins, no level shifter, no FAT/exFAT stack in your program.
 
 `i2c_microsd.py` is the MicroPython host driver. Copy one file to your board and
 you have file storage, expansion pins, an ADC, a die thermometer and a
@@ -26,8 +26,8 @@ use the same protocol.
 
 | Job | Without the module | With the module |
 |---|---|---|
-| Write a log line | FAT library + SPI wiring + level shifting | `append_text("log.csv", row)` |
-| Read a config file | Mount a volume, parse FAT, manage buffers | `open_read()` → `read()` |
+| Write a log line | FAT/exFAT library + SPI wiring + level shifting | `append_text("log.csv", row)` |
+| Read a config file | Mount a volume, parse FAT/exFAT, manage buffers | `open_read()` → `read()` |
 | List a directory | Write your own directory parser | `list_dir("/")` returns entries |
 | Check free space | Read the FAT tables yourself | `card_info().free_clusters` |
 | Blink an LED | Another GPIO and a timer | `set_pin_mode()` / `pwm_write()` |
@@ -52,8 +52,9 @@ use the same protocol.
 ## Requirements
 
 - A MicroPython board with `machine.I2C` or `machine.SoftI2C`.
-- An I²C microSD Expansion module with a FAT16/FAT32 microSD card (exFAT cards
-  are supported by modules that advertise it).
+- An I²C microSD Expansion module with a FAT16, FAT32 or exFAT microSD card.
+  Firmware with exFAT support can mount it and format it in mode `2`; mode `0`
+  chooses FAT16/FAT32 up to 32 GiB and exFAT above 32 GiB.
 - Four connections: SDA, SCL, GND, and **one** supply — 3.3 V or 5 V.
 
 ---
@@ -134,7 +135,8 @@ power problem, not a card problem. Print `microSDexp.last_error` and run
 2. **An ACK is not a commit.** `write()` returns as soon as the module has the
    bytes in RAM. `sync()` waits until they reach the card; `close()` does both.
 3. **Ask, don't guess.** `capabilities()` returns the module's feature frame;
-   `supports(bit)` tests a feature bit. A module without the command returns
+   `supports(bit)` tests a feature bit, and `pin_names()` / `pin_supports_mode()`
+   read the per-pin names and valid modes. A module without the command returns
    `None` with `last_error == UNSUPPORTED`, and everything else still works.
 4. **Errors are values.** `last_error` is the result of the most recent call;
    `sticky_error` is the first real fault since `clear_error()`. Neither raises.
@@ -220,29 +222,60 @@ print(microSDexp.diagnostics())      # one-page health report
 `set_clock()` keeps a software RTC for the timestamps of newly created files;
 it keeps advancing once set. It is not a battery-backed clock.
 
+### Formatting the card
+
+`format(mode=0)` rebuilds the filesystem and destroys every file on the card.
+
+| Mode | Result |
+|---|---|
+| `0` | Automatic: FAT16/FAT32 on cards up to 32 GiB, exFAT above 32 GiB |
+| `1` | Force FAT (FAT16/FAT32) |
+| `2` | Force exFAT (requires exFAT support and a card of at least 512 MiB) |
+
+`format()` uses a dedicated 300 s budget; `begin_format(mode, op)` submits the
+same command without waiting. Check `card_info().fat_type` afterwards (`64`
+means exFAT). Any other mode value is refused locally with `INVALID`.
+
 ### Expansion pins, PWM and ADC
 
 ```python
-from i2c_microsd import (
-    PIN_PA5, PIN_PA1, PIN_PA4, PIN_MODE_PWM_OUTPUT,
-)
+from i2c_microsd import PIN_PA5, PIN_MODE_PWM_OUTPUT
 
 microSDexp.set_pin_mode(PIN_PA5, 0)       # 0 = digital output
 microSDexp.write_pin(PIN_PA5, 1)
 
-microSDexp.set_pin_mode(PIN_PA1, PIN_MODE_PWM_OUTPUT)
-microSDexp.pwm_write(PIN_PA1, 128)        # ~50% duty
-microSDexp.write_pin(PIN_PA1, 200)        # same byte, passed through
+microSDexp.set_pin_mode(PIN_PA5, PIN_MODE_PWM_OUTPUT)
+microSDexp.pwm_write(PIN_PA5, 128)        # ~50% duty
+microSDexp.write_pin(PIN_PA5, 200)        # same byte, passed through
 
 print(microSDexp.adc_pa5())               # raw 12-bit word, 0xFFFF on error
-print(microSDexp.adc_pin(PIN_PA4))
-print(microSDexp.pin_modes())             # {'PA5': 0, ...}
+# PA4 also has an ADC read command on the six-pin layout:
+# print(microSDexp.adc_pin(PIN_PA4))
+print(microSDexp.pin_modes())             # names follow the board layout
 microSDexp.save_pin_mode()                # persist once, when final
 ```
 
 Modes apply immediately in RAM; the module never writes EEPROM on a mode
 change. `save_pin_mode()` persists the modes and the I²C address when your
 configuration is final.
+
+The board exposes one of two pin layouts. Read the names and valid modes from
+the capability frame rather than assuming them from a logical ID:
+
+| Layout | Pins (wire slots 0..5) | Valid modes |
+|---|---|---|
+| Three-pin | PA5, PB2, PB3 | PA5: all five modes and ADC read. PB2: digital + PWM. PB3: digital + PWM (threshold-only). PA0/PA1/PA4 absent. |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5 and PA4: all five modes and ADC read. PA6 and PA7: digital + analog input, no PWM. PA0: digital only. PA1: digital + PWM. |
+
+`PB2` and `PB3` are the legacy command names for logical pin IDs 2 and 3; on
+the six-pin layout IDs 2 and 3 are physical pins PA6 and PA7. ADC read commands
+exist for PA5 and PA4 only — PA6/PA7 analog input has no read command in this
+protocol. `Capabilities` exposes `pin_names()`, `pin_name(pin_id)`,
+`pin_valid_modes` and `pin_supports_mode(pin_id, mode)`; the driver's
+`pin_names()`, `pin_name()`, `pin_mode_mask()` and `pin_supports_mode()` use the
+same resolved table. `set_pin_mode()`, `pwm_write()` and `adc_pin()` reject a
+mode the pin does not advertise before any bus traffic. Firmware that leaves
+bytes 23–29 zero uses the protocol fallback by `expansion_pin_count`.
 
 ### WS2812B strips
 
@@ -348,6 +381,7 @@ The suite stubs `machine` and `time`, so it runs on desktop CPython.
 | `OPEN_FAIL` | Bad path or no card | Check the path and `card_info().mounted` |
 | `CARD_ERR` on write | Card full, removed, or write fault | Check free space and card seating |
 | `TIMEOUT` on `sync()` | Host paused longer than five seconds | Re-open and rewrite the chunk |
+| Card not mounted, or exFAT card not accepted | Unformatted card or firmware without exFAT support | Call `format(0)`; use `format(2)` for exFAT on a card of at least 512 MiB with firmware that advertises exFAT |
 | Second bus fails after the first | Both buses active on the same pins | `deinit()` the first bus |
 
 More detail: [wiki/Error-Codes.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Error-Codes.md) and

@@ -19,7 +19,7 @@ WHY IT MATTERS
     modules are attached changes both of them.
 
 WHAT YOU NEED
-    Two modules + FAT cards, both wired to the same SDA/SCL/GND/power.
+    Two modules + FAT16/FAT32/exFAT cards, both wired to the same SDA/SCL/GND/power.
 
 WHAT YOU SHOULD SEE
     Both modules reported UP, a frame counter that increments across A+B, and -

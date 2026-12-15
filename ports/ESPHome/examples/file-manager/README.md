@@ -10,7 +10,7 @@ dashboard or Home Assistant, with no reflash between operations.
   `file_size()` and `remove_file()` differ in what they cost and what they keep
 - why a failed query and a missing file are two different answers
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA → GPIO21, SCL → GPIO22, GND, 3.3 V (or 5 V, never both). Add `api:` and
 `wifi:` to use the entities from Home Assistant; the example also runs on a
 desk with no network, where the log shows each result.

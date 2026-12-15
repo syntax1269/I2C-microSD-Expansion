@@ -9,7 +9,7 @@ result of the last write as an entity.
 - why one record per line survives a power cut
 - how to surface a failed write instead of losing data silently
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA → GPIO21, SCL → GPIO22, GND, 3.3 V (or 5 V, never both).
 
 **Run**

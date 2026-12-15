@@ -387,6 +387,10 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
   c.maxOpenFiles = _scratch[20];
   c.currentStorageMode = _scratch[21];
   c.maxFileName = _scratch[22];
+  c.pinNameScheme = _scratch[23];
+  for (uint8_t i = 0; i < 6; ++i) {
+    c.pinValidModes[i] = _scratch[24 + i];
+  }
   if (out) *out = c;
   _lastError = MICROSDEXP_OK;
   return true;
@@ -415,6 +419,120 @@ bool I2CmicroSD::supportsA(CapABit bit) const {
 
 bool I2CmicroSD::supportsB(uint32_t bitMask) const {
   return _capsOk && (bitMask < 0x10000UL) && ((_caps.featuresB & bitMask) != 0);
+}
+
+// Map a logical pin ID to its wire slot (0..5) in PIN_MODE_READ and
+// CAPABILITIES bytes 24..29: PA5, ID 2, ID 3, PA0, PA1, PA4.
+static bool pinSlotOf(uint8_t pin, uint8_t *slot) {
+  switch (pin) {
+    case MICROSDEXP_PIN_PA5: *slot = 0; return true;
+    case MICROSDEXP_PIN_PB2: *slot = 1; return true;
+    case MICROSDEXP_PIN_PB3: *slot = 2; return true;
+    case MICROSDEXP_PIN_PA0: *slot = 3; return true;
+    case MICROSDEXP_PIN_PA1: *slot = 4; return true;
+    case MICROSDEXP_PIN_PA4: *slot = 5; return true;
+    default: return false;
+  }
+}
+
+// True when the frame advertises at least one pin mode in bytes 24..29.
+// All-zero masks mark a pre-extension frame that needs the count fallback.
+static bool capsAdvertisesPinModes(const Capabilities &c) {
+  for (uint8_t i = 0; i < 6; ++i) {
+    if ((c.pinValidModes[i] & MICROSDEXP_PIN_VALID_MASK) != 0) return true;
+  }
+  return false;
+}
+
+static uint8_t fallbackPinModeMask(uint8_t pinCount, uint8_t slot) {
+  if (pinCount == 6) {
+    switch (slot) {
+      case 0: return 0x1F;  // PA5: all modes
+      case 1: return 0x1D;  // PA6: digital + analog input, no PWM
+      case 2: return 0x1D;  // PA7: digital + analog input, no PWM
+      case 3: return 0x0D;  // PA0: digital only
+      case 4: return 0x0F;  // PA1: digital + PWM
+      case 5: return 0x1F;  // PA4: all modes
+      default: return 0;
+    }
+  }
+  if (pinCount == 3) {
+    switch (slot) {
+      case 0: return 0x1F;  // PA5: all modes
+      case 1: return 0x0F;  // PB2: digital + PWM
+      case 2: return 0x0F;  // PB3: digital + PWM
+      default: return 0;
+    }
+  }
+  return slot < pinCount ? 0x1F : 0;
+}
+
+static uint8_t resolvedPinScheme(bool capsOk, const Capabilities &c) {
+  if (!capsOk) return MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+  if (capsAdvertisesPinModes(c)) {
+    return c.pinNameScheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+               ? MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+               : MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+  }
+  return c.expansionPinCount == 6 ? MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+                                  : MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+}
+
+static uint8_t resolvedPinModeMask(bool capsOk, const Capabilities &c, uint8_t slot) {
+  if (slot > 5) return 0;
+  if (!capsOk) return 0x1F;  // no frame: keep the baseline 0..4 behavior
+  if (capsAdvertisesPinModes(c)) {
+    return c.pinValidModes[slot] & MICROSDEXP_PIN_VALID_MASK;
+  }
+  return fallbackPinModeMask(c.expansionPinCount, slot);
+}
+
+// Build a 3-letter name plus NUL into a caller buffer of at least 4 bytes.
+// Slots follow PIN_MODE_READ order; only slots 1 and 2 depend on the scheme.
+static void writeSlotPinName(uint8_t scheme, uint8_t slot, char *buf) {
+  char port = 'A';
+  uint8_t bit = 0;
+  switch (slot) {
+    case 0: port = 'A'; bit = 5; break;
+    case 1:
+      if (scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7) { port = 'A'; bit = 6; }
+      else { port = 'B'; bit = 2; }
+      break;
+    case 2:
+      if (scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7) { port = 'A'; bit = 7; }
+      else { port = 'B'; bit = 3; }
+      break;
+    case 3: port = 'A'; bit = 0; break;
+    case 4: port = 'A'; bit = 1; break;
+    default: port = 'A'; bit = 4; break;
+  }
+  buf[0] = 'P';
+  buf[1] = port;
+  buf[2] = (char)('0' + bit);
+  buf[3] = '\0';
+}
+
+bool I2CmicroSD::pinName(uint8_t pin, char *buf, uint8_t buflen) {
+  uint8_t slot;
+  if (!buf || buflen < 4 || !pinSlotOf(pin, &slot)) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
+  writeSlotPinName(resolvedPinScheme(_capsOk, _caps), slot, buf);
+  _lastError = MICROSDEXP_OK;
+  return true;
+}
+
+uint8_t I2CmicroSD::pinModeMask(uint8_t pin) const {
+  uint8_t slot;
+  if (!pinSlotOf(pin, &slot)) return 0;
+  return resolvedPinModeMask(_capsOk, _caps, slot);
+}
+
+bool I2CmicroSD::pinSupportsMode(uint8_t pin, uint8_t mode) const {
+  if (mode > MICROSDEXP_PIN_MODE_ANALOG_INPUT) return false;
+  uint8_t mask = pinModeMask(pin);
+  return (mask & MICROSDEXP_PIN_MODE_MASK(mode)) != 0;
 }
 
 // Bounded pre-read of opDone. Every wait loop captures the completion
@@ -785,6 +903,10 @@ uint16_t I2CmicroSD::temperatureK() {
 }
 
 uint16_t I2CmicroSD::adcPin(uint8_t pin) {
+  if (!pinSupportsMode(pin, MICROSDEXP_PIN_MODE_ANALOG_INPUT)) {
+    _lastError = MICROSDEXP_INVALID;
+    return 0xFFFF;
+  }
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_ADC_READ_PA5; break;
@@ -924,7 +1046,7 @@ bool I2CmicroSD::format(uint8_t mode) {
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
-  if (mode > 1) {
+  if (mode > 2) {
     _lastError = MICROSDEXP_INVALID;
     return false;
   }
@@ -1230,6 +1352,10 @@ bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode) {
       _lastError = MICROSDEXP_INVALID;
       return false;
   }
+  if (mode > MICROSDEXP_PIN_MODE_ANALOG_INPUT || !pinSupportsMode(pin, mode)) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   // Dedup: the value only applies in place once and only persists on an
   // explicit savePINMode(), so a redundant apply writes nothing and never
   // churns the module EEPROM (no auto-persist contract).
@@ -1274,7 +1400,11 @@ bool I2CmicroSD::writePin(uint8_t pin, uint8_t value) {
 bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty) {
   // The module interprets the Control byte as a duty cycle when the pin is in
   // PWM mode; pass it through unchanged (writePin's digital-only contract is
-  // deliberately left alone). PA0 has no PWM mode and the module NACKs it.
+  // deliberately left alone). Reject a pin whose valid-mode mask has no PWM.
+  if (!pinSupportsMode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
@@ -1766,16 +1896,11 @@ static void diagPrintYear (Print &out, uint16_t y) {
   out.print((unsigned int)y);
 }
 
-static void diagPrintPinLine (Print &out, uint8_t index, uint8_t mode, bool known) {
+static void diagPrintPinLine (Print &out, const char *name, uint8_t mode, bool known) {
   // Each label is padded to the common 19-column prefix used by every field.
-  switch (index) {
-    case 0: out.print(F("PIN PA5:           ")); break;
-    case 1: out.print(F("PIN PB2:           ")); break;
-    case 2: out.print(F("PIN PB3:           ")); break;
-    case 3: out.print(F("PIN PA0:           ")); break;
-    case 4: out.print(F("PIN PA1:           ")); break;
-    default:out.print(F("PIN PA4:           ")); break;
-  }
+  out.print(F("PIN "));
+  out.print(name);
+  out.print(F(":           "));
   if (!known) {
     out.println(F("n/a"));
     return;
@@ -1918,17 +2043,22 @@ void I2CmicroSD::diagnostics (Print &out) {
 
   uint8_t modes[6];
   bool modesOk = readAllPinModes(modes);
+  uint8_t scheme = resolvedPinScheme(_capsOk, _caps);
   for (uint8_t i = 0; i < 6; ++i) {
-    diagPrintPinLine(out, i, modesOk ? modes[i] : MICROSDEXP_PIN_MODE_INVALID, modesOk);
+    char pinName[4];
+    writeSlotPinName(scheme, i, pinName);
+    diagPrintPinLine(out, pinName, modesOk ? modes[i] : MICROSDEXP_PIN_MODE_INVALID, modesOk);
   }
 #else
   out.println(F("Module Clock:      n/a (build flavor)"));
-  out.println(F("PIN PA5:           n/a (build flavor)"));
-  out.println(F("PIN PB2:           n/a (build flavor)"));
-  out.println(F("PIN PB3:           n/a (build flavor)"));
-  out.println(F("PIN PA0:           n/a (build flavor)"));
-  out.println(F("PIN PA1:           n/a (build flavor)"));
-  out.println(F("PIN PA4:           n/a (build flavor)"));
+  uint8_t scheme = resolvedPinScheme(_capsOk, _caps);
+  for (uint8_t i = 0; i < 6; ++i) {
+    char pinName[4];
+    writeSlotPinName(scheme, i, pinName);
+    out.print(F("PIN "));
+    out.print(pinName);
+    out.println(F(":           n/a (build flavor)"));
+  }
 #endif
 
   out.print(F("Communication:     "));
@@ -2006,7 +2136,7 @@ bool I2CmicroSD::beginClose(MicroSDExpOp &op) {
 }
 
 bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
-  if (mode > 1 || _asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
+  if (mode > 2 || _asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
   uint8_t db = 0;
   if (!readOpDone(db)) return false;
   uint8_t m = mode;

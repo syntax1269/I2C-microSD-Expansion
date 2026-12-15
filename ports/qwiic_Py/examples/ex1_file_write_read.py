@@ -17,7 +17,7 @@ WHY IT MATTERS
     the card, so re-open only after it returns.
 
 WHAT YOU NEED
-    Module + FAT card, four wires (SDA, SCL, GND, 3.3 V or 5 V - one only).
+    Module + FAT16/FAT32/exFAT card, four wires (SDA, SCL, GND, 3.3 V or 5 V - one only).
     ``sparkfun_qwiic_i2c`` (and optionally ``qwiic``) installed.
 
 WHAT YOU SHOULD SEE

@@ -4,7 +4,10 @@ Prints a one-page health report to the Serial monitor: module presence,
 protocol version, the full three-line firmware banner, card/filesystem state
 and volume name, capacity and free space (from the module's real
 `freeClusters` value), the bound I²C address and configured clock, the measured
-module clock, the six expansion-pin modes, and a communication verdict.
+module clock, the six expansion-pin modes, and a communication verdict. Pin
+names come from the capability frame: a three-pin board prints PA5/PB2/PB3 and
+a six-pin board prints PA5/PA6/PA7/PA0/PA1/PA4. The example below is a three-pin
+board.
 
 ```cpp
 I2CmicroSD microSDexp;

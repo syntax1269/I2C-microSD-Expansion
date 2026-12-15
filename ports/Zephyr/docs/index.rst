@@ -1,11 +1,11 @@
 I2C microSD Expansion — Zephyr Driver
 =====================================
 
-Add FAT file storage to any Zephyr board with two I²C wires. The
-``I2C microSD Expansion`` module owns the SD card and the FAT filesystem; your
-application opens files, streams bytes, lists directories and queries card
-health over an ordinary I²C bus. No FAT stack, SD driver or level shifter in
-your firmware.
+Add FAT16, FAT32 and exFAT file storage to any Zephyr board with two I²C wires.
+The ``I2C microSD Expansion`` module owns the SD card and the
+FAT16/FAT32/exFAT filesystem; your application opens files, streams bytes, lists
+directories and queries card health over an ordinary I²C bus. No FAT/exFAT
+stack, SD driver or level shifter in your firmware.
 
 The driver is plain C, configured through devicetree and Kconfig, with no heap
 allocation, no global state and no C++ requirement.
@@ -45,8 +45,8 @@ Requirements
 
 * Zephyr 3.7 LTS or newer, with the matching Zephyr SDK.
 * A board with an I²C controller (``CONFIG_I2C=y``).
-* An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT
-  card the module can format in place).
+* An I²C microSD Expansion module with a microSD card. FAT16, FAT32 and exFAT
+  are supported, and an unformatted or unknown card can be formatted in place.
 * ``CONFIG_I2C=y``, ``CONFIG_LOG=y`` and ``CONFIG_MICROSDEXP=y``.
 
 Adding the driver

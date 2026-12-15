@@ -1,8 +1,10 @@
 # pins — digital output, PWM, ADC and a WS2812B frame
 
-Everything the six expansion pins can do, in one run:
+Expansion-pin functions on PA5, which is present on both board layouts, in one
+run:
 
-- toggle PB2 as a digital output;
+- print every slot's resolved pin name, current mode and valid-mode mask;
+- toggle PA5 as a digital output;
 - read PA5 as an analog input, with the pin in analog mode;
 - sweep PWM duty on PA5;
 - latch a three-pixel WS2812B frame on PA5;
@@ -21,15 +23,15 @@ west flash
 
 ## Wiring
 
-- An LED and resistor on PB2 to see the blink.
+- An LED and resistor on PA5 to see the blink.
 - A meter or an LED on PA5 to see the PWM ramp.
 - A three-pixel WS2812B strip on PA5, with its own 5 V supply and a level
   shifter on the data line. The strip and the module must share ground.
 
 ## What you will see
 
-- the pin modes before the demo;
-- a slow PB2 blink;
+- each slot's resolved pin name, mode and valid-mode mask before the demo;
+- a slow PA5 blink;
 - a PA5 ADC reading in counts, or a warning if the channel is unavailable;
 - a PWM ramp from off to full, then back to off;
 - dim red, green and blue pixels — the frame is raw GRB, so the order is

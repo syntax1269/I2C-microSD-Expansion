@@ -24,9 +24,12 @@
      every timer is already taken.
 
    PIN CHOICE
-     PA5, PB2, PA1 and PA4 produce real PWM. PA0 is digital-only and rejects
-     PWM mode. PB3 accepts the mode but gives a threshold output (below half
-     duty it is low, at or above half it is high) instead of a smooth fade.
+     PA5 is a real PWM pin on every layout and is the default here. On a
+     three-pin layout PB2 and PB3 accept PWM (PB3 gives a threshold output:
+     below half duty it is low, at or above half it is high). On a six-pin
+     layout PA1 and PA4 are also real PWM pins, while PA6 and PA7 reject PWM
+     mode. PA0 is digital-only on every layout. The library checks the pin's
+     CAPABILITIES mask and rejects an unsupported mode.
    ========================================================================= */
 
 #include <Wire.h>
@@ -60,7 +63,7 @@ void setup() {
   // write EEPROM here, so this is safe to call on every boot. Call
   // savePINMode() once at the end if you want the mode to survive a reset.
   if (!microSDexp.setPinMode(PWM_PIN, PWM_MODE)) {
-    Serial.println(F("setPinMode failed - PA0 has no PWM; try PA5, PB2, PA1 or PA4"));
+    Serial.println(F("setPinMode failed - check the pin and its CAPABILITIES mask; try PA5, PA1 or PA4"));
     while (true) {
       delay(10);
     }

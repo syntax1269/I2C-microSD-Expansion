@@ -17,10 +17,12 @@
 #   The LED brightens from off to full and back, roughly ten seconds per sweep.
 #
 # PIN NOTES
-#   PA5, PB2, PA1 and PA4 produce true timer PWM. PA0 is digital-only. PB3
-#   accepts PWM mode but behaves as a threshold output: duty 0..127 drives low,
-#   128..255 drives high. Use PA5 for this example; it is present on every
-#   module.
+#   PA5 has PWM on every board layout. On the six-pin layout PA1 and PA4 also
+#   produce PWM, while PA6 and PA7 have no PWM and PA0 is digital-only. On the
+#   three-pin layout PB2 produces PWM and PB3 accepts PWM mode as a threshold
+#   output: duty 0..127 drives low, 128..255 drives high. Use PA5 for this
+#   example; it is present on every module. The driver checks the capability
+#   frame's valid-mode mask before it sends a mode change.
 #
 # TRY NEXT
 #   wiki/Expansion-Pins.md covers digital output, input modes and the ADC.

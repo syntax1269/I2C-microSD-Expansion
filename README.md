@@ -3,7 +3,7 @@
 ### Dedicated microSD storage and peripheral expansion over a plain I²C bus.
 
 The I²C microSD Expansion is a storage and I/O module for microcontrollers and
-single-board computers. It gives the host FAT file storage, up to six extra pins
+single-board computers. It gives the host FAT16, FAT32 and exFAT file storage, up to six extra pins
 and a module-side bit-bang engine through two signal wires — no SD card wiring, no SPI
 bus, no filesystem stack in the host firmware at all.
 
@@ -37,22 +37,32 @@ expansion pins and the LED-strip bit-banging.
 - Create, remove and traverse directories; query file size, existence and type.
 - List directories and read card metadata, including free space and the card's
   negotiated SPI clock.
-- FAT16 and FAT32, with module-side formatting: an unformatted or exFAT card can
-  be rebuilt in place with no PC involved.
+- FAT16, FAT32 and exFAT, with module-side formatting: an unformatted or
+  unknown card can be rebuilt in place with no PC involved. `FORMAT` mode `0`
+  chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB; mode `1`
+  forces FAT; mode `2` forces exFAT.
 - Buffered transfers with flow control, so a large write is chunked and
   acknowledged rather than guessed at.
 
 ### Expansion I/O
 
-Up to six pins — **PA5, PB2, PB3, PA0, PA1, PA4** — depending on board variant:
+Up to six pins, depending on the board layout:
+
+| Layout | Pins (wire slots 0..5) |
+|---|---|
+| Three-pin | PA5, PB2, PB3 |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 |
 
 | Function | Pins |
 |---|---|
-| Digital output / input | PA5, PB2, PB3, PA0, PA1, PA4 |
-| True PWM | PA5, PB2, PA1, PA4 (PB3 is threshold-only) |
-| 12-bit ADC | PA5, and PA4 on the extended board |
-| WS2812B / NeoPixel data | any digital pin, PA5 by default |
+| Digital output / input | every pin present on the board |
+| PWM | PA5, PA1 and PA4 on the six-pin layout; PA5, PB2 and PB3 (threshold-only) on the three-pin layout. PA6 and PA7 have no PWM. |
+| Analog input mode | PA5, PA6, PA7 and PA4 on the six-pin layout; PA5 on the three-pin layout. ADC read commands exist for PA5 and PA4. |
+| WS2812B / NeoPixel data | PA5 by default; slots 2 and 3 also work (PB2/PB3 on three-pin, PA6/PA7 on six-pin) |
 
+- The `CAPABILITIES` frame reports the pin-name scheme and the valid mode mask
+  for every pin. Host libraries validate a pin mode against that mask before
+  sending a command.
 - Drive WS2812B strips from the module: push a frame of raw GRB bytes, the
   module clocks it out with its own timing.
 - Play timed pin scripts (edges, delays, loops) that run on the module while the
@@ -63,8 +73,9 @@ Up to six pins — **PA5, PB2, PB3, PA0, PA1, PA4** — depending on board varia
 
 - Three-line identification banner: firmware version, product name and module
 details.
-- Protocol revision and capability discovery, so a library can refuse a module
-  that speaks a revision it does not implement.
+- Protocol revision and capability discovery, including per-pin names and
+  valid modes, so a library can refuse a module with an incompatible revision
+  and validate pin configuration locally.
 - Card presence, filesystem type, capacity and free-space reporting.
 - Module die temperature in whole kelvin.
 - Pin-state readback, last-error codes and a STATUS frame with operation
@@ -74,9 +85,9 @@ details.
 
 | Task | Without the module | With the module |
 |---|---|---|
-| Log a sensor reading | SD library + SPI bus + 4+ pins + level shifter + a FAT stack in the host | `append_text("log.csv", row)` |
-| Read a config or data file | Mount a volume, parse FAT, size buffers on the host | open → read → close over I²C |
-| List a directory | Walk FAT directory entries yourself | `list_dir("/")` |
+| Log a sensor reading | SD library + SPI bus + 4+ pins + level shifter + a FAT/exFAT stack in the host | `append_text("log.csv", row)` |
+| Read a config or data file | Mount a volume, parse FAT/exFAT, size buffers on the host | open → read → close over I²C |
+| List a directory | Walk FAT/exFAT directory entries yourself | `list_dir("/")` |
 | Check card health | Parse the card's CSD registers | `card_info()` |
 | Write from a fast producer | Blocking writes that stall the sample loop | queued writes drained with `write_now()` (CircuitPython) or the non-blocking submit/poll API (Arduino) |
 | Drive a WS2812B strip | Timing-critical host code or a second MCU | module-side frame or timed pin script |
@@ -95,17 +106,17 @@ details.
  I²C microSD Expansion module
        |
        v
- SD card and FAT filesystem
+ SD card and FAT16/FAT32/exFAT filesystem
 ```
 
-**The module** owns the SD card, the FAT filesystem, the SPI interface, the
+**The module** owns the SD card, the FAT16/FAT32/exFAT filesystem, the SPI interface, the
 expansion pins, the bit-bang engine and command/status handling.
 
 **The host library** presents file, directory, pin and diagnostics operations in
 its platform's idiom, translates them into protocol requests, and handles
 responses and timeouts.
 
-The host never mounts the card, drives SPI or parses FAT. That is why the same
+The host never mounts the card, drives SPI or parses FAT/exFAT. That is why the same
 module works across seven ecosystems without any platform-specific changes to the
 storage layer — and why a library upgrade cannot break a card or a filesystem.
 

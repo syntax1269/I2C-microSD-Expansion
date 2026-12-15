@@ -206,13 +206,22 @@ directory, produces `state == ERROR` with no stream.
 ## 7. Formatting (destructive)
 
 ```
-W [0x28, 0x00]                      # FORMAT, mode 0 = auto (1 = force FAT)
+W [0x28, 0x00]                      # FORMAT, mode 0 = auto
+W [0x28, 0x01]                      # mode 1 = force FAT
+W [0x28, 0x02]                      # mode 2 = force exFAT
 # Formatting can take tens of seconds. Use a long timeout (≈300 s),
 # not the normal 15 s operation timeout.
 wait_done(prev, timeout_ms=300000)
 ```
 
-`FORMAT` destroys all data on the card. Check `CARD_INFO` afterwards. It also converts cards that arrived as exFAT (common above 32 GB) to FAT16/FAT32 in place — no PC formatter needed.
+Mode `0` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB.
+Mode `1` forces FAT and mode `2` forces exFAT; mode `2` needs firmware with
+the exFAT capability bit (bitmap B bit 24) and a card of at least 512 MiB.
+Older firmware NACKs an unknown mode byte.
+
+`FORMAT` destroys all data on the card and works in place with no PC formatter.
+Check `CARD_INFO` afterwards: `mounted` should be `1` and `fat_type` reports
+`12`, `16`, `32` or `64` for exFAT.
 
 ---
 

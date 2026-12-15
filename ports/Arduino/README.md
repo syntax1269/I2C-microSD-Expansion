@@ -1,11 +1,11 @@
 # I²C microSD Expansion — Arduino Library
 
-**Add FAT file storage to any Arduino board with just two wires.**
+**Add FAT16, FAT32 and exFAT file storage to any Arduino board with just two wires.**
 
 The [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion) module owns
-the SD card and the FAT filesystem. Your sketch talks to it over plain I²C: open a
+the SD card and the FAT16/FAT32/exFAT filesystem. Your sketch talks to it over plain I²C: open a
 file, write bytes, read them back, list a directory — without an SD library, SPI
-bus, level shifter, or a FAT stack in your sketch. The same module also exposes
+bus, level shifter, or a FAT/exFAT stack in your sketch. The same module also exposes
 spare expansion pins and an on-board bit-bang engine that can drive a
 WS2812B strip or play a timed pin script by itself.
 
@@ -25,8 +25,8 @@ expose the same wire protocol.
 | Task | Without the module | With the module |
 |---|---|---|
 | Write a data file | SD library + SPI + 4+ pins + level shifting | `writeText("log.csv", row)` |
-| Read a config file | Same, plus FAT parsing and RAM buffers | `openRead("config.txt")` → `read()` |
-| List a directory | Write your own FAT directory parser | `listDir("/")` returns ready-to-use entries |
+| Read a config file | Same, plus FAT/exFAT parsing and RAM buffers | `openRead("config.txt")` → `read()` |
+| List a directory | Write your own FAT/exFAT directory parser | `listDir("/")` returns ready-to-use entries |
 | Check card health | Inspect the volume and card | `cardInfo()` returns capacity, FAT type, SPI clock |
 | Long filenames | LFN support costs code size | Works out of the box (paths up to 259 chars) |
 | Drive a WS2812B strip | LED library + RMT/SPI + extra pins | `showNeoPixels(pin, grb, count)` |
@@ -60,7 +60,7 @@ each other.
 
 - **Arduino-compatible board** with an I²C (Wire) peripheral — Uno/Nano, Mega,
   ESP32, ESP8266, RP2040, SAMD, ATtiny (via TinyWireM), and others.
-- **I²C microSD Expansion module** with a microSD card (FAT16/FAT32, or an exFAT card the module can format in place — no PC needed).
+- **I²C microSD Expansion module** with a microSD card (FAT16, FAT32 or exFAT; the module can format an unformatted or unknown card in place with mode 0 auto, mode 1 force FAT or mode 2 force exFAT — no PC needed).
 - Call `version()` at startup to read the module's three-line identification
   banner. `diagnostics()` also prints the protocol revision, the module's
   measured clock and the card's negotiated SPI clock.
@@ -84,8 +84,9 @@ Four wires connect the host to the module:
   pull-ups, remove the module's via the underside trace cut. 3.3 kΩ is chosen
   over 4.7 kΩ so 1 MHz (Fm+) works reliably.
 - **Power: 5 V *or* 3.3 V — pick one.** Never tie both supplies to the module.
-- The expansion pins PA5, PB2, PB3 are 3.3 V logic. A 5 V WS2812B strip needs a
-  level shifter on its DIN.
+- All expansion pins are 3.3 V logic (the board layout uses either
+  PA5/PB2/PB3 or PA5/PA6/PA7/PA0/PA1/PA4). A 5 V WS2812B strip needs a level
+  shifter on its DIN.
 
 On boards where Wire does not default to the pins you want, call
 `Wire.begin(sda, scl)` **before** `microSDexp.begin()`. On boards with default
@@ -321,13 +322,14 @@ builds). See `examples/SetClock/`.
 
 ```cpp
 #include <I2C_microSD_Expansion.h>
-// Pin IDs: PA0 (0), PA1 (1), PA4 (4), PA5 (5), PB2 (2), PB3 (3), PF7 (7 reserved)
+// Logical IDs: PA0 (0), PA1 (1), PA4 (4), PA5 (5), ID 2, ID 3 (PF7=7 reserved)
+// ID 2/3 are PB2/PB3 on a three-pin layout and PA6/PA7 on a six-pin layout.
 
 microSDexp.setPinMode(MICROSDEXP_PIN_PB2, 0);  // mode 0 = digital output
 microSDexp.writePin(MICROSDEXP_PIN_PB2, 1);    // level 1 = high
 microSDexp.writePin(MICROSDEXP_PIN_PB2, 0);    // level 0 = low
 
-// PWM: select mode 1, then send a duty of 0..255 (PA0 has no PWM)
+// PWM: select mode 1, then send a duty of 0..255
 microSDexp.setPinMode(MICROSDEXP_PIN_PA1, 1);  // 1 = PWM output
 microSDexp.pwmWrite(MICROSDEXP_PIN_PA1, 128);  // 50% duty
 
@@ -335,21 +337,36 @@ uint16_t adc = microSDexp.adcPA5();            // PA5's 12-bit ADC input
 uint16_t adc4 = microSDexp.adcPin(MICROSDEXP_PIN_PA4);  // PA4 ADC
 ```
 
-Pin IDs `MICROSDEXP_PIN_PA0` (0), `PA1` (1) and `PA4` (4) join the original
-`PA5` (5) / `PB2` (2) / `PB3` (3) IDs. ID `7` is reserved. PA0 is
-digital-only; PA1 adds PWM; PA4 adds PWM and ADC.
+The board layout decides which pins are present and what each pin accepts:
 
-Pin IDs have named aliases; the mode, level and
-format values below are raw module protocol values and have no named aliases:
+| Layout | Pins | Valid modes |
+|---|---|---|
+| Three-pin | PA5, PB2, PB3 | PA5: all five modes + ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only); PA0/PA1/PA4 absent |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all five modes + ADC read; PA6/PA7: digital + analog input, no PWM, no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all five modes + ADC read |
+
+Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input with
+pull-up and `4` analog input. ADC read commands exist only for PA5 and PA4.
+The `CAPABILITIES` frame reports `pinNameScheme` and `pinValidModes[6]`; the
+library validates `setPinMode()`, `pwmWrite()` and `adcPin()` against those
+masks before sending a command. `pinName()`, `pinModeMask()` and
+`pinSupportsMode()` expose the resolved values; frames that leave bytes 23–29
+zero use a pin-count fallback matching the tables above.
+
+`PB2_SET_MODE` / `PB3_SET_MODE` are legacy command names for logical IDs 2 and
+3; on a six-pin layout they address PA6 and PA7. ID `7` is reserved.
+
+Pin IDs have named aliases; the mode, level and format values below are raw
+module protocol values and have no named aliases:
 
 | Call | Value | Meaning |
 |---|---|---|
 | `setPinMode(pin, 0)` | `0` | Digital output |
-| `setPinMode(pin, 1)` | `1` | PWM output (PA0 has no PWM; PB3 is threshold-only) |
+| `setPinMode(pin, 1)` | `1` | PWM output where the pin advertises PWM |
 | `writePin(pin, 0/1)` | `0`/`1` | Digital output low / high (any nonzero means high) |
 | `pwmWrite(pin, duty)` | `0..255` | PWM duty; use after `setPinMode(pin, 1)` |
-| `format(0)` | `0` | **Automatic** — keep the card's existing FAT type |
-| `format(1)` | `1` | Force a FAT rebuild |
+| `format(0)` | `0` | **Automatic** — FAT16/FAT32 up to 32 GiB, exFAT above 32 GiB |
+| `format(1)` | `1` | Force FAT (FAT16/FAT32) |
+| `format(2)` | `2` | Force exFAT (card must be at least 512 MiB) |
 
 Modes apply **immediately in RAM** and the module never writes EEPROM on a mode
 change. When your configuration is final, persist it once:
@@ -404,10 +421,12 @@ microSDexp.format(0 /* automatic */);               // DESTRUCTIVE: full card fo
 microSDexp.reboot();                               // reboot the module
 ```
 
-`format()` rebuilds the FAT and can take tens of seconds; it uses its own 300 s
-unscaled budget, not the 15 s operation timeout (and not the 120 s ceiling that
-applies to other waits). Mode `0` is automatic (the module keeps the card's
-current FAT type); mode `1` forces a FAT rebuild.
+`format()` rebuilds the filesystem and can take tens of seconds; it uses its
+own 300 s unscaled budget, not the 15 s operation timeout (and not the 120 s
+ceiling that applies to other waits). Mode `0` is automatic: FAT16/FAT32 on
+cards up to 32 GiB and exFAT above 32 GiB. Mode `1` forces FAT and mode `2`
+forces exFAT (requires firmware with exFAT support and a card of at least
+512 MiB). Any other mode is rejected locally with `MICROSDEXP_INVALID`.
 
 ### Error handling
 
@@ -641,7 +660,7 @@ Open any example from **File → Examples → I2C_microSD_Expansion** in the IDE
 | `TIMEOUT` | Bus too slow for the operation | Try 100/400 kHz; timeouts scale with the clock |
 | Short reads / NACKs on a Raspberry Pi (Pi 4 or earlier) | Broadcom BSC silicon bug with clock stretching | Add `dtoverlay=i2c-gpio` to `/boot/config.txt`, or use a Pi 5 |
 | `OVERFLOW` | Writing faster than the module commits | Slow down; the library flow-paces automatically |
-| Card not mounted | exFAT or unformatted card | Call `format()` once — the module rebuilds the FAT in place; no PC needed |
+| Card not mounted | Unformatted or unknown filesystem | Call `format()` once — mode `0` auto, `1` force FAT or `2` force exFAT; no PC needed |
 | `MICROSDEXP_NO_CARD` | No card inserted | Insert a card; `cardPresent()` reports the state |
 | Strip stays dark | Pin not an output, or wrong data pin | `setPinMode(pin, 0)` first; check the strip DIN |
 | Last pixels show an old colour | I²C reached the module mid-frame | Wait a frame time after `showNeoPixels()` |
@@ -858,7 +877,8 @@ Communication:     OK
 The three banner lines are printed verbatim, one per row, with no extra prefix.
 `Current Date/Time` is the module's software RTC (see above) printed as
 `YYYY-MM-DD HH:MM:SS`, or `n/a` when the read fails; `0xFF` pin modes print as
-`absent`. In `I2CSDMODULE_MINIMAL` builds the new fields print
+`absent`. The example above is a three-pin board; a six-pin board prints
+`PA5`, `PA6`, `PA7`, `PA0`, `PA1` and `PA4` instead. In `I2CSDMODULE_MINIMAL` builds the new fields print
 `n/a (build flavor)`; the `Tinyi2cStorage` flavor does not compile
 `diagnostics()` at all. It is safe to call when `begin()` failed; unreadable
 fields show as `n/a`.

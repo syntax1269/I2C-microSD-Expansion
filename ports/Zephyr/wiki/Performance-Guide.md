@@ -51,6 +51,6 @@ driver also uses that value to scale its operation timeouts.
 
 ## What does not matter much
 
-Card capacity, FAT16 versus FAT32 and the volume label have little effect next
-to the negotiated card clock. If a card feels slow, check `sck_hz` before
-replacing it.
+Card capacity, the filesystem type (FAT16, FAT32 or exFAT) and the volume label
+have little effect next to the negotiated card clock. If a card feels slow,
+check `sck_hz` before replacing it.

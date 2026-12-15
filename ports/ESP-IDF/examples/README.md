@@ -49,7 +49,7 @@ idf.py build flash monitor
 | [`NeoPixelBlit`](NeoPixelBlit/) | WS2812B strip driven by the module's bit-bang engine |
 | [`BitBangScript`](BitBangScript/) | Timed pin-edge script running on the module |
 | [`ThresholdBitbangAlert`](ThresholdBitbangAlert/) | CSV logging with a module-side strobe |
-| [`PwmFade`](PwmFade/) | PWM fade on an expansion pin |
+| [`PwmFade`](PwmFade/) | PWM fade on an expansion pin, with capability-checked mode validation |
 | [`SetClock`](SetClock/) | FAT timestamp clock |
 
 ## Multiple modules

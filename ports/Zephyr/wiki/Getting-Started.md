@@ -5,8 +5,8 @@
 - A Zephyr workspace on **Zephyr 3.7 LTS** or newer, with the matching Zephyr
   SDK.
 - A board with an I²C controller and pull-ups on SDA/SCL.
-- An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT
-  card the module can format in place).
+- An I²C microSD Expansion module with a microSD card. FAT16, FAT32 and exFAT
+  are supported, and an unformatted or unknown card can be formatted in place.
 
 ## Wire it
 

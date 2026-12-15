@@ -64,6 +64,8 @@ struct microsdexp_caps {
 	uint8_t expansion_pin_count, card_detect_present, max_open_files;
 	uint8_t current_storage_mode;
 	uint8_t max_file_name;
+	uint8_t pin_name_scheme;
+	uint8_t pin_valid_modes[6];
 };
 
 struct microsdexp_dir_entry {
@@ -107,6 +109,17 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_PIN_MODE_INPUT_PULLUP   3
 #define MICROSDEXP_PIN_MODE_ANALOG_INPUT   4
 #define MICROSDEXP_PIN_MODE_INVALID        0xFF
+
+// Pin-name schemes from CAPABILITIES byte 23.
+#define MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3 0
+#define MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7 1
+
+// Valid-mode mask bits from CAPABILITIES bytes 24..29.
+#define MICROSDEXP_PIN_VALID_MODE_DIGITAL_OUTPUT (1U << 0)
+#define MICROSDEXP_PIN_VALID_MODE_PWM_OUTPUT     (1U << 1)
+#define MICROSDEXP_PIN_VALID_MODE_DIGITAL_INPUT  (1U << 2)
+#define MICROSDEXP_PIN_VALID_MODE_INPUT_PULLUP   (1U << 3)
+#define MICROSDEXP_PIN_VALID_MODE_ANALOG_INPUT   (1U << 4)
 
 // Bit-bang profiles.
 #define MICROSDEXP_BITBANG_PROFILE_NEOPIXEL 0x01
@@ -275,6 +288,13 @@ uint8_t microsdexp_list_dir(struct microsdexp_dev *dev, const char *path,
 			    struct microsdexp_dir_entry *out, uint8_t out_cap);
 
 // ---- Expansion pins, PWM and bit-bang -------------------------------------
+// Resolve a logical pin's board name from the capability frame. Returns a
+// static string such as "PA5", "PA6" or "PB2", or "" for an unknown pin ID.
+const char *microsdexp_pin_name(struct microsdexp_dev *dev, uint8_t pin);
+// Valid-mode mask (bits 0..4 = modes 0..4) for a logical pin; 0 when absent.
+uint8_t microsdexp_pin_valid_modes(struct microsdexp_dev *dev, uint8_t pin);
+// True when the pin advertises the mode and the mode is in range 0..4.
+bool microsdexp_pin_mode_supported(struct microsdexp_dev *dev, uint8_t pin, uint8_t mode);
 bool microsdexp_set_pin_mode(struct microsdexp_dev *dev, uint8_t pin, uint8_t mode);
 bool microsdexp_write_pin(struct microsdexp_dev *dev, uint8_t pin, uint8_t value);
 bool microsdexp_pwm_write(struct microsdexp_dev *dev, uint8_t pin, uint8_t duty);

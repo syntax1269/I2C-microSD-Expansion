@@ -14,9 +14,11 @@
 // final configuration is settled, for example at the end of a setup routine.
 //
 // Pin notes
-//   * PA5, PB2, PA1 and PA4 produce PWM.
+//   * Six-pin layout: PA5, PA1 and PA4 produce PWM; PA6 and PA7 do not.
+//   * Three-pin layout: PA5 and PB2 produce PWM; PB3 is threshold-only.
 //   * PA0 is digital-only.
-//   * PB3 produces a threshold output rather than true timer PWM.
+//   * The library checks the capability frame and rejects a pin without PWM
+//     before sending a command.
 //
 // Hardware: LED + resistor from PA5 to GND; SDA -> GPIO21, SCL -> GPIO22, GND,
 // 3.3 V. Expansion pins are 3.3 V logic - do not drive a 5 V load directly.

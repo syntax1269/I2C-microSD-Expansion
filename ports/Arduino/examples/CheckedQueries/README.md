@@ -4,7 +4,7 @@ Use the checked `exists` / `fileSize` / `isDirectory` overloads so a failed quer
 
 ## What you need
 
-* an I2C microSD Expansion module with a FAT-formatted microSD card,
+* an I2C microSD Expansion module with a formatted microSD card (FAT16, FAT32 or exFAT),
 * an Arduino-compatible board with an I2C (Wire) bus,
 * four wires: SDA, SCL, GND and power (3.3 V **or** 5 V, one only).
 

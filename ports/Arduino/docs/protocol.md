@@ -34,13 +34,13 @@ or a file-as-directory returns `ERROR` with no stream.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | `0` = digital output. RAM only; never writes EEPROM. |
+| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | `0` = digital output. Logical IDs 5, 2, 3; IDs 2/3 are PB2/PB3 or PA6/PA7. RAM only; never writes EEPROM. |
 | `0x1A` | `SAVEEEPROM` | — | Persist pin modes + I²C address (explicit only; STOP only) |
 | `0x11` / `0x13` / `0x15` | `PA5/PB2/PB3_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
 | `0x16` | `I2C_SET_ADDR` | 1 B address | Live address change (`0x6A`–`0x6F`) |
 | `0x18` | `ADC_READ_PA5` | — | 12-bit ADC, 1.024 V VREF (~1 mV/LSB) |
-| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC on PB3) |
-| `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, PB2 = bit 1, PB3 = bit 2 |
+| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC read command for ID 3) |
+| `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
 
 ## Identification and info queries
 
@@ -49,7 +49,7 @@ or a file-as-directory returns `ERROR` with no stream.
 | `0x0E` | `CLOCK` | W: 6 B `[year-2000, month, day, hour, minute, second]` (STOP applies). R: the same 6 bytes. See below. |
 | `0x0F` | `VERSION` | NUL-terminated 3-line banner: `v<version>`, `I2C microSD Expansion`, `Copyright (C) 2026 syntax1269@gmail.com`. No clock. |
 | `0x1B` | `MODULE_CLOCK` | 4 bytes LE — measured CPU frequency in Hz |
-| `0x1E` | `PIN_MODE_READ` | 6 bytes in order PA5, PB2, PB3, PA0, PA1, PA4; `0..4` = mode, `0xFF` = absent |
+| `0x1E` | `PIN_MODE_READ` | 6 bytes in wire-slot order (PA5, ID 2, ID 3, PA0, PA1, PA4); `0..4` = mode, `0xFF` = absent. Names come from `CAPABILITIES` byte 23 |
 | `0x1F` | `VOLUME_NAME` | 16 bytes, NUL-terminated FAT volume label (11 chars max) |
 
 The Arduino library maps these to `setClock()` / `readClock()` (`0x0E`),
@@ -82,7 +82,7 @@ not the calendar clock.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, `PB2=2`, `PB3=3`); does not set direction |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, ID 2 = `2`, ID 3 = `3`; IDs 2/3 are PB2/PB3 or PA6/PA7); does not set direction |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, …data]` | Copy bytes into the 256 B workspace; bytes past the end are dropped |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | `1` = NeoPixel, `2` = script |
 | `0x2E` | `BITBANG_CLEAR` | — | Zero workspace and reset the buffered-length mark |
@@ -113,6 +113,25 @@ not the calendar clock.
 `DELAY_US` is accurate across supported module variants. Execution stops at
 `0x00`, at an unknown
 byte, or at the workspace end.
+
+## Formatting (0x28)
+
+`FORMAT` takes one mode byte: `0` = auto (FAT16/FAT32 on cards up to 32 GiB,
+exFAT above 32 GiB), `1` = force FAT, `2` = force exFAT. All modes destroy the
+card contents. Mode `2` needs firmware with exFAT support and a card of at
+least 512 MiB; the library rejects any other value with `MICROSDEXP_INVALID`
+before sending traffic. Poll `STATUS` for completion with the dedicated 300 s
+budget. See `format()` and `beginFormat()`.
+
+## Capability frame (0x45)
+
+Bytes 23–29 advertise the board's pin names and valid modes: byte 23 is
+`pinNameScheme` (`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4)
+and bytes 24–29 are one mode bitmask per wire slot in `PIN_MODE_READ` order.
+Bits 0–4 map to modes 0–4; `0` means the pin is absent. An all-zero mask block
+is a pre-extension frame and uses the pin-count fallback. The Arduino library
+stores these fields in `Capabilities` and exposes `pinName()`, `pinModeMask()`
+and `pinSupportsMode()`.
 
 ## Timeouts and clock
 

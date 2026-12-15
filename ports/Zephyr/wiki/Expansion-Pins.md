@@ -1,39 +1,59 @@
 # Expansion pins
 
-The module exposes six expansion pins. Your host board needs no free GPIO,
-timer or LED peripheral to use them.
+The module exposes up to six expansion pins, depending on the board layout.
+Your host board needs no free GPIO, timer or LED peripheral to use them. The
+`CAPABILITIES` frame reports the pin-name scheme and each pin's valid-mode
+mask; the driver uses it for names and local mode validation.
 
-| Pin ID | Digital | PWM | ADC | Bit-bang data | Notes |
-|---|---|---|---|---|---|
-| `MICROSDEXP_PIN_PA5` | yes | yes | yes | yes | Default WS2812B data pin |
-| `MICROSDEXP_PIN_PB2` | yes | yes | no | yes | Threshold output; debug UART on some carriers |
-| `MICROSDEXP_PIN_PB3` | yes | yes | no | yes | Threshold output; debug UART on some carriers |
-| `MICROSDEXP_PIN_PA0` | yes | no | no | no | Digital only |
-| `MICROSDEXP_PIN_PA1` | yes | yes | no | no | PWM |
-| `MICROSDEXP_PIN_PA4` | yes | yes | yes | no | PWM and ADC |
+## Pin layouts
+
+| Layout | Pin | Digital | PWM | Analog input | ADC read | Bit-bang data |
+|---|---|---|---|---|---|---|
+| Three-pin | PA5 (ID 5) | yes | yes | yes | `0x18` | yes |
+| Three-pin | PB2 (ID 2) | yes | yes | no | no | yes |
+| Three-pin | PB3 (ID 3) | yes | threshold-only | no | no | yes |
+| Six-pin | PA5 (ID 5) | yes | yes | yes | `0x18` | yes (default) |
+| Six-pin | PA6 (ID 2) | yes | no | yes | no | yes |
+| Six-pin | PA7 (ID 3) | yes | no | yes | no | yes |
+| Six-pin | PA0 (ID 0) | yes | no | no | no | no |
+| Six-pin | PA1 (ID 1) | yes | yes | no | no | no |
+| Six-pin | PA4 (ID 4) | yes | yes | yes | `0x34` | no |
+
+On the three-pin layout PA0, PA1 and PA4 are absent. On the six-pin layout the
+wire slots for logical IDs 2 and 3 are PA6 and PA7, even though the command
+constants are named `MICROSDEXP_PIN_PB2` and `MICROSDEXP_PIN_PB3`.
 
 Modes: `DIGITAL_OUTPUT`, `PWM_OUTPUT`, `DIGITAL_INPUT`, `INPUT_PULLUP`,
 `ANALOG_INPUT`.
 
 - `microsdexp_set_pin_mode()` applies a mode in RAM immediately; a redundant
-  apply is a local no-op and costs no bus transaction.
-- `microsdexp_write_pin()` drives a digital output.
+  apply is a local no-op and costs no bus transaction. A pin or mode not
+  advertised by the capability frame is rejected with `MICROSDEXP_INVALID`.
+- `microsdexp_write_pin()` drives a digital output; an absent pin is rejected
+  with `MICROSDEXP_INVALID`.
 - `microsdexp_read_pin_mode()` / `microsdexp_read_all_pin_modes()` read the
   current modes. `microsdexp_read_all_pin_modes()` returns them in wire order:
-  PA5, PB2, PB3, PA0, PA1, PA4. `0xFF` means the pin is absent.
-- `microsdexp_capabilities()` reports `expansion_pin_count`.
+  PA5, ID 2, ID 3, PA0, PA1, PA4. `0xFF` means the pin is absent.
+- `microsdexp_pin_name()` resolves the board name (`PA6`/`PA7` for scheme 1,
+  `PB2`/`PB3` for scheme 0).
+- `microsdexp_pin_valid_modes()` returns the pin's bitmask and
+  `microsdexp_pin_mode_supported()` checks one mode.
 
 ## PWM
 
 `microsdexp_pwm_write(pin, duty)` sends a duty of 0..255 through unchanged
 (0 = off, 255 = full). Put the pin in `MICROSDEXP_PIN_MODE_PWM_OUTPUT` first.
-PA0 has no PWM. `samples/pins` sweeps the duty range.
+PA0 has no PWM; on the six-pin layout PA6 and PA7 have no PWM either, and the
+driver rejects them locally. `samples/pins` sweeps the duty range.
 
 ## ADC
 
-`microsdexp_adc_pin(pin, ...)` and `microsdexp_adc_pa5()` return raw counts.
-The pin must be in `MICROSDEXP_PIN_MODE_ANALOG_INPUT`; a pin left in a digital
-or PWM mode returns the `0xFFFF` error sentinel. PA4 and PA5 are ADC-capable.
+`microsdexp_adc_pin(pin, ...)` and `microsdexp_adc_pa5()` return raw counts
+for PA5 and PA4, the only pins with ADC read commands. The pin must be in
+`MICROSDEXP_PIN_MODE_ANALOG_INPUT`; a pin left in a digital or PWM mode returns
+the `0xFFFF` error sentinel. PA6 and PA7 accept analog-input mode on the
+six-pin layout but have no ADC read command, so `microsdexp_adc_pin()` rejects
+them with `MICROSDEXP_INVALID`.
 
 ## WS2812B bit-bang
 

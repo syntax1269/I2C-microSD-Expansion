@@ -1,10 +1,10 @@
 # I²C microSD Expansion — CircuitPython Library
 
-**Add FAT file storage to any CircuitPython board with just two wires.**
+**Add FAT16, FAT32 and exFAT file storage to any CircuitPython board with just two wires.**
 
 The [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion) module owns
-the SD card and the FAT filesystem. Your CircuitPython code talks to it over I²C:
-open a file, write bytes, read them back, list directories — with no FAT stack, SD
+the SD card and the FAT16/FAT32/exFAT filesystem. Your CircuitPython code talks to it over I²C:
+open a file, write bytes, read them back, list directories — with no FAT/exFAT stack, SD
 driver, or level shifter in your code. The module also exposes spare expansion pins
 and a bit-bang engine that can drive WS2812B strips or run timed pin scripts
 on its own.
@@ -24,9 +24,9 @@ expose the same wire protocol.
 
 | Task | Without the module | With the module |
 |---|---|---|
-| Write a log | FAT library + SPI + 4+ pins + shifter | `microSDexp.open("log.csv", "a")` → `write()` → `close()` |
+| Write a log | FAT/exFAT library + SPI + 4+ pins + shifter | `microSDexp.open("log.csv", "a")` → `write()` → `close()` |
 | Read a file | Same, plus RAM for buffers | `microSDexp.open("data.bin", "r")` → `read()` |
-| List a directory | FAT directory parsing | `microSDexp.list_dir("/")` |
+| List a directory | FAT/exFAT directory parsing | `microSDexp.list_dir("/")` |
 | Check card health | Mount volume, parse CSD | `microSDexp.card_info()` |
 | Long filenames | LFN code size | Works out of the box (259-char paths) |
 | WS2812B strip | LED library + PIO/RMT + pins | `microSDexp.show_neopixels(pin, grb, count)` |
@@ -44,7 +44,7 @@ survive an unclean cut.
 ## Requirements
 
 - A CircuitPython board with an I²C bus (`busio.I2C`).
-- An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT card the module can format in place — no PC needed).
+- An I²C microSD Expansion module with a microSD card (FAT16, FAT32 or exFAT). The module can format an unformatted or unknown card in place — no PC needed.
 - `microSDexp.version()` at startup confirms the module is answering.
 
 ---
@@ -191,7 +191,7 @@ print(microSDexp.module_clock_hz())     # measured CPU clock (0x1B), Hz
 print(microSDexp.firmware_clock_hz())   # deprecated alias of module_clock_hz()
 print(microSDexp.read_clock())          # (year, month, day, hour, minute, second)
 print(microSDexp.pin_mode(5))           # PA5 mode 0..4, or 0xFF if absent
-print(microSDexp.pin_modes())           # {"PA5": 0, ..., "PA4": None}
+print(microSDexp.pin_modes())           # board pin names -> mode or None
 print(microSDexp.volume_name())         # volume label, "" when unset
 print(microSDexp.temperature_k())       # whole kelvin; 0xFFFF on error
 print(microSDexp.adc_pa5())             # raw ADC; 0xFFFF on error/unavailable
@@ -214,31 +214,65 @@ unavailable ADC channel — so check for it.
 
 ### Expansion pins
 
+The board layout determines which pins exist and which modes each pin accepts.
+Read the pin names and valid modes from the capability frame instead of
+assuming them from the logical pin ID:
+
+| Layout | Pins (wire slots 0..5) |
+|---|---|
+| Three-pin | PA5, PB2, PB3; PA0/PA1/PA4 absent |
+| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 |
+
+| Pin (three-pin) | Pin (six-pin) | Logical ID | Valid modes | ADC read command |
+|---|---|---|---|---|
+| PA5 | PA5 | `5` | all five modes | `adc_pa5()` / `adc_pin(PA5)` |
+| PB2 | PA6 | `2` | three-pin: digital + PWM; six-pin: digital + analog input, no PWM | none |
+| PB3 | PA7 | `3` | three-pin: digital + threshold PWM; six-pin: digital + analog input, no PWM | none |
+| absent | PA0 | `0` | digital only | none |
+| absent | PA1 | `1` | digital + PWM | none |
+| absent | PA4 | `4` | all five modes | `adc_pin(PA4)` |
+
+Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input
+with pull-up and `4` analog input. On the three-pin layout PB3 mode `1` is a
+threshold output (duty 0..127 LOW, 128..255 HIGH). On the six-pin layout PA6
+and PA7 accept analog input mode but have no ADC read command in this protocol;
+the ADC read commands address PA5 and PA4 only.
+
+`PB2_SET_MODE` / `PB3_SET_MODE` are the legacy command names for logical IDs
+`2` and `3`; on a six-pin board those commands address PA6 and PA7.
+
 ```python
 from i2c_microsd_module import protocol
 
-microSDexp.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 0)   # mode 0 = digital output
-microSDexp.write_pin(protocol.MICROSDEXP_PIN_PB2, 1)      # level 1 = high
-microSDexp.write_pin(protocol.MICROSDEXP_PIN_PB2, 0)      # level 0 = low
+caps = microSDexp.capabilities()
+if caps is not None:
+    print(caps.pin_names())       # ("PA5", "PB2", ...) or ("PA5", "PA6", ...)
+    print(caps.pin_name(protocol.MICROSDEXP_PIN_PB2))   # "PB2" or "PA6"
+    print(caps.pin_mode_mask(protocol.MICROSDEXP_PIN_PB2))
 
-# PWM: select mode 1 on a PWM-capable pin, then send duty 0..255
+microSDexp.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)   # digital output
+microSDexp.write_pin(protocol.MICROSDEXP_PIN_PA5, 1)      # level 1 = high
+
+# PWM: select mode 1 on a pin that advertises PWM, then send duty 0..255
 microSDexp.set_pin_mode(protocol.MICROSDEXP_PIN_PA5,
                         protocol.MICROSDEXP_PIN_MODE_PWM_OUTPUT)
 microSDexp.pwm_write(protocol.MICROSDEXP_PIN_PA5, 128)     # ~50% duty
 adc = microSDexp.adc_pa5()                                # PA5 ADC
 ```
 
-Pin IDs `MICROSDEXP_PIN_PA0` (0), `PA1` (1) and `PA4` (4) join PA5/PB2/PB3;
-`adc_pin(pin)` reads PA5 or PA4. PA0 is digital-only, PA1 adds PWM, PA4 adds
-ADC. ID `7` is reserved. PA5, PB2, PA1 and PA4 produce real PWM; PB3 is a
-threshold output (0..127 LOW, 128..255 HIGH). PA1 and PA4 give true PWM
-when they are present on your board variant.
+`set_pin_mode()`, `pwm_write()` and `adc_pin()` check the pin's advertised mode
+mask before any bus traffic and report `INVALID` for an absent pin or an
+unsupported mode. If the module does not answer the capability command, the
+library keeps the historical baseline but still refuses modes the known
+hardware does not support.
 
-The mode/level literals also have named constants in `protocol`:
-`MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT` (`0`) and
-`MICROSDEXP_PIN_MODE_PWM_OUTPUT` (`1`); `write_pin(..., 0)` = low, any nonzero
-= high (or that duty in PWM mode); `format(0)` = automatic, `format(1)` = force
-FAT rebuild.
+`protocol` defines all five mode constants:
+`MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT` (`0`), `MICROSDEXP_PIN_MODE_PWM_OUTPUT`
+(`1`), `MICROSDEXP_PIN_MODE_DIGITAL_INPUT` (`2`),
+`MICROSDEXP_PIN_MODE_INPUT_PULLUP` (`3`) and
+`MICROSDEXP_PIN_MODE_ANALOG_INPUT` (`4`). `write_pin(..., 0)` = low, any
+nonzero = high (or that duty in PWM mode); `format(0)` = automatic,
+`format(1)` = force FAT rebuild, `format(2)` = force exFAT.
 
 Pin modes apply in RAM only; persist them (and the I²C address) once when final:
 
@@ -271,7 +305,7 @@ program with `bitbang_buffer()` and run it with
 ```python
 microSDexp.set_clock(2026, 11, 18, 12, 0, 0)   # software RTC date/time, see below
 microSDexp.reboot()
-microSDexp.format(0)                    # DESTRUCTIVE; 0 = automatic, 1 = force FAT
+microSDexp.format(0)                    # DESTRUCTIVE; 0 = auto, 1 = force FAT, 2 = force exFAT
 
 if microSDexp.last_error != 0:
     ...
@@ -375,7 +409,7 @@ Each example is a standalone program — copy it to `CIRCUITPY` as `code.py`.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `begin()` returns False | Wrong pins, no common GND, mixed power | Check the bus; common GND; one supply only |
-| Card not mounted | exFAT or unformatted card | Call `format()` once — the module rebuilds the FAT in place; no PC needed |
+| Card not mounted | Unformatted or unsupported filesystem | Call `format(0)` once; use `format(2)` to force exFAT on a card of at least 512 MiB |
 | `NO_CARD` | No card inserted | Insert a card; `card_present()` reports the state |
 | `TIMEOUT` | Bus too slow | Lower the frequency; timeouts scale with the clock |
 | Short reads / NACKs on a Raspberry Pi (Pi 4 or earlier) | Broadcom BSC silicon bug with clock stretching | Add `dtoverlay=i2c-gpio` to `/boot/config.txt`, or use a Pi 5 |
@@ -479,7 +513,8 @@ Communication:     OK
 ```
 
 It is safe to call before `begin()`; unreadable fields show as `n/a`. The call
-does not change `last_error`.
+does not change `last_error`. The pin rows use the names reported by the
+capability frame (`PA5/PB2/PB3/...` or `PA5/PA6/PA7/...`).
 
 ## Non-blocking API
 

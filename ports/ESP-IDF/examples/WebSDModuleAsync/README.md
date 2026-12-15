@@ -7,7 +7,7 @@ The same browser file manager, seeding and using the non-blocking file API.
 - retrying `writeNow()` while the module's buffers are full
 - bounding every wait so a dead module cannot hang boot
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V (or 5 V, never both). Change the pin
 constants at the top of `main/app_main.cpp` if your board is wired differently.
 

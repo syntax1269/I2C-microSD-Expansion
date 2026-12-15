@@ -16,7 +16,7 @@ WHY IT MATTERS
     call returns immediately and the caller decides when to come back.
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires.
+    Module + FAT16/FAT32/exFAT card and the usual four wires.
 
 WHAT YOU SHOULD SEE
     ``non-blocking write done`` after a fraction of a second, with ASYNC.BIN

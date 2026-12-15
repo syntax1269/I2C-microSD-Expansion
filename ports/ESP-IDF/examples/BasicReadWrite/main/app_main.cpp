@@ -14,7 +14,7 @@
 //   * Every step is checked. A short write is reported as a failure instead of
 //     silently producing a corrupt file.
 //
-// Hardware: I²C microSD Expansion module + FAT card; SDA -> GPIO21,
+// Hardware: I²C microSD Expansion module + FAT16/FAT32/exFAT card; SDA -> GPIO21,
 // SCL -> GPIO22, GND, and 3.3 V (or 5 V, never both).
 //
 // Expected output: "round trip PASS ..." followed by the matching CRC values.

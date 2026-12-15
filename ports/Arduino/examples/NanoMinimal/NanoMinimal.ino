@@ -8,7 +8,7 @@
      * keep a transfer honest on a board with very little RAM.
 
    WHAT YOU NEED
-     * an Arduino Uno or Nano (ATmega328P), the module, a FAT card,
+     * an Arduino Uno or Nano (ATmega328P), the module, a FAT16/FAT32/exFAT card,
      * 2-wire I2C wiring: A4 = SDA, A5 = SCL on these boards,
      * the build flag below.
 

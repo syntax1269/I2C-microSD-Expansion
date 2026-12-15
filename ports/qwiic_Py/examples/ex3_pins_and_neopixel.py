@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # SPDX-FileCopyrightText: 2026 I2C microSD Expansion contributors
 # SPDX-License-Identifier: MIT
-"""Drive the module's expansion pins, then latch a WS2812B frame on PB2.
+"""Drive the module's expansion pins, then latch a WS2812B frame on ID 2.
 
 WHAT THIS SHOWS
     * A plain digital output: set the mode, then drive the level.
@@ -18,11 +18,13 @@ WHY IT MATTERS
 
 WHAT YOU NEED
     Module + the usual four wires. For the visual half: an LED (with resistor)
-    on PB2, a WS2812B strip with its DIN on PB2, or a scope on PB2. A 5 V strip
-    needs a level shifter; the expansion pins are 3.3 V logic.
+    on logical ID 2, a WS2812B strip with its DIN on ID 2, or a scope on ID 2.
+    ID 2 is PB2 on a three-pin board and PA6 on a six-pin board; both are
+    digital outputs and bit-bang data pins. A 5 V strip needs a level shifter;
+    the expansion pins are 3.3 V logic.
 
 WHAT YOU SHOULD SEE
-    PB2 toggling four times, then the strip latching red, green, blue and off
+    ID 2 toggling four times, then the strip latching red, green, blue and off
     at half-second intervals. With only an LED you will see it blink and then
     follow the colour changes as brightness steps.
 """
@@ -48,7 +50,7 @@ def run_example():
     # Mode 0 is digital output. The change applies in the module's RAM
     # immediately; nothing is written to EEPROM until save_pin_mode() below.
     if not microSDexp.set_pin_mode(MICROSDEXP_PIN_PB2, 0):
-        print("Unable to set PB2 as an output (error %d)" % microSDexp.last_error)
+        print("Unable to set ID 2 as an output (error %d)" % microSDexp.last_error)
         return
 
     # Blink a plain output pin. This is the simplest possible proof that the

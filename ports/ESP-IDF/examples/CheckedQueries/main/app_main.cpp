@@ -15,7 +15,7 @@
 // be mistaken for "file absent", or a transient bus problem can look like
 // "nothing to do" and quietly skip a backup.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: exists/size/dir results for a file and a directory this
 // example creates, then the state of the sticky error slot.
 // =============================================================================

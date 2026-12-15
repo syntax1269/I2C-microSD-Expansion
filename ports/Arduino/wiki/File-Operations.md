@@ -206,13 +206,18 @@ directory, produces `state == ERROR` with no stream.
 ## 7. Formatting (destructive)
 
 ```
-W [0x28, 0x00]                      # FORMAT, mode 0 = auto (1 = force FAT)
+W [0x28, 0x02]                      # FORMAT, mode 2 = force exFAT
 # Formatting can take tens of seconds. Use a long timeout (≈300 s),
 # not the normal 15 s operation timeout.
 wait_done(prev, timeout_ms=300000)
 ```
 
-`FORMAT` destroys all data on the card. Check `CARD_INFO` afterwards. It also converts cards that arrived as exFAT (common above 32 GB) to FAT16/FAT32 in place — no PC formatter needed.
+`FORMAT` takes one mode byte: `0` = auto (FAT16/FAT32 on cards up to 32 GiB,
+exFAT above 32 GiB), `1` = force FAT, `2` = force exFAT. Mode `2` needs firmware
+with the exFAT capability bit and a card of at least 512 MiB. All modes destroy
+every file on the card. Check `CARD_INFO` afterwards; `fat_type` reports `64`
+for exFAT. The Arduino library exposes modes `0`, `1` and `2` as `format(mode)`
+and `beginFormat(mode, op)`, and rejects any other value locally.
 
 ---
 

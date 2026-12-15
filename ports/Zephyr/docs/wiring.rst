@@ -27,18 +27,36 @@ Power and logic
 Expansion pins
 --------------
 
-The module exposes six expansion pins. They are 3.3 V logic:
+The module exposes up to six expansion pins, depending on the board layout.
+They are 3.3 V logic. The ``CAPABILITIES`` frame reports the layout's pin
+names and the valid modes of every pin; the host driver validates a mode
+against that mask before sending a command.
 
-* ``PA0`` — digital output only.
-* ``PA1`` — digital output, PWM.
-* ``PB2`` — digital output, PWM, threshold output.
-* ``PB3`` — digital output, PWM, threshold output.
-* ``PA4`` — digital output, PWM, ADC.
-* ``PA5`` — digital output, PWM, ADC, and the default WS2812B data pin.
+**Three-pin layout (PA5, PB2, PB3):**
 
-A 5 V WS2812B strip needs a level shifter on its data input. ``PB2`` and
-``PB3`` double as the debug UART on some boards, so check your carrier before
-using them.
+* ``PA5`` — digital output/input, PWM, analog input, ADC read (0x18), and the
+  default WS2812B data pin.
+* ``PB2`` — digital output/input and PWM. No ADC read command.
+* ``PB3`` — digital output/input and PWM (threshold output, not true timer PWM).
+  No ADC read command.
+* ``PA0``, ``PA1`` and ``PA4`` are absent.
+
+**Six-pin layout (PA5, PA6, PA7, PA0, PA1, PA4):**
+
+* ``PA5`` — digital output/input, PWM, analog input, ADC read (0x18), and the
+  default WS2812B data pin.
+* ``PA6`` — digital output/input and analog-input mode. No PWM.
+* ``PA7`` — digital output/input and analog-input mode. No PWM.
+* ``PA0`` — digital only.
+* ``PA1`` — digital output/input and PWM.
+* ``PA4`` — digital output/input, PWM, analog input and ADC read (0x34).
+
+``PA6`` and ``PA7`` have no ADC read command in this protocol even though they
+accept analog-input mode. ``PB2_SET_MODE`` and ``PB3_SET_MODE`` are legacy
+command names for logical pin IDs 2 and 3; on the six-pin layout those commands
+address ``PA6`` and ``PA7``.
+
+A 5 V WS2812B strip needs a level shifter on its data input.
 
 Bus speed
 ---------

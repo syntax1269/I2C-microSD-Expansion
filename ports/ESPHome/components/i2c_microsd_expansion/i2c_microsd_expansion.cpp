@@ -46,6 +46,26 @@ constexpr size_t kMaxPathBytes = 259;
 // The largest payload in one transaction: the I2C bus buffer holds 128 bytes
 // and the command byte takes one of them.
 constexpr size_t kMaxBlockBytes = 127;
+constexpr uint8_t kPinModeCount = 5;
+
+uint8_t pin_slot(uint8_t pin) {
+  switch (pin) {
+    case PIN_PA5:
+      return 0;
+    case PIN_PB2:
+      return 1;
+    case PIN_PB3:
+      return 2;
+    case PIN_PA0:
+      return 3;
+    case PIN_PA1:
+      return 4;
+    case PIN_PA4:
+      return 5;
+    default:
+      return 0xFF;
+  }
+}
 
 uint16_t crc16_ccitt(const uint8_t *data, size_t len) {
   uint16_t crc = 0xFFFF;
@@ -99,6 +119,32 @@ const FeatureBit kFeatureBits[] = {
 };
 
 }  // namespace
+
+const char *Capabilities::pin_name(uint8_t pin) const {
+  static const char *const kScheme0[] = {"PA5", "PB2", "PB3", "PA0", "PA1", "PA4"};
+  static const char *const kScheme1[] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
+  const uint8_t slot = pin_slot(pin);
+  if (slot >= 6) {
+    return "?";
+  }
+  return (this->pin_name_scheme == 1 ? kScheme1 : kScheme0)[slot];
+}
+
+uint8_t Capabilities::pin_mode_mask(uint8_t pin) const {
+  const uint8_t slot = pin_slot(pin);
+  if (slot >= 6) {
+    return 0;
+  }
+  return this->pin_valid_modes[slot] & 0x1F;
+}
+
+bool Capabilities::pin_supports_mode(uint8_t pin, uint8_t mode) const {
+  if (mode >= kPinModeCount) {
+    return false;
+  }
+  const uint8_t mask = this->pin_mode_mask(pin);
+  return mask != 0 && (mask & (1u << mode)) != 0;
+}
 
 // ---------------------------------------------------------------------------
 // Component lifecycle
@@ -158,6 +204,11 @@ void I2CMicroSDExpansion::dump_config() {
   ESP_LOGCONFIG(TAG, "  Limits: path %u B, write block %u B, read block %u B, open files %u",
                 static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
                 static_cast<unsigned>(this->caps_.max_tx_block), static_cast<unsigned>(this->caps_.max_open_files));
+  ESP_LOGCONFIG(TAG, "  Pin layout: %s, valid mode masks %02X %02X %02X %02X %02X %02X",
+                this->caps_.pin_name_scheme == 1 ? "PA5/PA6/PA7/PA0/PA1/PA4" : "PA5/PB2/PB3/PA0/PA1/PA4",
+                static_cast<unsigned>(this->caps_.pin_valid_modes[0]), static_cast<unsigned>(this->caps_.pin_valid_modes[1]),
+                static_cast<unsigned>(this->caps_.pin_valid_modes[2]), static_cast<unsigned>(this->caps_.pin_valid_modes[3]),
+                static_cast<unsigned>(this->caps_.pin_valid_modes[4]), static_cast<unsigned>(this->caps_.pin_valid_modes[5]));
   if (this->caps_.valid) {
     ESP_LOGCONFIG(TAG, "  Reported firmware: %u.%u.%u", this->caps_.fw_major, this->caps_.fw_minor, this->caps_.fw_patch);
   }
@@ -308,6 +359,23 @@ bool I2CMicroSDExpansion::read_capabilities_() {
   caps.max_open_files = frame[20];
   caps.storage_mode = frame[21];
   caps.max_name_bytes = frame[22];
+  caps.pin_name_scheme = frame[23] == 1 ? 1 : 0;
+  bool any_pin_mode = false;
+  for (size_t i = 0; i < 6; i++) {
+    caps.pin_valid_modes[i] = frame[24 + i] & 0x1F;
+    any_pin_mode = any_pin_mode || caps.pin_valid_modes[i] != 0;
+  }
+  if (!any_pin_mode) {
+    if (caps.expansion_pin_count == 6) {
+      caps.pin_name_scheme = 1;
+      const uint8_t fallback[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
+      memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
+    } else {
+      caps.pin_name_scheme = 0;
+      const uint8_t fallback[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
+      memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
+    }
+  }
 
   if (caps.max_path == 0 || caps.max_path > kMaxPathBytes) {
     caps.max_path = kMaxPathBytes;
@@ -870,11 +938,16 @@ bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
 }
 
 bool I2CMicroSDExpansion::format_card(uint8_t mode) {
+  if (mode > 2) {
+    ESP_LOGW(TAG, "Unknown format mode %u", static_cast<unsigned>(mode));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
   this->tx_[0] = CMD_FORMAT;
-  this->tx_[1] = static_cast<uint8_t>(mode & 0x01);
+  this->tx_[1] = mode;
   return this->submit_(this->tx_, 2, kFormatTimeoutMs);
 }
 
@@ -917,20 +990,28 @@ bool I2CMicroSDExpansion::pin_command_(uint8_t pin, bool control, uint8_t value)
 }
 
 bool I2CMicroSDExpansion::set_pin_mode(uint8_t pin, uint8_t mode) {
-  if (mode > PIN_ANALOG_INPUT) {
-    ESP_LOGW(TAG, "Unknown pin mode %u", static_cast<unsigned>(mode));
+  if (mode > PIN_ANALOG_INPUT || !this->caps_.pin_supports_mode(pin, mode)) {
+    ESP_LOGW(TAG, "Pin %u (%s) does not support mode %u", static_cast<unsigned>(pin), this->caps_.pin_name(pin),
+             static_cast<unsigned>(mode));
+    this->last_error_ = ERR_INVALID;
     return false;
   }
   return this->pin_command_(pin, false, mode);
 }
 
 bool I2CMicroSDExpansion::write_pin(uint8_t pin, bool level) {
+  if (this->caps_.pin_mode_mask(pin) == 0) {
+    ESP_LOGW(TAG, "Pin %u (%s) is not present", static_cast<unsigned>(pin), this->caps_.pin_name(pin));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   return this->pin_command_(pin, true, level ? 1 : 0);
 }
 
 bool I2CMicroSDExpansion::pwm_write(uint8_t pin, uint8_t duty) {
-  if (pin != PIN_PA5 && pin != PIN_PB2 && pin != PIN_PA1 && pin != PIN_PA4) {
-    ESP_LOGW(TAG, "Pin %u has no PWM", static_cast<unsigned>(pin));
+  if (!this->caps_.pin_supports_mode(pin, PIN_PWM_OUTPUT)) {
+    ESP_LOGW(TAG, "Pin %u (%s) has no PWM", static_cast<unsigned>(pin), this->caps_.pin_name(pin));
+    this->last_error_ = ERR_INVALID;
     return false;
   }
   return this->pin_command_(pin, true, duty);

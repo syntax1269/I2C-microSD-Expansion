@@ -1,11 +1,12 @@
 I²C microSD Expansion — ESP-IDF Component
 =========================================
 
-Add a FAT filesystem to any ESP32-family project with just two I²C wires. The
-**I²C microSD Expansion** module owns the SD card and the filesystem; your
-firmware opens files, writes and reads bytes, lists directories, queries card
-health and drives the module's spare pins over plain I²C. No FAT stack, SD
-driver, SPI bus or level shifter in your application.
+Add FAT16, FAT32 and exFAT storage to any ESP32-family project with just two I²C
+wires. The **I²C microSD Expansion** module owns the SD card and the
+FAT16/FAT32/exFAT filesystem; your firmware opens files, writes and reads bytes,
+lists directories, queries card health and drives the module's spare pins over
+plain I²C. No FAT/exFAT stack, SD driver, SPI bus or level shifter in your
+application.
 
 This component is the native ESP-IDF host library. It uses the ESP-IDF I²C
 master driver and has no Arduino framework dependency.
@@ -28,17 +29,18 @@ master driver and has no Arduino framework dependency.
 Why use the module?
 -------------------
 
-* **Two wires, no storage stack.** The module runs FAT16/FAT32 and owns the
-  card; the host sends commands and moves bytes.
+* **Two wires, no storage stack.** The module owns the card and runs FAT16,
+  FAT32 and exFAT; the host sends commands and moves bytes.
 * **Committed data by default.** ``close()`` and ``sync()`` return only after
   the module reports the data written to the card, so a clean restart sees it.
   This is not a power-failure transaction guarantee: a cut during card-internal
   flash work or a FAT metadata update can still damage the filesystem.
 * **Bounded resources.** Fixed buffers, no ``String``, no heap allocation in the
   library. RAM use is visible in the map file.
-* **More than storage.** Six expansion pins, PWM and a module-side bit-bang
-  engine that can drive a WS2812B strip or play a timed pin script while your
-  firmware gets on with its real work.
+* **More than storage.** Up to six expansion pins with per-pin names and
+  valid modes from the capability frame, PWM and a module-side bit-bang engine
+  that can drive a WS2812B strip or play a timed pin script while your firmware
+  gets on with its real work.
 * **Portable host API.** The same calls exist for Arduino, CircuitPython,
   MicroPython and Qwiic Python.
 
@@ -47,8 +49,8 @@ Requirements
 
 * ESP-IDF 5.2 or newer, C++17, and an ESP32, ESP32-S3, ESP32-C3 or other
   ESP32-family target.
-* An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT
-  card the module can format in place — no PC needed).
+* An I²C microSD Expansion module with a microSD card (FAT16, FAT32 or exFAT,
+  or a card the module can format in place — no PC needed).
 * SDA, SCL, GND and power. The module handles 3.3 V and 5 V bus logic and has
   3.3 kΩ pull-ups fitted.
 

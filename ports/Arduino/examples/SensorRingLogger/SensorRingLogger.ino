@@ -8,7 +8,7 @@
      * committedBytes() to know when the data is really on the card.
 
    WHAT YOU NEED
-     * the module, a FAT card and 2-wire I2C wiring,
+     * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * a serial console at 115200 baud,
      * the non-blocking API (on by default in the full build).
 

@@ -16,7 +16,7 @@
 // leaking one), so call end() first - that is the correct "recover from a
 // module reset" sequence for both bus-ownership modes.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: an "interrupted" note, the recovery sequence, and the final
 // verified size of the rewritten file.
 // =============================================================================

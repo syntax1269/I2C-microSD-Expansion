@@ -16,7 +16,7 @@ WHY IT MATTERS
     gets a timestamp that means something.
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires.
+    Module + FAT16/FAT32/exFAT card and the usual four wires.
 
 WHAT YOU SHOULD SEE
     ``Current Date/Time:`` matching the values you set, followed by the full

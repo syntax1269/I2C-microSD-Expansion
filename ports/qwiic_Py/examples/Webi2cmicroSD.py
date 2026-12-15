@@ -14,7 +14,7 @@ WHAT YOU WILL LEARN
     * how one program serves both a Blinka host and a CircuitPython board.
 
 WHAT YOU NEED
-    * the module with a FAT-formatted card inserted, and four wires:
+    * the module with a FAT16/FAT32/exFAT-formatted card inserted, and four wires:
       SDA, SCL, GND and power (3.3 V or 5 V - never both),
     * this library: ``pip install .`` on a Qwiic/Blinka host (a Raspberry Pi,
       a desktop) or the driver in ``/lib`` on a CircuitPython board,

@@ -9,13 +9,13 @@
 
    WHAT YOU NEED
      * an analog sensor on the module's PA5 input (or a pot for testing),
-     * an LED + resistor, or a scope probe, on PB2,
-     * the module, a FAT card and 2-wire I2C wiring,
+     * an LED + resistor, or a scope probe, on ID 2 (PB2 on three-pin, PA6 on six-pin),
+     * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * a serial console at 115200 baud.
 
    WHAT YOU WILL SEE
        ThresholdBitbangAlert: logging to ALERT.CSV
-       ... one row every 500 ms, with a 300 ms strobe on PB2 when the
+       ... one row every 500 ms, with a 300 ms strobe on ID 2 when the
        sensor crosses THRESHOLD ...
        ThresholdBitbangAlert: DONE alerts=7
 

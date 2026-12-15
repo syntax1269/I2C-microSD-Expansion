@@ -106,7 +106,17 @@ Capability discovery
    CRC-16). Fields: ``rev``, ``fwMajor``, ``fwMinor``, ``fwPatch``,
    ``featuresA``, ``featuresB``, ``maxPath``, ``rxBlockBytes``,
    ``txBlockBytes``, ``expansionPinCount``, ``cardDetectPresent``,
-   ``maxOpenFiles``, ``currentStorageMode`` and ``maxFileName``.
+   ``maxOpenFiles``, ``currentStorageMode``, ``maxFileName``,
+   ``pinNameScheme`` and ``pinValidModes[6]``.
+
+   ``pinNameScheme`` is byte 23: ``0`` names the slots PA5, PB2, PB3, PA0,
+   PA1, PA4; ``1`` names them PA5, PA6, PA7, PA0, PA1, PA4. The six
+   ``pinValidModes`` bytes are offsets 24..29 in ``PIN_MODE_READ`` wire order
+   (PA5, ID 2, ID 3, PA0, PA1, PA4). Bit ``m`` is set when mode ``m`` is valid
+   for that pin; zero means absent. A frame that leaves these bytes zero uses
+   the fallback by pin count: six pins are scheme 1 with masks
+   ``1F 1D 1D 0D 0F 1F``; three pins are scheme 0 with masks
+   ``1F 0F 0F 00 00 00``.
 
    Feature bits are exposed as enumerators such as
    ``MICROSDEXP_CAP_RENAME``, ``MICROSDEXP_CAP_CRC32`` and
@@ -124,6 +134,19 @@ Capability discovery
 
    Answer from the cached frame. Safe on modules without the frame (returns
    ``false``).
+
+.. cpp:function:: const char *I2CmicroSD::pinSlotName(uint8_t slot) const
+.. cpp:function:: const char *I2CmicroSD::pinName(uint8_t pin) const
+.. cpp:function:: uint8_t I2CmicroSD::pinModeMask(uint8_t pin) const
+.. cpp:function:: bool I2CmicroSD::pinSupportsMode(uint8_t pin, uint8_t mode) const
+
+   Resolve the pin layout from ``Capabilities``. ``pinSlotName()`` names wire
+   slot 0..5; ``pinName()`` takes a logical pin ID (``MICROSDEXP_PIN_*``).
+   ``pinModeMask()`` returns the effective valid-mode bitmask for a logical pin,
+   and ``pinSupportsMode()`` tests whether a mode is valid. They return
+   ``nullptr`` / ``0`` / ``false`` for an unknown slot or pin. Without a
+   capability frame, the legacy PA5/PB2/PB3/PA0/PA1/PA4 names and the baseline
+   modes are used.
 
 File API
 --------
@@ -282,8 +305,10 @@ Card and module information
 .. cpp:function:: uint16_t I2CmicroSD::adcPin(uint8_t pin)
 
    Raw 12-bit ADC reading. ``adcPA5()`` is the common case; ``adcPin()`` accepts
-   the logical pin ID and answers ``0xFFFF`` for pins without an ADC channel.
-   Both return ``0xFFFF`` on error.
+   a logical pin ID and answers ``0xFFFF`` for pins without an ADC read command
+   (PA5 and PA4 are the two readable channels). A pin whose capability mask
+   lacks analog input, or that is absent, returns ``0xFFFF`` with
+   ``MICROSDEXP_INVALID`` without bus traffic. Both return ``0xFFFF`` on error.
 
 .. cpp:function:: bool I2CmicroSD::setClock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)
 .. cpp:function:: bool I2CmicroSD::readClock(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute, uint8_t *second)
@@ -304,8 +329,11 @@ Card and module information
 
 .. cpp:function:: bool I2CmicroSD::format(uint8_t mode = 0)
 
-   Rebuild the FAT. **Destructive.** ``0`` keeps the card's current FAT type
-   (automatic), ``1`` forces a FAT rebuild. Uses a dedicated unscaled 300 s
+   Rebuild the filesystem. **Destructive.** ``0`` is automatic: FAT16/FAT32
+   on cards up to 32 GiB and exFAT above 32 GiB. ``1`` forces FAT; ``2``
+   forces exFAT (needs a card of at least 512 MiB and firmware with the exFAT
+   capability bit). Any other mode returns ``false`` with
+   ``MICROSDEXP_INVALID`` before bus traffic. Uses a dedicated unscaled 300 s
    budget because a large card genuinely takes tens of seconds.
 
 Expansion pins and bit-bang
@@ -316,25 +344,37 @@ Expansion pins and bit-bang
 .. cpp:function:: bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty)
 
    Mode ``0`` is digital output, ``1`` PWM output, ``2`` digital input, ``3``
-   input with pull-up, ``4`` analog input (PA5 only). A nonzero ``writePin``
-   value means high. After selecting PWM, call ``pwmWrite()`` with a duty of
-   ``0..255``.
+   input with pull-up, ``4`` analog input. A nonzero ``writePin`` value means
+   high. After selecting PWM, call ``pwmWrite()`` with a duty of ``0..255``.
 
-   Pin IDs are ``MICROSDEXP_PIN_PA5`` (5), ``PB2`` (2), ``PB3`` (3), ``PA0``
-   (0), ``PA1`` (1) and ``PA4`` (4); ID 7 is reserved. PA5, PB2, PA1 and PA4
-   produce PWM; PA0 is digital-only and PB3 is a threshold output rather than
-   true timer PWM.
+   Pin IDs are ``MICROSDEXP_PIN_PA5`` (5), ID 2 (``PB2`` or ``PA6``), ID 3
+   (``PB3`` or ``PA7``), ``PA0`` (0), ``PA1`` (1) and ``PA4`` (4); ID 7 is
+   reserved. The valid modes and names are board-specific and come from the
+   capability frame:
 
+   * three-pin layout (PA5, PB2, PB3): PA5 accepts all five modes and has an
+     ADC read command; PB2 accepts digital and PWM; PB3 accepts digital and
+     threshold-only PWM; PA0, PA1 and PA4 are absent.
+   * six-pin layout (PA5, PA6, PA7, PA0, PA1, PA4): PA5 and PA4 accept all
+     five modes and have ADC read commands; PA6 and PA7 accept digital and
+     analog input but no PWM (no ADC read command); PA0 is digital only; PA1
+     accepts digital and PWM.
+
+   The library validates the mode against ``pinSupportsMode()`` and rejects an
+   absent pin or unsupported mode locally with ``MICROSDEXP_INVALID``. On the
+   six-pin layout ``pwmWrite()`` therefore rejects PA6 and PA7 as well as PA0.
    Modes apply in module RAM immediately. Repeating the same mode is a
    library-side no-op: no bus transaction, no EEPROM write.
 
 .. cpp:function:: bool I2CmicroSD::readPinMode(uint8_t pin, uint8_t *mode)
 .. cpp:function:: bool I2CmicroSD::readAllPinModes(uint8_t modes[6])
 
-   Read the current modes. ``readAllPinModes()`` answers six bytes in the order
-   ``PA5, PB2, PB3, PA0, PA1, PA4``; ``0xFF`` means the pin is absent on this
-   board. ``readPinMode()`` maps a logical pin ID to its slot and sets ``*mode``
-   to ``0xFF`` for an unknown pin.
+   Read the current modes. ``readAllPinModes()`` answers six bytes in wire-slot
+   order: PA5, ID 2, ID 3, PA0, PA1, PA4. ID 2 and ID 3 are PB2/PB3 on scheme 0
+   and PA6/PA7 on scheme 1; use ``pinSlotName()`` for the board's names.
+   ``0xFF`` means the pin is absent on this board. ``readPinMode()`` maps a
+   logical pin ID to its slot and sets ``*mode`` to ``0xFF`` for an unknown
+   pin.
 
 .. cpp:function:: void I2CmicroSD::savePINMode()
 
@@ -402,7 +442,7 @@ Diagnostics
    Write a one-page health report: module detection, date/time, protocol
    revision, the identification banner, card detection, filesystem, volume name,
    capacity and free space, address and bus speed, module clock, the six pin
-   modes and a communication verdict.
+   modes with names from the capability frame, and a communication verdict.
 
    ``diagnostics()`` writes into a caller-owned buffer (768 bytes is
    comfortable), NUL-terminates and returns the number of characters written, or
@@ -425,7 +465,9 @@ Non-blocking API
 .. cpp:function:: bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op)
 
    Submit one command and return immediately. Only one asynchronous operation
-   may be pending at a time.
+   may be pending at a time. ``beginFormat()`` accepts the same modes as
+   :cpp:func:`I2CmicroSD::format`: ``0`` auto, ``1`` force FAT, ``2`` force
+   exFAT; other values are rejected locally.
 
 .. cpp:function:: int I2CmicroSD::pollOp(const MicroSDExpOp &op)
 

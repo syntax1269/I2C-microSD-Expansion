@@ -1,10 +1,10 @@
 # I²C microSD Expansion — ESPHome component
 
-**FAT storage and six expansion pins in your ESPHome configuration, over two I²C
+**FAT and exFAT storage and up to six expansion pins in your ESPHome configuration, over two I²C
 wires. No address to look up, no YAML boilerplate per module.**
 
-The I²C microSD Expansion module owns the SD card, the FAT filesystem, the
-expansion pins and the LED-strip timing. ESPHome talks to it through this
+The I²C microSD Expansion module owns the SD card, the FAT16/FAT32/exFAT
+filesystem, the expansion pins and the LED-strip timing. ESPHome talks to it through this
 external component, so a node can log readings to a card, read a settings file
 back, or switch an extra pin — without an SD driver, an SPI bus or a filesystem
 stack in the ESP32's flash.
@@ -27,7 +27,7 @@ module. The same wire protocol, revision 2, is implemented by the
 |---|---|
 | Find the module | Scans `0x6A`–`0x6F` at start-up. Accepts a candidate only when it answers with a revision-2 STATUS frame and an identification banner that starts with `v<digit>` and names the product. |
 | Pick the address | Uses the address that answered. A second module on the same bus gets its own entry. |
-| Learn the limits | Reads the CAPABILITIES frame, checks its CRC-16, and takes the path length and read/write block sizes from it. A module that predates the frame falls back to the baseline limits. |
+| Learn the limits | Reads the CAPABILITIES frame, checks its CRC-16, and takes the path length, read/write block sizes, pin names and valid pin modes from it. A module that predates the frame falls back to baseline limits and layout masks. |
 | Report what the module can do | Publishes the supported feature bits from both capability bitmaps. |
 | Set the FAT timestamp clock | If a `time` source is configured, the module clock is set from it at start-up and once an hour, so new files carry real dates. |
 | Recover from a reset | A module that stops answering is rediscovered on a later poll instead of needing a restart of the node. |
@@ -47,9 +47,9 @@ run against a module with a FAT card:
 * `write_file()` wrote 100 bytes and 200 bytes, and `read_file()` read each one
   back byte for byte; a 5-byte append then read back as the same 205 bytes;
 * `file_size()`, `file_exists()` and `remove_file()` gave the right answers;
-* `set_pin_mode()`, `pwm_write()` and `write_pin()` ran on PB2, PB3 and PA5, the
-  three pins this board breaks out; PA0, PA1 and PA4 read as absent and their
-  commands were refused;
+* `set_pin_mode()`, `pwm_write()` and `write_pin()` ran on the three-pin layout
+  pins PB2, PB3 and PA5; PA0, PA1 and PA4 read as absent and their commands were
+  refused;
 * `set_clock()`, `read_clock()`, `save_config()` and `firmware_banner()`
   returned what the module reported;
 * `append_file()` wrote CSV rows to the card, each call returning `true`;
@@ -67,8 +67,8 @@ publish workflow, not by a bench run.
 
 * ESPHome **2026.11 or newer** (the component is built and validated against
   2026.11.3), on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
-* An I²C microSD Expansion module with a microSD card — FAT16/FAT32, or an
-  exFAT card the module can format in place.
+* An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
+  (the module can format a card in place).
 * SDA, SCL, GND and power. No level shifter and no external pull-ups: the module
   handles 3.3 V and 5 V bus logic and fits 3.3 kΩ pull-ups.
 
@@ -208,16 +208,35 @@ interval:
 | `file_size(path, &size)` | Checked query for the byte size. |
 | `remove_file(path)` · `make_dir(path)` · `remove_dir(path)` | Directory and file housekeeping. |
 | `set_clock(...)` · `read_clock(...)` · `sync_clock_from_time()` | FAT timestamps. |
-| `reboot()` · `save_config()` · `format_card(mode)` | Module housekeeping. `format_card()` is destructive and uses a 300 s budget. |
+| `reboot()` · `save_config()` · `format_card(mode)` | Module housekeeping. `format_card()` is destructive and uses a 300 s budget. Mode `0` auto (FAT16/FAT32 up to 32 GiB, exFAT above), `1` force FAT, `2` force exFAT. |
 | `change_address(new_address)` | Move the module to `0x6A`–`0x6F`, follow it there and save the address to EEPROM. Discovery finds it there on the next boot, so no `address:` line is needed. |
-| `set_pin_mode(pin, mode)` · `write_pin(pin, level)` · `pwm_write(pin, duty)` | Expansion pins. These return the bus answer: a pin the module does not have is refused. |
+| `set_pin_mode(pin, mode)` · `write_pin(pin, level)` · `pwm_write(pin, duty)` | Expansion pins. The component checks the capability mode mask before bus traffic; unsupported modes and absent pins are refused with `ERR_INVALID`. |
 | `card_present(&present)` · `card_info(&info)` · `firmware_banner(buffer, size)` | Card and module information. |
 | `module_present()` · `module_address()` · `capabilities()` · `last_error()` | State of the hub. |
 
-Pin numbers are the module's own: `0` = PA0, `1` = PA1, `2` = PB2, `3` = PB3,
-`4` = PA4, `5` = PA5. Pin modes are `0` digital output, `1` PWM, `2` digital
-input, `3` input with pull-up, `4` analog input. PA0 is digital only; PA5, PB2,
-PA1 and PA4 add PWM.
+Pin numbers are logical IDs `0`–`5`; names and valid modes come from the
+CAPABILITIES frame. `capabilities().pin_name_scheme` selects the layout,
+`capabilities().pin_valid_modes[0..5]` holds the masks in `PIN_MODE_READ` wire
+order (slots `5, 2, 3, 0, 1, 4`), bit `m` means mode `m` is valid and `0` means
+absent. The helpers `pin_name(pin)`, `pin_mode_mask(pin)` and
+`pin_supports_mode(pin, mode)` apply the resolved layout.
+
+* **Three-pin layout:** `5` = PA5 (all five modes, ADC read); `2` = PB2 (digital
+  and PWM); `3` = PB3 (digital and threshold PWM, no analog input); `0`, `1` and
+  `4` are absent.
+* **Six-pin layout:** `5` = PA5 and `4` = PA4 (all five modes, ADC read); `1` =
+  PA1 (digital and PWM); `0` = PA0 (digital only); `2` = PA6 and `3` = PA7
+  (digital and analog input, no PWM; no ADC read command exists for either).
+
+Pin modes are `0` digital output, `1` PWM, `2` digital input, `3` input with
+pull-up, `4` analog input. When a pre-extension firmware reports all six masks
+as zero, the component applies these layouts as fallback by pin count; a frame
+with any non-zero mask is authoritative for all six slots.
+
+`format_card(0)` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above
+32 GiB; `format_card(1)` forces FAT and `format_card(2)` forces exFAT. Mode `2`
+needs exFAT support (CAPABILITIES bitmap B bit 24) and a card of at least
+512 MiB. Every format mode erases the card; older firmware rejects mode `2`.
 
 ## Examples
 
@@ -228,7 +247,7 @@ PA1 and PA4 add PWM.
 | [`examples/address-change/`](examples/address-change/) | Move the module from `0x6E` to `0x6B` and back from ESPHome, with a live address entity and the Home Assistant service form |
 | [`examples/data-logger/`](examples/data-logger/) | Append one CSV row per interval, check the result, publish the last write state |
 | [`examples/file-manager/`](examples/file-manager/) | Write, append, read, check and delete a file from text entities and buttons |
-| [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PB2 and a heartbeat output on PA0, with the pin modes written once |
+| [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PA5 and a heartbeat output on logical pin 2 (PB2 or PA6), with the pin modes written once |
 | [`examples/card-maintenance/`](examples/card-maintenance/) | `card_info()` details, a guarded `format_card()` and the restart button |
 
 Each example is a standalone configuration: copy it into your ESPHome folder
@@ -273,7 +292,7 @@ and run `esphome run <file>.yaml`.
 | The module is found but reads fail | Bus clock too high for the wiring | Lower `frequency` to `100kHz` |
 | `No usable capabilities frame` | Firmware older than the CAPABILITIES command | Not fatal: baseline limits are used and the rest of the API works |
 | Entities stay `unknown` | `update_interval` not reached yet, or no card | Wait one interval; check the `card_present` entity |
-| Card not mounted | exFAT or unformatted card | Call `format_card(0)` once — it rebuilds the FAT in place |
+| Card not mounted | Unformatted card or unsupported filesystem | Call `format_card(0)` once — it builds FAT16/FAT32 up to 32 GiB or exFAT above. All format modes erase the card |
 | `append_file()` fails mid-record | Bus or card error during a block | Treat the file as a valid prefix; add a checksum per line |
 | Module unresponsive after bad traffic | Out-of-order or invalid command latched the state | Press the `reboot` button; retrying alone will not clear it |
 

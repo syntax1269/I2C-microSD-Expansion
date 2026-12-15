@@ -12,8 +12,8 @@ lets an application treat the module as an ordinary I²C device described in the
 devicetree, while keeping the same command set, file API, expansion-pin control
 and diagnostics as the other host ports.
 
-The module itself is unchanged: it owns the SD card and the FAT filesystem and
-speaks the same I²C protocol on every hardware revision. This repository only
+The module itself is unchanged: it owns the SD card and the FAT16/FAT32/exFAT
+filesystem and speaks the same I²C protocol on every hardware revision. This repository only
 replaces the *host* side.
 
 ## The C API
@@ -45,7 +45,7 @@ all come from devicetree; the driver never hard-codes pins.
 
 Timeouts scale with the configured bus clock so a slow bus does not fail
 prematurely, and `microsdexp_format()` keeps a dedicated long budget because a
-FAT rebuild takes far longer than any file operation.
+filesystem rebuild takes far longer than any file operation.
 
 ## Memory model
 

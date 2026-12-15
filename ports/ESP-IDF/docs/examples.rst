@@ -49,7 +49,7 @@ Pins and indicators
 * ``NeoPixelBlit`` — WS2812B strip via the module's bit-bang engine.
 * ``BitBangScript`` — timed pin-edge script running on the module.
 * ``ThresholdBitbangAlert`` — CSV logging with a module-side strobe.
-* ``PwmFade`` — PWM dimming on an expansion pin.
+* ``PwmFade`` — PWM dimming on an expansion pin, with capability-checked mode validation.
 * ``SetClock`` — set and read the FAT timestamp clock.
 
 Multiple modules

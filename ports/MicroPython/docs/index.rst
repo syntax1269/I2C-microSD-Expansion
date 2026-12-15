@@ -2,7 +2,7 @@ MicroPython — I2C microSD Expansion
 ====================================
 
 ``i2c_microsd`` is the MicroPython host driver for the I²C microSD Expansion
-module. The module owns the SD card and the FAT filesystem; your code uses
+module. The module owns the SD card and the FAT16/FAT32/exFAT filesystem; your code uses
 plain I²C to open files, stream bytes, query the card and read the module's
 capability frame.
 
@@ -31,7 +31,8 @@ Requirements
 * A MicroPython host with a hardware or software I²C bus (``machine.I2C`` or
   ``SoftI2C``).
 * An I²C microSD Expansion module with a microSD card. The module supports
-  FAT16/FAT32, plus exFAT where the card and module negotiate it.
+  FAT16, FAT32 and exFAT. `format(0)` chooses FAT16/FAT32 up to 32 GiB and
+  exFAT above 32 GiB; `format(1)` forces FAT and `format(2)` forces exFAT.
 * One supply — 3.3 V or 5 V, never both — and SDA/SCL/GND wiring. See
   :doc:`wiring`.
 

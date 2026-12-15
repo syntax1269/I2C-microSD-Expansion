@@ -20,7 +20,7 @@
 //   * writeNow() returning 0 is normal too - it means "buffers full", not
 //     "failed". Treating 0 as an error is the most common async bug.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: submit/poll progress, then the committed byte count.
 // =============================================================================
 

@@ -10,8 +10,8 @@ The sketch:
 3. fills a GRB frame and calls `showNeoPixels(pin, frame, count)`,
 4. keeps the I²C bus quiet while the module clocks the frame out.
 
-Connect the strip's DIN to PA5 (or PB2/PB3) through a level shifter if it is a
-5 V strip. The workspace is 256 bytes, so a frame holds at most 85 pixels.
+Connect the strip's DIN to PA5 (or logical ID 2/3: PB2/PB3 on a three-pin layout,
+PA6/PA7 on a six-pin layout) through a level shifter if it is a 5 V strip. The workspace is 256 bytes, so a frame holds at most 85 pixels.
 Always clear before a shorter frame, and never send another command until the
 frame has latched (~30 µs/pixel). See the
 [Bit-Bang Engine wiki](../../wiki/Bit-Bang-Engine.md).

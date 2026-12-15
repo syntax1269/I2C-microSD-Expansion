@@ -13,17 +13,19 @@
  *   The expansion pins are the module's "spare GPIO" feature: your host board
  *   does not need free pins, timers or an LED library. The module drives the
  *   pin itself, so a WS2812B frame or a PWM ramp costs you two I2C
- *   transactions, not a peripheral.
+ *   transactions, not a peripheral. The capability frame supplies the board
+ *   pin names and valid modes for the two expansion-pin layouts.
  *
  * What you need
  *   - the module powered and wired to the board's I2C bus;
- *   - something on the pins you want to observe: an LED on PB2, a meter on
- *     PA1, a three-pixel WS2812B strip on PA5 with its own 5 V supply;
+ *   - something on the pins you want to observe: an LED and resistor on PA5,
+ *     and a three-pixel WS2812B strip on PA5 with its own 5 V supply;
  *   - a board overlay with the module node (see boards/).
  *
  * What you will see
- *   The current pin modes, a PB2 blink, a PA5 PWM ramp, the PA5 ADC reading
- *   and a short red/green/blue frame on the strip.
+ *   The current pin names/modes, a PA5 blink, a PA5 PWM ramp, the PA5 ADC
+ *   reading and a short red/green/blue frame on the strip. PA5 exists on both
+ *   expansion-pin layouts.
  */
 
 #include <zephyr/kernel.h>
@@ -44,29 +46,37 @@ int main(void)
 	}
 
 	/*
-	 * Read the modes first. Modes are reported in wire order:
-	 * PA5, PB2, PB3, PA0, PA1, PA4. A value of 0xFF means the pin is not
-	 * present on this module revision, which is why every later call is
-	 * checked rather than assumed to work.
+	 * Read the modes first. Modes are reported in wire order for logical pin
+	 * IDs 5, 2, 3, 0, 1, 4. A value of 0xFF means the pin is not present on
+	 * this module revision. The capability frame supplies the board pin names
+	 * (PB2/PB3 on the three-pin layout, PA6/PA7 on the six-pin layout) and the
+	 * valid-mode mask.
 	 */
+	static const uint8_t pins[6] = {
+		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+		MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
+	};
 	uint8_t modes[6];
 
 	if (microsdexp_read_all_pin_modes(&sd, modes)) {
-		LOG_INF("pin modes: PA5=%u PB2=%u PB3=%u PA0=%u PA1=%u PA4=%u",
-			modes[0], modes[1], modes[2], modes[3], modes[4],
-			modes[5]);
+		for (int i = 0; i < 6; i++) {
+			LOG_INF("pin %s: mode=%u valid=0x%02X",
+				microsdexp_pin_name(&sd, pins[i]), modes[i],
+				microsdexp_pin_valid_modes(&sd, pins[i]));
+		}
 	}
 
 	/* ---- Digital output -------------------------------------------- */
 	/*
 	 * Mode 0 is a plain digital output. The change applies in RAM
 	 * immediately; nothing is written to the module's EEPROM until you ask
-	 * for it with save_pin_modes() at the end of the sample.
+	 * for it with save_pin_modes() at the end of the sample. PA5 is present
+	 * on both layouts.
 	 */
-	if (microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PB2,
+	if (microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA5,
 				    MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT)) {
 		for (int i = 0; i < 4; i++) {
-			(void)microsdexp_write_pin(&sd, MICROSDEXP_PIN_PB2,
+			(void)microsdexp_write_pin(&sd, MICROSDEXP_PIN_PA5,
 						   (uint8_t)(i & 1));
 			k_msleep(250);   /* visible blink: 250 ms per level */
 		}

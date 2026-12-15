@@ -18,8 +18,8 @@ Write a 256-byte pattern, commit it, re-open, read it back and compare.
 ex2_capabilities.py
 -------------------
 
-Print the module's capability frame and test individual feature bits, including
-the ``supports()`` bitmap-B caveat.
+Print the module's capability frame, pin-name scheme and valid-mode masks, and
+test individual feature bits, including the ``supports()`` bitmap-B caveat.
 
 ex3_bus_selection.py
 --------------------
@@ -77,7 +77,8 @@ round-trip.
 ex12_pwm_fade.py
 ----------------
 
-Fade an LED from an expansion pin using the module's own PWM generator.
+Fade an LED on PA5 using the module's own PWM generator; PA5 has PWM on every
+board layout.
 
 ex13_one_shot_files.py
 ----------------------

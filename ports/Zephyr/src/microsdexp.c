@@ -205,12 +205,149 @@ static bool read_caps_raw(struct microsdexp_dev *d, struct microsdexp_caps *out)
 	c.max_open_files = s[20];
 	c.current_storage_mode = s[21];
 	c.max_file_name = s[22];
+	c.pin_name_scheme = s[23];
+	for (size_t i = 0; i < 6; i++) {
+		c.pin_valid_modes[i] = s[24 + i];
+	}
 	if (out != NULL) {
 		*out = c;
 	}
 	set_error(d, MICROSDEXP_OK);
 	return true;
 #endif
+}
+
+// Logical pin ID -> PIN_MODE_READ slot (0..5).
+static uint8_t pin_slot(uint8_t pin)
+{
+	switch (pin) {
+	case MICROSDEXP_PIN_PA5: return 0;
+	case MICROSDEXP_PIN_PB2: return 1;
+	case MICROSDEXP_PIN_PB3: return 2;
+	case MICROSDEXP_PIN_PA0: return 3;
+	case MICROSDEXP_PIN_PA1: return 4;
+	case MICROSDEXP_PIN_PA4: return 5;
+	default: return 0xFF;
+	}
+}
+
+// Resolve the capability frame's pin names and valid-mode masks. Firmware that
+// leaves bytes 23..29 zero uses the fallback by expansion_pin_count. A module
+// with no capability frame keeps the legacy command acceptance (no PWM on PA0).
+static void resolve_pin_metadata(const struct microsdexp_dev *d, uint8_t *scheme,
+				 uint8_t masks[6])
+{
+	static const uint8_t fallback_six[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
+	static const uint8_t fallback_three[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
+	static const uint8_t baseline[6] = {0x1F, 0x1F, 0x1F, 0x1D, 0x1F, 0x1F};
+	uint8_t s = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+	uint8_t any = 0;
+
+	if (d == NULL || !d->caps_ok) {
+		*scheme = s;
+		memcpy(masks, baseline, sizeof(baseline));
+		return;
+	}
+	s = d->caps.pin_name_scheme <= MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+		    ? d->caps.pin_name_scheme
+		    : MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+	for (size_t i = 0; i < 6; i++) {
+		masks[i] = d->caps.pin_valid_modes[i] & 0x1F;
+		any |= masks[i];
+	}
+	if (any == 0) {
+		if (d->caps.expansion_pin_count == 6) {
+			s = MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7;
+			memcpy(masks, fallback_six, sizeof(fallback_six));
+		} else if (d->caps.expansion_pin_count == 3) {
+			s = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+			memcpy(masks, fallback_three, sizeof(fallback_three));
+		} else {
+			for (size_t i = 0; i < 6; i++) {
+				masks[i] = 0;
+			}
+		}
+	} else {
+		for (size_t i = 0; i < 6; i++) {
+			if (i >= d->caps.expansion_pin_count) {
+				masks[i] = 0;
+			}
+		}
+	}
+	*scheme = s;
+}
+
+static uint8_t pin_valid_modes_locked(const struct microsdexp_dev *d, uint8_t pin)
+{
+	uint8_t slot = pin_slot(pin);
+	if (slot == 0xFF) {
+		return 0;
+	}
+	uint8_t scheme;
+	uint8_t masks[6];
+	resolve_pin_metadata(d, &scheme, masks);
+	return masks[slot];
+}
+
+static bool pin_mode_supported_locked(const struct microsdexp_dev *d, uint8_t pin,
+				      uint8_t mode)
+{
+	if (mode > MICROSDEXP_PIN_MODE_ANALOG_INPUT) {
+		return false;
+	}
+	return (pin_valid_modes_locked(d, pin) & (1U << mode)) != 0;
+}
+
+static const char *pin_name_for_slot_locked(const struct microsdexp_dev *d, uint8_t slot)
+{
+	static const char *const names_pb2_pb3[6] = {"PA5", "PB2", "PB3", "PA0", "PA1", "PA4"};
+	static const char *const names_pa6_pa7[6] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
+	if (slot >= 6) {
+		return "";
+	}
+	uint8_t scheme;
+	uint8_t masks[6];
+	resolve_pin_metadata(d, &scheme, masks);
+	return scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
+		       ? names_pa6_pa7[slot]
+		       : names_pb2_pb3[slot];
+}
+
+const char *microsdexp_pin_name(struct microsdexp_dev *dev, uint8_t pin)
+{
+	if (dev == NULL) {
+		return "";
+	}
+	uint8_t slot = pin_slot(pin);
+	if (slot == 0xFF) {
+		return "";
+	}
+	LOCK(dev);
+	const char *name = pin_name_for_slot_locked(dev, slot);
+	UNLOCK(dev);
+	return name;
+}
+
+uint8_t microsdexp_pin_valid_modes(struct microsdexp_dev *dev, uint8_t pin)
+{
+	if (dev == NULL) {
+		return 0;
+	}
+	LOCK(dev);
+	uint8_t mask = pin_valid_modes_locked(dev, pin);
+	UNLOCK(dev);
+	return mask;
+}
+
+bool microsdexp_pin_mode_supported(struct microsdexp_dev *dev, uint8_t pin, uint8_t mode)
+{
+	if (dev == NULL) {
+		return false;
+	}
+	LOCK(dev);
+	bool ok = pin_mode_supported_locked(dev, pin, mode);
+	UNLOCK(dev);
+	return ok;
 }
 
 static bool read_op_done(struct microsdexp_dev *d, uint8_t *op_done)
@@ -731,6 +868,11 @@ uint16_t microsdexp_temperature_k(struct microsdexp_dev *dev)
 uint16_t microsdexp_adc_pin(struct microsdexp_dev *dev, uint8_t pin)
 {
 	LOCK(dev);
+	if (!pin_mode_supported_locked(dev, pin, MICROSDEXP_PIN_MODE_ANALOG_INPUT)) {
+		set_error(dev, MICROSDEXP_INVALID);
+		UNLOCK(dev);
+		return 0xFFFF;
+	}
 	uint8_t cmd;
 	switch (pin) {
 	case MICROSDEXP_PIN_PA5: cmd = CMD_ADC_READ_PA5; break;
@@ -1504,7 +1646,8 @@ bool microsdexp_set_pin_mode(struct microsdexp_dev *d, uint8_t pin, uint8_t mode
 	LOCK(d);
 	uint8_t cmd = pin_mode_cmd(pin);
 	bool ok = false;
-	if (cmd == 0) {
+	if (cmd == 0 || mode > MICROSDEXP_PIN_MODE_ANALOG_INPUT ||
+	    !pin_mode_supported_locked(d, pin, mode)) {
 		set_error(d, MICROSDEXP_INVALID);
 	} else if (pin < 8 && d->pin_last_mode[pin] == mode) {
 		ok = true; // redundant apply: no bus transaction, no EEPROM churn
@@ -1524,7 +1667,7 @@ bool microsdexp_write_pin(struct microsdexp_dev *d, uint8_t pin, uint8_t value)
 	LOCK(d);
 	uint8_t cmd = pin_control_cmd(pin);
 	bool ok = false;
-	if (cmd == 0) {
+	if (cmd == 0 || pin_valid_modes_locked(d, pin) == 0) {
 		set_error(d, MICROSDEXP_INVALID);
 	} else {
 		ok = send_cmd(d, cmd, &value, 1) == 0;
@@ -1536,11 +1679,12 @@ bool microsdexp_write_pin(struct microsdexp_dev *d, uint8_t pin, uint8_t value)
 bool microsdexp_pwm_write(struct microsdexp_dev *d, uint8_t pin, uint8_t duty)
 {
 	// Control byte is passed through unchanged: 0 = off, 255 = full.
-	// PA0 has no PWM mode; the module rejects it.
+	// The capability mask rejects PA0 and six-pin PA6/PA7 before any traffic.
 	LOCK(d);
-	uint8_t cmd = pin == MICROSDEXP_PIN_PA0 ? 0 : pin_control_cmd(pin);
+	uint8_t cmd = pin_control_cmd(pin);
 	bool ok = false;
-	if (cmd == 0) {
+	if (cmd == 0 || pin == MICROSDEXP_PIN_PA0 ||
+	    !pin_mode_supported_locked(d, pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)) {
 		set_error(d, MICROSDEXP_INVALID);
 	} else {
 		ok = send_cmd(d, cmd, &duty, 1) == 0;
@@ -1554,19 +1698,6 @@ void microsdexp_save_pin_modes(struct microsdexp_dev *d)
 	LOCK(d);
 	(void)send_cmd(d, CMD_SAVE_EEPROM, NULL, 0);
 	UNLOCK(d);
-}
-
-static uint8_t pin_slot(uint8_t pin)
-{
-	switch (pin) {
-	case MICROSDEXP_PIN_PA5: return 0;
-	case MICROSDEXP_PIN_PB2: return 1;
-	case MICROSDEXP_PIN_PB3: return 2;
-	case MICROSDEXP_PIN_PA0: return 3;
-	case MICROSDEXP_PIN_PA1: return 4;
-	case MICROSDEXP_PIN_PA4: return 5;
-	default: return 0xFF;
-	}
 }
 
 bool microsdexp_read_all_pin_modes(struct microsdexp_dev *d, uint8_t modes[6])
@@ -1756,7 +1887,7 @@ bool microsdexp_format(struct microsdexp_dev *d, uint8_t mode)
 {
 	LOCK(d);
 	bool ok = false;
-	if (d->async_pending || mode > 1) {
+	if (d->async_pending || mode > 2) {
 		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return false;
@@ -1901,9 +2032,9 @@ void microsdexp_diagnostics(struct microsdexp_dev *d, char *buf, size_t len)
 		    (unsigned)(d->scl_hz / 1000UL));
 	diag_append(buf, len, &pos, "Module Clock:      %s\n",
 		    mhz != 0 ? "available" : "n/a");
-	static const char *labels[6] = {"PA5", "PB2", "PB3", "PA0", "PA1", "PA4"};
-	for (int i = 0; i < 6; i++) {
-		diag_append(buf, len, &pos, "PIN %s:           %s\n", labels[i],
+		for (int i = 0; i < 6; i++) {
+		diag_append(buf, len, &pos, "PIN %s:           %s\n",
+			    pin_name_for_slot_locked(d, (uint8_t)i),
 			    modes_ok ? pin_mode_name(modes[i]) : "n/a");
 	}
 	diag_append(buf, len, &pos, "Communication:     %s\n",
@@ -2008,7 +2139,7 @@ bool microsdexp_begin_format(struct microsdexp_dev *d, uint8_t mode,
 {
 	LOCK(d);
 	bool ok = false;
-	if (op == NULL || mode > 1 || d->async_pending) {
+	if (op == NULL || mode > 2 || d->async_pending) {
 		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return false;

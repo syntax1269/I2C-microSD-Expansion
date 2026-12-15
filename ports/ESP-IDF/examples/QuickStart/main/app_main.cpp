@@ -1,11 +1,11 @@
 // =============================================================================
 // QuickStart — write a file, then read it back
 // =============================================================================
-// What you get: turn two I²C wires into a real FAT filesystem. The module owns
+// What you get: turn two I²C wires into a real FAT16/FAT32/exFAT filesystem. The module owns
 // the SD card and the filesystem; this firmware only sends commands.
 //
 // Hardware
-//   * I²C microSD Expansion module with a FAT-formatted microSD card inserted
+//   * I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card inserted
 //   * SDA -> GPIO21, SCL -> GPIO22, GND -> GND, 3.3 V (or 5 V, never both)
 //   * 3.3 kΩ pull-ups are already fitted on the module
 //

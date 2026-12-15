@@ -12,7 +12,7 @@
 // being clamped, because a silently wrong timestamp is worse than a visible
 // error.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: the timestamp read back from the module.
 // =============================================================================
 

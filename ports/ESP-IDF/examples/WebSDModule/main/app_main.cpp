@@ -8,7 +8,7 @@
 //
 // What runs where
 //   * the ESP32 runs esp_http_server and this file's handlers;
-//   * the module owns the card and the FAT filesystem;
+//   * the module owns the card and the FAT16/FAT32/exFAT filesystem;
 //   * every handler ultimately issues one file/directory call, so the module's
 //     "one open file at a time" rule becomes "one handler at a time" - the HTTP
 //     server task serializes them for you.
@@ -18,7 +18,7 @@
 //   * leave the SSID empty to start a self-hosted access point instead, which
 //     is the fastest way to try the demo with no router.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Open the printed URL in a browser on the same network.
 //
 // Memory notes: upload and download stream through fixed static buffers

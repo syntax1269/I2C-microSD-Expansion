@@ -9,7 +9,8 @@
 
    WHAT YOU NEED
      * an Arduino board with an I2C (Wire) bus,
-     * the I2C microSD Expansion module with a FAT-formatted microSD card,
+     * the I2C microSD Expansion module with a formatted microSD card
+       (FAT16, FAT32 or exFAT),
      * four wires: SDA, SCL, GND and power (3.3 V *or* 5 V - one only).
 
    WHAT YOU WILL SEE (115200 baud, Serial Monitor)
@@ -18,7 +19,7 @@
        read back: Hello from I2C microSD Expansion!
 
    WHY THE MODULE DOES THE FILE WORK
-     The module owns the card and the FAT filesystem, so this sketch never
+     The module owns the card and the FAT16/FAT32/exFAT filesystem, so this sketch never
      includes an SD library and never talks SPI. It sends small I2C commands
      and the module does the rest - that is what keeps your sketch small and
      your pin count at two.

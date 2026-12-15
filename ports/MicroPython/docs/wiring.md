@@ -31,5 +31,8 @@ suite passes.
 SD card
 -------
 
-Use FAT16/FAT32 (or exFAT where the firmware supports it). The module mounts
-the card at boot; allow a moment before the first file operation.
+Use FAT16, FAT32 or exFAT. The module mounts the card at boot; allow a moment
+before the first file operation. If the card is unformatted or needs a rebuild,
+`format(0)` selects FAT16/FAT32 up to 32 GiB and exFAT above 32 GiB,
+`format(1)` forces FAT and `format(2)` forces exFAT (needs firmware with exFAT
+support and a card of at least 512 MiB).

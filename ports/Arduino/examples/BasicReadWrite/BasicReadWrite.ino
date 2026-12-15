@@ -9,7 +9,7 @@
      * why a read buffer can be larger than the module's own buffers.
 
    WHAT YOU NEED
-     * the module, a FAT card with at least 64 KB free, 2-wire I2C wiring,
+     * the module, a FAT16/FAT32/exFAT card with at least 64 KB free, 2-wire I2C wiring,
      * a serial console at 115200 baud.
 
    WHAT YOU WILL SEE

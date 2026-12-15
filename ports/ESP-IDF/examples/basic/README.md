@@ -8,7 +8,7 @@ streaming read, diagnostics, and both bus-ownership modes.
 - the difference between one-shot and streaming file calls
 - how to share an I²C bus your application already owns
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V (or 5 V, never both). Those are the
 classic ESP32 devkit pins and only the *default*: on a board that does not break
 them out, pass the wiring you use at build time.

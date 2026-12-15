@@ -16,7 +16,7 @@
 // the rows stay buffered, and the next flush retries them - no data is silently
 // dropped on the floor.
 //
-// Hardware: module + FAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
+// Hardware: module + FAT16/FAT32/exFAT card; SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V.
 // Expected output: a "flushed N rows" line each time a batch reaches the card.
 // =============================================================================
 

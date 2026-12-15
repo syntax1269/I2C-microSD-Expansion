@@ -151,6 +151,18 @@ struct Capabilities {
   uint16_t max_tx_block{256};
   uint32_t features_a{0};
   uint32_t features_b{0};
+  /// 0 selects PA5/PB2/PB3/PA0/PA1/PA4; 1 selects PA5/PA6/PA7/PA0/PA1/PA4.
+  uint8_t pin_name_scheme{0};
+  /// Valid mode masks in PIN_MODE_READ wire slot order. The default is the
+  /// three-pin layout used when no CAPABILITIES frame is available.
+  uint8_t pin_valid_modes[6]{0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
+
+  /// Resolved name for logical pin ID 0-5, or "?" for another ID.
+  const char *pin_name(uint8_t pin) const;
+  /// Valid mode bitmask for logical pin ID 0-5; 0 means absent.
+  uint8_t pin_mode_mask(uint8_t pin) const;
+  /// True when the pin exists and the mode is in its valid mode mask.
+  bool pin_supports_mode(uint8_t pin, uint8_t mode) const;
 };
 
 class I2CMicroSDExpansion;
@@ -206,6 +218,9 @@ class I2CMicroSDExpansion : public PollingComponent {
   /// The address discovery settled on; `0` before a module is found.
   uint8_t module_address() const { return this->found_ ? this->address_ : 0; }
   const Capabilities &capabilities() const { return this->caps_; }
+  const char *pin_name(uint8_t pin) const { return this->caps_.pin_name(pin); }
+  uint8_t pin_mode_mask(uint8_t pin) const { return this->caps_.pin_mode_mask(pin); }
+  bool pin_supports_mode(uint8_t pin, uint8_t mode) const { return this->caps_.pin_supports_mode(pin, mode); }
   uint8_t last_error() const { return this->last_error_; }
 
   // File API, safe to call from a lambda. Paths are NUL-terminated ASCII.

@@ -3,7 +3,7 @@
 **Dedicated microSD storage and peripheral expansion over a plain I²C bus.**
 
 The I²C microSD Expansion is a storage and I/O module for microcontrollers and
-single-board computers. Two signal wires carry everything: FAT file storage, up
+single-board computers. Two signal wires carry everything: FAT16, FAT32 and exFAT file storage, up
 to six extra pins and a module-side bit-bang engine. The module owns the SD card,
 the filesystem, the SPI timing and the LED-strip timing, so the host firmware
 carries none of it.
@@ -18,13 +18,17 @@ the same wire protocol, revision 2, to the same module.
 
 **microSD storage.** Create, open, read, write, append and close files; create,
 remove and traverse directories; list entries, query file size and free space;
-reformat an unformatted or exFAT card in place, with no PC involved. FAT16 and
-FAT32, buffered transfers with flow control, and committed-data semantics on
-`close()` and `sync()`.
+reformat an unformatted or unknown card in place, with no PC involved. FAT16,
+FAT32 and exFAT are supported. `FORMAT` mode `0` chooses FAT16/FAT32 on cards
+up to 32 GiB and exFAT above 32 GiB; mode `1` forces FAT; mode `2` forces exFAT.
+Buffered transfers use flow control, with committed-data semantics on `close()`
+and `sync()`.
 
-**Expansion I/O.** Six module pins addressable as digital I/O, PWM, NeoPixel and
-a plain I²C passthrough, driven from the host over the same two wires. They do
-not consume host GPIOs.
+**Expansion I/O.** Up to six module pins addressable as digital I/O, PWM, analog
+input, NeoPixel and timed bit-bang output, driven from the host over the same
+two wires. They do not consume host GPIOs. The board layout uses either
+PA5/PB2/PB3 or PA5/PA6/PA7/PA0/PA1/PA4; the `CAPABILITIES` frame reports the pin
+names and the valid modes of every pin.
 
 **Diagnostics.** Status frames, protocol error codes, a signed diagnostics block
 and a firmware version banner make the module observable from the host side
@@ -56,13 +60,13 @@ independently; the protocol revision is what they share.
 
 | Library | Language | Version | Documentation | Repository |
 |---|---|---|---|---|
-| Arduino | C++ | 0.1.63 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
-| CircuitPython | Python | 1.0.21 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
-| Qwiic Python | Python | 1.0.22 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
-| MicroPython | Python | 1.0.9 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
-| ESP-IDF | C++ | 0.1.5 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
-| Zephyr | C | 1.0.5 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
-| ESPHome | C++ | 0.1.2 | [docs/](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/tree/main/docs) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
+| Arduino | C++ | 0.1.64 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
+| CircuitPython | Python | 1.0.22 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
+| Qwiic Python | Python | 1.0.23 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
+| MicroPython | Python | 1.0.10 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
+| ESP-IDF | C++ | 0.1.6 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
+| Zephyr | C | 1.0.6 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
+| ESPHome | C++ | 0.1.3 | [docs/](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/tree/main/docs) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
 
 Install the current version of the library for your host from its package
 channel; the [compatibility matrix](compatibility.md) records the channels and

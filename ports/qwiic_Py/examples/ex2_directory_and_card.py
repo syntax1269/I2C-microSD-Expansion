@@ -16,7 +16,7 @@ WHY IT MATTERS
     (apart from mkdir/rmdir), so they are safe to keep in a startup self-test.
 
 WHAT YOU NEED
-    Module + FAT card and the usual four wires.
+    Module + FAT16/FAT32/exFAT card and the usual four wires.
 
 WHAT YOU SHOULD SEE
     A one-line card summary, confirmation that LOGS was created and removed,

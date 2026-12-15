@@ -46,7 +46,7 @@ microSDexp.close()
 ```
 
 The module is an I²C peripheral at `0x6E` (re-addressable to `0x6A`–`0x6F`)
-that owns the FAT filesystem. Two rules matter most:
+that owns the FAT16/FAT32/exFAT filesystem. Two rules matter most:
 
 1. **A command byte is discarded on STOP.** Every read must be a single
    write-then-read transaction with a repeated START. `readfrom_mem()` or an

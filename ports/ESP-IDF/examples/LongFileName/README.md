@@ -7,7 +7,7 @@ Long file names and nested directories, created one level at a time.
 - why `mkdir()` creates a single level and how to walk a path
 - reading a directory listing with `listDir()` and spotting truncation
 
-**Hardware:** I²C microSD Expansion module with a FAT-formatted microSD card;
+**Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V (or 5 V, never both). Change the pin
 constants at the top of `main/app_main.cpp` if your board is wired differently.
 

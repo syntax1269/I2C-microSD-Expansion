@@ -1,6 +1,6 @@
 # I²C microSD Expansion — Zephyr driver wiki
 
-The I²C microSD Expansion module owns the SD card and the FAT filesystem. This
+The I²C microSD Expansion module owns the SD card and the FAT16/FAT32/exFAT filesystem. This
 library is the native Zephyr host driver: plain C, configured through
 devicetree and Kconfig, with no heap use and no C++ requirement.
 

@@ -19,7 +19,7 @@ Usage::
 from machine import I2C  # noqa: F401 - re-exported for convenience
 import time
 
-__version__ = "1.0.9"
+__version__ = "1.0.10"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -66,10 +66,10 @@ CMD_PB3_CONTROL   = 0x15
 CMD_I2C_SET_ADDR  = 0x16
 CMD_TEMP_READ     = 0x17
 CMD_ADC_READ_PA5  = 0x18
-CMD_ADC_READ_PB3  = 0x19
+CMD_ADC_READ_PB3  = 0x19  # always 0xFF: no ADC read command for ID 3
 CMD_SAVEEEPROM    = 0x1A
 CMD_PIN_STATE_READ = 0x1C
-CMD_FORMAT        = 0x28
+CMD_FORMAT        = 0x28  # write: 1 B mode (0=auto, 1=force FAT, 2=force exFAT)
 CMD_REBOOT        = 0x2F
 CMD_BITBANG_SET_MODE = 0x2B
 CMD_BITBANG_BUFFER  = 0x2C
@@ -97,6 +97,12 @@ PIN_PF7 = 7  # reserved
 # Pin modes accepted by SET_MODE / reported by PIN_MODE_READ (0x1E).
 PIN_MODE_DIGITAL_OUTPUT = 0
 PIN_MODE_PWM_OUTPUT = 1
+PIN_MODE_DIGITAL_INPUT = 2
+PIN_MODE_INPUT_PULLUP = 3
+PIN_MODE_ANALOG_INPUT = 4
+# CAPABILITIES byte 23 pin label schemes.
+PIN_NAME_SCHEME_PB2_PB3 = 0
+PIN_NAME_SCHEME_PA6_PA7 = 1
 
 # ---- Bit-bang engine profiles ---------------------------------------------
 BITBANG_PROFILE_NEOPIXEL = 0x01
@@ -186,7 +192,12 @@ def _caps_crc16(data):
 
 
 class Capabilities:
-    """Parsed capability frame (bytes 0..29); the CRC at 30..31 is validated."""
+    """Parsed capability frame (bytes 0..29); the CRC at 30..31 is validated.
+
+    Bytes 23..29 carry the pin label scheme and the valid-mode mask for each
+    pin in PIN_MODE_READ wire order. Pre-extension firmware reports them as
+    zero; this object applies the protocol fallback from expansion_pin_count.
+    """
 
     def __init__(self, b):
         self.rev = b[0]
@@ -203,6 +214,52 @@ class Capabilities:
         self.max_open_files = b[20]
         self.current_storage_mode = b[21]  # 0 = file, 1 = raw block
         self.max_file_name = b[22]
+        raw = (b[24] & 0x1F, b[25] & 0x1F, b[26] & 0x1F,
+               b[27] & 0x1F, b[28] & 0x1F, b[29] & 0x1F)
+        advertised = 0
+        for mask in raw:
+            advertised |= mask
+        if not advertised:
+            if self.expansion_pin_count == 6:
+                self.pin_name_scheme = PIN_NAME_SCHEME_PA6_PA7
+                self.pin_valid_modes = _PIN_MODE_MASKS_SIX
+            else:
+                self.pin_name_scheme = PIN_NAME_SCHEME_PB2_PB3
+                self.pin_valid_modes = _PIN_MODE_MASKS_THREE
+        else:
+            self.pin_name_scheme = (b[23] if b[23] <= 1
+                                    else PIN_NAME_SCHEME_PB2_PB3)
+            masks = []
+            for i in range(6):
+                masks.append(raw[i] if i < self.expansion_pin_count else 0)
+            self.pin_valid_modes = tuple(masks)
+
+    def pin_names(self):
+        """Pin names in PIN_MODE_READ wire order (six slots)."""
+        return _PIN_MODE_NAMES_BY_SCHEME[self.pin_name_scheme]
+
+    def pin_name(self, pin_id):
+        """Resolved name of a logical pin ID, or None for an unknown ID."""
+        try:
+            slot = _PIN_MODE_READ_ORDER.index(pin_id)
+        except ValueError:
+            return None
+        return self.pin_names()[slot]
+
+    def pin_mode_mask(self, pin_id):
+        """Valid-mode mask of a logical pin ID (0 = absent or unknown)."""
+        try:
+            slot = _PIN_MODE_READ_ORDER.index(pin_id)
+        except ValueError:
+            return 0
+        return self.pin_valid_modes[slot]
+
+    def pin_supports_mode(self, pin_id, mode):
+        """True when the pin advertises ``mode`` (0..4)."""
+        if (not isinstance(mode, int) or isinstance(mode, bool)
+                or not (0 <= mode <= PIN_MODE_ANALOG_INPUT)):
+            return False
+        return bool(self.pin_mode_mask(pin_id) & (1 << mode))
 
 
 def _le16(b, off):
@@ -219,14 +276,20 @@ _PIN_IDS = (PIN_PA0, PIN_PA1, PIN_PA4, PIN_PA5, PIN_PB2, PIN_PB3)
 # Wire order of the 6-byte CMD_PIN_MODE_READ (0x1E) answer.
 _PIN_MODE_READ_ORDER = (PIN_PA5, PIN_PB2, PIN_PB3, PIN_PA0, PIN_PA1,
                         PIN_PA4)
-_PIN_MODE_NAMES = ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+_PIN_MODE_NAMES_BY_SCHEME = (
+    ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4"),
+    ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4"),
+)
 _PIN_MODE_LABELS = ("DIGITAL_OUTPUT", "PWM_OUTPUT", "DIGITAL_INPUT",
                     "INPUT_PULLUP", "ANALOG_INPUT")
 _PIN_ABSENT = 0xFF
-# PWM-capable pins. PA0 is digital-only; PB3 is threshold-only (documented).
-_PWM_PINS = frozenset((PIN_PA5, PIN_PB2, PIN_PB3, PIN_PA1, PIN_PA4))
-# Pins the bit-bang engine can drive: its workspace and profiles are wired
-# for these three only.
+# Valid-mode masks for the six-pin and three-pin layouts, and the permissive
+# baseline used when the module does not implement CAPABILITIES.
+_PIN_MODE_MASKS_SIX = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+_PIN_MODE_MASKS_THREE = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
+_PIN_MODE_MASKS_BASELINE = (0x1F, 0x1F, 0x1F, 0x0D, 0x0F, 0x1F)
+# Pins the bit-bang engine can drive: IDs 5, 2 and 3 (PA5 and the two
+# slot-dependent pins PB2/PB3 or PA6/PA7).
 _BITBANG_PINS = frozenset((PIN_PA5, PIN_PB2, PIN_PB3))
 
 _PIN_MODE_CMD = {
@@ -416,6 +479,54 @@ class I2CmicroSD:
         if not self._caps_ok and not self._query_capabilities():
             return None
         return self._caps
+
+    def _ensure_caps(self):
+        """Query capabilities once without changing the caller's error state."""
+        if self._caps_ok:
+            return self._caps
+        saved = getattr(self, "_last_error_value", MicroSDExpError.OK)
+        saved_sticky = getattr(self, "_sticky_error", None)
+        ok = self._query_capabilities()
+        self._last_error_value = saved
+        if saved_sticky is None:
+            if hasattr(self, "_sticky_error"):
+                del self._sticky_error
+        else:
+            self._sticky_error = saved_sticky
+        return self._caps if ok else None
+
+    def pin_names(self):
+        """Pin names in PIN_MODE_READ wire order for this board layout."""
+        caps = self._ensure_caps()
+        if caps is not None:
+            return caps.pin_names()
+        return _PIN_MODE_NAMES_BY_SCHEME[PIN_NAME_SCHEME_PB2_PB3]
+
+    def pin_name(self, pin_id):
+        """Resolved name of a logical pin ID, or None for an unknown ID."""
+        try:
+            slot = _PIN_MODE_READ_ORDER.index(pin_id)
+        except ValueError:
+            return None
+        return self.pin_names()[slot]
+
+    def pin_mode_mask(self, pin_id):
+        """Valid-mode bitmask for a logical pin ID (0 = absent or unknown)."""
+        try:
+            slot = _PIN_MODE_READ_ORDER.index(pin_id)
+        except ValueError:
+            return 0
+        caps = self._ensure_caps()
+        if caps is not None:
+            return caps.pin_valid_modes[slot]
+        return _PIN_MODE_MASKS_BASELINE[slot]
+
+    def pin_supports_mode(self, pin_id, mode):
+        """True when the pin advertises ``mode`` (0..4)."""
+        if (not isinstance(mode, int) or isinstance(mode, bool)
+                or not (0 <= mode <= PIN_MODE_ANALOG_INPUT)):
+            return False
+        return bool(self.pin_mode_mask(pin_id) & (1 << mode))
 
     def supports(self, bit):
         """bit < 1<<16 tests bitmap A, otherwise bitmap B (bit >> 16)."""
@@ -1078,12 +1189,13 @@ class I2CmicroSD:
         return mode
 
     def pin_modes(self):
-        """Map pin names to modes (0..4) or None when the pin is absent."""
+        """Map resolved pin names to modes (0..4) or None when absent."""
+        names = self.pin_names()
         modes = self._pin_mode_bytes()
         if modes is None:
             return {}
         out = {}
-        for name, mode in zip(_PIN_MODE_NAMES, modes):
+        for name, mode in zip(names, modes):
             if mode == _PIN_ABSENT:
                 out[name] = None
             elif mode in (0, 1, 2, 3, 4):
@@ -1115,9 +1227,14 @@ class I2CmicroSD:
         return _le16(b, 0)
 
     def adc_pin(self, pin):
-        """Raw 12-bit ADC word by logical pin ID (PA5=5, PA4=4)."""
+        """Raw 12-bit ADC word by logical pin ID (PA5=5, PA4=4).
+
+        Only PA5 and PA4 have ADC read commands. PA6 and PA7 accept analog
+        input mode on a six-pin board but have no read command in this protocol.
+        """
         commands = {PIN_PA5: CMD_ADC_READ_PA5, PIN_PA4: CMD_ADC_READ_PA4}
-        if pin not in commands:
+        if (pin not in commands
+                or not self.pin_supports_mode(pin, PIN_MODE_ANALOG_INPUT)):
             self.last_error = MicroSDExpError.INVALID
             return 0xFFFF
         b = self._read(commands[pin], 2)
@@ -1193,8 +1310,9 @@ class I2CmicroSD:
         lines.append("I2C speed:         n/a")
         hz = self.module_clock_hz()
         lines.append("Module Clock:      %s" % ("%d Hz" % hz if hz else "n/a"))
+        names = self.pin_names()
         modes = self.pin_modes()
-        for name in _PIN_MODE_NAMES:
+        for name in names:
             mode = modes.get(name)
             if mode is None:
                 label = "absent"
@@ -1254,12 +1372,14 @@ class I2CmicroSD:
     def format(self, mode=0):
         """Explicit-only format (DESTRUCTIVE; no token in this port).
 
-        ``mode`` is 0 (auto) or 1 (force FAT). Any other value, including a
-        negative one, is refused with INVALID before any bus traffic.
+        ``mode`` is 0 (auto: FAT16/FAT32 up to 32 GiB, exFAT above), 1 (force
+        FAT) or 2 (force exFAT). Any other value, including a negative one, is
+        refused with INVALID before any bus traffic.
         """
-        if not isinstance(mode, int) or isinstance(mode, bool) or mode not in (0, 1):
+        if (not isinstance(mode, int) or isinstance(mode, bool)
+                or mode not in (0, 1, 2)):
             # A negative mode used to pass ``mode > 1`` and reach the wire as
-            # 0xFF. Only the two documented modes are sent.
+            # 0xFF. Only the three documented modes are sent.
             self.last_error = MicroSDExpError.INVALID
             return False
         done_before = self._op_done_before()
@@ -1282,10 +1402,13 @@ class I2CmicroSD:
 
         Applies immediately in RAM. Modes persist to the module EEPROM only on
         an explicit :meth:`save_pin_mode`. Redundant applies are library-side
-        no-ops. An out-of-range mode is rejected with no bus transaction."""
+        no-ops. A mode the pin does not advertise is rejected with no bus
+        transaction.
+        """
         cmd = _PIN_MODE_CMD.get(pin)
         if (cmd is None or not isinstance(mode, int) or isinstance(mode, bool)
-                or not (0 <= mode < len(_PIN_MODE_LABELS))):
+                or not (0 <= mode < len(_PIN_MODE_LABELS))
+                or not self.pin_supports_mode(pin, mode)):
             self.last_error = MicroSDExpError.INVALID
             return False
         if self._pin_last_mode.get(pin) == mode:
@@ -1317,20 +1440,26 @@ class I2CmicroSD:
     def pwm_write(self, pin, duty):
         """Set PWM duty 0..255 on a pin already in PWM mode.
 
-        PA0 has no PWM; PB3 is threshold-only. PA5, PB2, PA1 and PA4 give
-        true timer PWM when present on your board variant.
+        PWM is valid only where the capability frame advertises mode 1: PA5,
+        PA1 and PA4 on the six-pin layout (PA6/PA7 have no PWM), and PA5,
+        PB2 and PB3 on the three-pin layout (PB3 is threshold-only).
         """
-        if pin not in _PWM_PINS or not (0 <= duty <= 255):
+        if (pin not in _PIN_CONTROL_CMD
+                or not self.pin_supports_mode(pin, PIN_MODE_PWM_OUTPUT)
+                or not isinstance(duty, int) or isinstance(duty, bool)
+                or not (0 <= duty <= 255)):
             self.last_error = MicroSDExpError.INVALID
             return False
         return self._write(_PIN_CONTROL_CMD[pin], bytes([duty]))
 
     def bitbang_set_mode(self, pin):
-        """Select the bit-bang engine's data pin (PA5 / PB2 / PB3).
+        """Select the bit-bang engine's data pin (ID 5, 2 or 3).
 
-        This only selects the pin; set its direction with set_pin_mode().
-        A pin the engine cannot drive is refused with INVALID and no bus
-        traffic."""
+        ID 5 is PA5; IDs 2 and 3 are PB2/PB3 on the three-pin layout and
+        PA6/PA7 on the six-pin layout. This only selects the pin; set its
+        direction with set_pin_mode(). A pin the engine cannot drive is
+        refused with INVALID and no bus traffic.
+        """
         if pin not in _BITBANG_PINS:
             self.last_error = MicroSDExpError.INVALID
             return False
@@ -1434,9 +1563,12 @@ class I2CmicroSD:
         return True
 
     def begin_format(self, mode, op):
-        """Submit FORMAT without waiting (destructive)."""
+        """Submit FORMAT without waiting (destructive).
+
+        ``mode`` is 0 (auto), 1 (force FAT) or 2 (force exFAT).
+        """
         if (not isinstance(mode, int) or isinstance(mode, bool)
-                or mode not in (0, 1) or self._async_pending):
+                or mode not in (0, 1, 2) or self._async_pending):
             self.last_error = MicroSDExpError.INVALID
             return False
         before = self.read_status()

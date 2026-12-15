@@ -2,6 +2,35 @@
 
 All notable changes to the CircuitPython host library are documented here.
 
+## [1.0.22] - 2026-12-15
+
+### Added
+
+- **FORMAT mode 2 (force exFAT).** `format()` and `begin_format()` accept
+  modes `0` (auto), `1` (force FAT) and `2` (force exFAT), and send the mode
+  byte unchanged. Other values are refused with `INVALID` before any bus
+  traffic. Mode `0` selects FAT16/FAT32 on cards up to 32 GiB and exFAT above
+  32 GiB; mode `2` forces exFAT on a card of at least 512 MiB.
+- **Per-pin capability data.** `Capabilities` now parses byte 23
+  (`pin_name_scheme`) and bytes 24..29 (`pin_valid_modes[]`) from the
+  capability frame. `pin_names()`, `pin_name()`, `pin_mode_mask()` and
+  `pin_supports_mode()` resolve the board's pin labels and valid modes. A
+  six-pin board reports the labels PA5, PA6, PA7, PA0, PA1, PA4; a three-pin
+  board reports PA5, PB2, PB3, PA0, PA1, PA4. Pre-extension frames that leave
+  bytes 23..29 zero use the documented fallback by pin count.
+
+### Changed
+
+- **Pin modes are validated against the capability frame.** `set_pin_mode()`,
+  `pwm_write()` and `adc_pin()` refuse an absent pin or a mode the pin does not
+  advertise with `INVALID` and no bus traffic. On the six-pin layout PA6 and
+  PA7 accept analog input but reject PWM; PA0 is digital only; PA1 rejects
+  analog input. `pin_modes()` keys and the pin rows of `diagnostics()` use the
+  board's reported pin names.
+- `protocol` now defines all five pin-mode constants, including
+  `MICROSDEXP_PIN_MODE_DIGITAL_INPUT`, `MICROSDEXP_PIN_MODE_INPUT_PULLUP` and
+  `MICROSDEXP_PIN_MODE_ANALOG_INPUT`.
+
 ## [1.0.21] - 2026-12-13
 
 ### Fixed

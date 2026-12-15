@@ -126,15 +126,15 @@ effective = max(base, base * 100000 / scl_hz)
 
 and below 50 kHz it is doubled; the ceiling is 120 s. The point: processing time does
 not track the bus clock, so the timeout must never shrink below the fixed floor.
-`FORMAT` uses its own 300 s budget because rebuilding a FAT table on a large card
-takes tens of seconds.
+`FORMAT` uses its own 300 s budget because rebuilding a FAT or exFAT filesystem
+on a large card takes tens of seconds.
 
 ## Abrupt recovery: what happens after the host disappears
 
 The module watches for bus silence. After **5 seconds** with no activity it:
 
 1. flushes pending bytes,
-2. closes the open file cleanly (FAT left consistent, card not busy),
+2. closes the open file cleanly (filesystem left consistent, card not busy),
 3. advances `opDone`.
 
 That means after a host crash or reset you can read STATUS, see that the op

@@ -1,11 +1,11 @@
 I2C microSD Expansion — Arduino Library
 =======================================
 
-Add FAT file storage to any Arduino board with just two I²C wires. The
-``I2C microSD Expansion`` module owns the SD card and the FAT filesystem; your
-sketch opens files, writes and reads bytes, lists directories and queries card
-health over plain ``Wire`` I²C. No FAT stack, SD driver or level shifter in your
-code.
+Add FAT16, FAT32 and exFAT file storage to any Arduino board with just two I²C
+wires. The ``I2C microSD Expansion`` module owns the SD card and the
+FAT16/FAT32/exFAT filesystem; your sketch opens files, writes and reads bytes,
+lists directories and queries card health over plain ``Wire`` I²C. No FAT/exFAT
+stack, SD driver or level shifter in your code.
 
 The host owns the bus (``Wire.begin()``), just like any other I²C device.
 
@@ -38,7 +38,7 @@ Requirements
 
 * An Arduino board with a ``Wire`` I²C bus (AVR, ATtiny85 via TinyWireM,
   ESP32, ESP8266 and RP2040 are supported).
-* An I²C microSD Expansion module with a microSD card (FAT16/FAT32, or an exFAT card the module can format in place — no PC needed).
+* An I²C microSD Expansion module with a microSD card (FAT16, FAT32 or exFAT; the module can format an unformatted or unknown card in place with mode 0 auto, mode 1 force FAT or mode 2 force exFAT — no PC needed).
 * Call ``version()`` at startup for the three-line identification banner and
   ``moduleClockHz()`` for the measured CPU clock.
 
@@ -66,6 +66,7 @@ Design notes
   from an ISR, and serialize calls if more than one task can reach the same
   instance or the bus. Per-instance state separates modules, not concurrent
   calls.
+* ``begin()`` reads the ``CAPABILITIES`` frame once. The frame reports the board's pin names and each pin's valid-mode mask; :cpp:func:`I2CmicroSD::setPinMode` and :cpp:func:`I2CmicroSD::pwmWrite` check it locally before sending a command.
 * Expansion-pin modes apply in RAM only. Call :cpp:func:`I2CmicroSD::savePINMode` once when
   your configuration is final to persist them to the module's EEPROM.
 
@@ -116,7 +117,7 @@ schedulers and ESP32 tasks.
 Timeouts scale up on slow buses and are capped at 120 s by the host.
 ``begin()`` takes ~1.5 s; ``openWrite()``/``openRead()`` may retry up to six
 times; ``write()``/``read()``/``sync()``/``close()`` can each wait tens of
-seconds; ``format()`` is destructive and can take minutes (per-wait cap 120 s).
+seconds; ``format()`` is destructive and can take minutes (it uses its own unscaled 300 s budget).
 ``bitbang*()``/``showNeoPixels()``/``savePINMode()``/``diagnostics()`` only do a
 bounded number of I²C transactions.
 

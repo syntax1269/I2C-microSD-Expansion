@@ -42,6 +42,19 @@ accepted bytes are preserved.
   supported on full firmware builds.
 - The driver rejects paths longer than 259 bytes locally before any I²C traffic.
 
+## Formatting
+
+`format(mode=0)` rebuilds the filesystem and destroys every file on the card.
+
+- `0` — automatic: FAT16/FAT32 on cards up to 32 GiB, exFAT above 32 GiB.
+- `1` — force FAT (FAT16/FAT32).
+- `2` — force exFAT; needs firmware with exFAT support and a card of at least
+  512 MiB.
+
+`format()` waits on its own 300 s budget. `begin_format(mode, op)` submits the
+same command asynchronously. Check `card_info().fat_type` afterwards (`64` means
+exFAT). Values outside 0..2 are rejected locally with `INVALID`.
+
 ## Staged updates
 
 This port has no `rename()`, so a config update cannot be a single atomic swap.

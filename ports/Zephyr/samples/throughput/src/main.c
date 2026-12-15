@@ -13,7 +13,8 @@
  *   one. The sample writes one scratch file; delete it when you are done.
  *
  * What you need
- *   - the module with a FAT-formatted card, and enough free space for the
+ *   - the module with a formatted card (FAT16, FAT32 or exFAT), and enough
+ *     free space for the
  *     test file;
  *   - a board overlay with the module node (see boards/);
  *   - for the 1 MHz result, set clock-frequency = <1000000> on the I2C bus

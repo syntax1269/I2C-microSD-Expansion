@@ -35,7 +35,7 @@ The workspace aliases the formatter/probe sector buffer, so `BITBANG_BUFFER`
 
 | Cmd | Name | Payload | Effect |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, PB2=`2`, PB3=`3` |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, ID 2=`2`, ID 3=`3` (PB2/PB3 or PA6/PA7) |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, ...data]` | Copy `len` bytes to workspace at `offset` |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | Run profile `1` (NeoPixel) or `2` (script) |
 | `0x2E` | `BITBANG_CLEAR` | none | Zero workspace and reset the length mark |

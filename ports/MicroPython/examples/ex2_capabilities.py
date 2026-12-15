@@ -4,6 +4,7 @@ WHAT YOU WILL LEARN
     * why feature detection beats guessing from a version string: a module can
       advertise exactly the commands and algorithms it implements;
     * how the two bitmaps are laid out (A = commands, B = algorithms/modes);
+    * how bytes 23..29 report pin names and each pin's valid modes;
     * the one sharp edge in supports(): bits above A15 must be tested on the
       frame directly, because the helper uses high bits for bitmap B.
 
@@ -18,6 +19,8 @@ WHAT YOU SHOULD SEE
         featuresA=0x........ featuresB=0x........
         maxPath=259 maxFileName=255 rx=128 tx=128
         pins=6 cardDetect=1 maxOpenFiles=1 storageMode=0
+        pinScheme=1 names=PA5/PA6/PA7/PA0/PA1/PA4
+        pinMasks=1F 1D 1D 0D 0F 1F
           RENAME           no
           COPY             yes
           CAPABILITIES     yes
@@ -68,6 +71,9 @@ print("maxPath=%d maxFileName=%d rx=%d tx=%d" %
 print("pins=%d cardDetect=%d maxOpenFiles=%d storageMode=%d" %
       (caps.expansion_pin_count, caps.card_detect_present,
        caps.max_open_files, caps.current_storage_mode))
+print("pinScheme=%d names=%s" %
+      (caps.pin_name_scheme, "/".join(caps.pin_names())))
+print("pinMasks=" + " ".join("%02X" % mask for mask in caps.pin_valid_modes))
 
 # --- Test named features ----------------------------------------------------
 # Bit numbers below 1<<16 address bitmap A. The same bit numbers you find in

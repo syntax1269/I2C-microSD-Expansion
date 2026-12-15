@@ -14,7 +14,7 @@
  *   Both end with the bytes committed to the card, not merely acknowledged.
  *
  * What you need
- *   - the module with a FAT-formatted card;
+ *   - the module with a formatted card (FAT16, FAT32 or exFAT);
  *   - a board overlay with the module node (see boards/).
  *
  * What you will see

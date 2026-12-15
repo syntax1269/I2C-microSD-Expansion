@@ -1,6 +1,6 @@
 # Append one CSV row to the card every 30 seconds.
 #
-# The module owns the FAT filesystem, so there is no SD driver, no SPI bus and
+# The module owns the FAT16/FAT32/exFAT filesystem, so there is no SD driver, no SPI bus and
 # no filesystem stack in the ESP32: the row is one I²C write.
 #
 # Copy this file into your ESPHome configuration folder and run:

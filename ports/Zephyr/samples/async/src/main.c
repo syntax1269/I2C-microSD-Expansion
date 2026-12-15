@@ -14,7 +14,7 @@
  *   in the same loop.
  *
  * What you need
- *   - the module with a FAT-formatted card;
+ *   - the module with a formatted card (FAT16, FAT32 or exFAT);
  *   - CONFIG_MICROSDEXP_ASYNC=y (the default);
  *   - a board overlay with the module node (see boards/).
  *

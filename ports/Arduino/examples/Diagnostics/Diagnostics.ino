@@ -8,7 +8,7 @@
      * which fields matter when something is wrong.
 
    WHAT YOU NEED
-     * the module and a FAT card ideally, but this sketch still reports
+     * the module and a FAT16/FAT32/exFAT card ideally, but this sketch still reports
        useful information with no card and even with no module answering,
      * 2-wire I2C wiring and a serial console at 115200 baud.
 
