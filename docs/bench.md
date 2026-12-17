@@ -46,7 +46,7 @@ The record covers all seven host libraries at these versions:
 | Arduino | 0.1.67 |
 | CircuitPython | 1.0.24 |
 | Qwiic Python | 1.0.25 |
-| MicroPython | 1.0.12 |
+| MicroPython | 1.0.13 |
 | ESP-IDF | 0.1.9 |
 | Zephyr | 1.0.9 |
 | ESPHome | 0.1.5 |
@@ -122,7 +122,7 @@ moves when the write commits (12), not before close (8).
 | Arduino | 0.1.67 | PASS | PASS |
 | CircuitPython | 1.0.24 | PASS | PASS |
 | Qwiic Python | 1.0.25 | PASS | PASS |
-| MicroPython | 1.0.12 | PASS | PASS |
+| MicroPython | 1.0.13 | PASS | PASS |
 | ESP-IDF | 0.1.9 | PASS | PASS |
 | Zephyr | 1.0.9 | PASS | PASS |
 | ESPHome | 0.1.5 | PASS | PASS |
@@ -140,6 +140,21 @@ The bench runner now records SEEK and TELL as the `seek-tell` test. The
 `async-256b-roundtrip` run passed 1/1, both against firmware `v19.12.00`; the
 refreshed bench record lists `seek-tell` at 1/1 and includes these runs in its
 timeline.
+
+## VFS-facade bench — 17 December 2026
+
+MicroPython 1.0.13 ran the VFS facade on the ESP32 harness against firmware
+`v19.12.00` and a card: write, append and read back (`hello world!`), `stat`,
+`statvfs`, directory create and list, file and directory remove, single-open
+`EMFILE`, missing-file `ENOENT`, read-only `EROFS`, `rename` `ENOTSUP` and the
+cached-frame raw-mode refusal all passed; the separate raw-mode guard test also
+passed with the module switched to raw mode (table above). A protocol probe on
+the same setup confirmed that `FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS` and
+`IS_DIRECTORY` are accepted while a file is open and leave an open read stream
+intact. During an open write session the two size queries report the last
+closed size (0 for a new file), and any query replaces the `STATUS.result`
+latch, so the probe's write-progress `sync()` timed out until `CLOSE_FLUSH`
+closed the file (the file was intact, 6 bytes).
 
 ## Evidence index
 

@@ -2,6 +2,20 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.13] - 2026-12-17
+
+### Fixed
+
+- **VFS read-open queries before opening the file session.** `I2CmicroSDVfs`
+  now checks `FILE_EXISTS` and `FILE_SIZE` before `OPEN_READ`, matching the
+  CircuitPython and Qwiic Python facades. A failed query raises `OSError`
+  without leaving the module's single file session open, so the next open is
+  not refused with `EMFILE`.
+- **VFS facade host tests.** `tests/test_driver.py` now covers the VFS
+  read/write/append round trip, stat/statvfs, directory operations, the
+  single-file guard, read-only and raw-mode refusals, and failed or refused
+  pre-open queries.
+
 ## [1.0.12] - 2026-12-17
 
 ### Added

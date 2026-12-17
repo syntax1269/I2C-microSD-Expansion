@@ -1030,6 +1030,137 @@ def test_blockdev_raw_mode():
     assert bd.ioctl(3) == 0
 
 
+def test_vfs_facade():
+    """VFS facade: open r/w/a, single-file guard, stat/statvfs, dirs."""
+    bus = _VfsBus()
+    sd = I2CmicroSD(bus)
+    vfs = I2CmicroSDVfs(sd)
+    vfs.mount()
+
+    with vfs.open("/DATA.TXT", "w") as f:
+        assert f.write(b"hello") == 5
+        assert f.write(" world") == 6
+        f.flush()
+        assert not f.readable() and f.writable()
+    assert vfs.stat("/DATA.TXT")[0] == 0x8000
+    assert vfs.stat("/DATA.TXT")[6] == 11
+    with vfs.open("DATA.TXT", "a") as f:
+        assert f.write(b"!") == 1
+    with vfs.open("/DATA.TXT", "rb") as f:
+        buf = bytearray(5)
+        assert f.readinto(buf) == 5 and bytes(buf) == b"hello"
+        assert f.read() == b" world!"
+    assert "DATA.TXT" in vfs.listdir("/")
+    entries = list(vfs.ilistdir("/"))
+    assert any(e[0] == "DATA.TXT" and e[1] == 0x8000 and e[3] == 12
+               for e in entries), entries
+
+    # One open file at a time, matching the firmware session limit.
+    holder = vfs.open("/DATA.TXT", "r")
+    try:
+        vfs.open("/DATA.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 24
+    else:
+        raise AssertionError("second open did not raise EMFILE")
+    holder.close()
+
+    # Directories and missing paths.
+    vfs.mkdir("/DIR")
+    assert vfs.stat("/DIR")[0] == 0x4000
+    vfs.rmdir("/DIR")
+    with vfs.open("/TMP.TXT", "w") as f:
+        f.write(b"x")
+    vfs.remove("/TMP.TXT")
+    try:
+        vfs.stat("/TMP.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 2
+    else:
+        raise AssertionError("removed file still exists")
+    try:
+        vfs.open("/MISSING.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 2
+    else:
+        raise AssertionError("missing file did not raise ENOENT")
+
+    # statvfs: free blocks from CARD_INFO and f_namemax from byte 22.
+    st = vfs.statvfs("/")
+    assert len(st) == 10 and st[0] == 512 and st[2] > 0 and st[3] > 0 and st[9] == 255, st
+
+    # rename is deliberately unsupported until firmware rename exists.
+    try:
+        vfs.rename("/DATA.TXT", "/NEW.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 95
+    else:
+        raise AssertionError("rename did not raise ENOTSUP")
+
+    # Read-only mount refuses a write open before any bus traffic.
+    vfs.mount(readonly=True)
+    try:
+        vfs.open("/DATA.TXT", "w")
+    except OSError as exc:
+        assert exc.args[0] == 30
+    else:
+        raise AssertionError("read-only open did not raise EROFS")
+    vfs.mount()
+
+    # Raw mode guard when a capability frame is cached.
+    class _Caps:
+        current_storage_mode = 1
+        max_file_name = 255
+    sd._caps = _Caps()
+    try:
+        vfs.open("/DATA.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 22
+    else:
+        raise AssertionError("raw mode did not raise EINVAL")
+    vfs.umount()
+
+
+def test_vfs_read_open_does_not_query_while_open():
+    """Read-open succeeds even if the module refuses queries mid-session."""
+    bus = _VfsBus(files={"/DATA.TXT": b"hello"},
+                  refuse_queries_while_open=True)
+    sd = I2CmicroSD(bus)
+    vfs = I2CmicroSDVfs(sd)
+    vfs.mount()
+    with vfs.open("/DATA.TXT", "r") as f:
+        assert f.read() == b"hello"
+    assert not sd.file_open and not vfs._file_in_use
+    with vfs.open("/DATA.TXT", "rb") as f:
+        buf = bytearray(5)
+        assert f.readinto(buf) == 5 and bytes(buf) == b"hello"
+    assert not sd.file_open and not vfs._file_in_use
+    vfs.umount()
+
+
+def test_vfs_read_open_query_failure_leaves_no_session():
+    """A failed pre-open query raises EIO and does not lock the facade."""
+    for fail_cmd in (i2c_microsd.CMD_FILE_EXISTS, CMD_FILE_SIZE):
+        bus = _VfsBus(files={"/DATA.TXT": b"hello"})
+        bus.nack_cmds = [fail_cmd]
+        sd = I2CmicroSD(bus)
+        vfs = I2CmicroSDVfs(sd)
+        vfs.mount()
+        try:
+            vfs.open("/DATA.TXT", "r")
+        except OSError as exc:
+            assert exc.args[0] == 5, exc.args
+        else:
+            raise AssertionError("failed query did not raise EIO")
+        assert not sd.file_open and not vfs._file_in_use
+        assert bus.files["/DATA.TXT"] == b"hello"
+        assert not any(w[0] == i2c_microsd.CMD_OPEN_READ for w in bus.writes), bus.writes
+        with vfs.open("/DATA.TXT", "r") as f:
+            assert f.read() == b"hello"
+        assert not sd.file_open and not vfs._file_in_use
+        vfs.umount()
+
+
 def test_vfs_raw_mode_guard():
     """The VFS facade refuses mount/open while the module is in raw mode."""
     bus = _FakeBus(status_seq=[_status_frame()])
@@ -1224,6 +1355,124 @@ class _SeekBus:
             self.size64_snapshot = size.to_bytes(8, "little")
             self._finish(0)
         return len(data)
+
+
+class _VfsBus(_SeekBus):
+    """Stateful fake module for the VFS facade tests.
+
+    Adds the legacy one-shot queries, directory commands, LIST_DIR stream and
+    CARD_INFO to ``_SeekBus``. ``refuse_queries_while_open`` models a module
+    that rejects one-shot queries while a file session is open.
+    """
+
+    def __init__(self, files=None, refuse_queries_while_open=False, **kwargs):
+        super().__init__(files=files, **kwargs)
+        self.dirs = set()
+        self.filename = ""
+        self.list_active = False
+        self.list_payload = b""
+        self.list_pos = 0
+        self.refuse_queries_while_open = refuse_queries_while_open
+
+    @staticmethod
+    def _parent(path):
+        i = path.rfind("/")
+        return path[:i] if i > 0 else "/"
+
+    def _build_list(self, path):
+        base = path if path else "/"
+        out = bytearray()
+        for name, data in self.files.items():
+            if self._parent(name) == base:
+                out += b"F" + name.rsplit("/", 1)[1].encode() + b"\x00"
+                out += len(data).to_bytes(4, "little")
+        for d in self.dirs:
+            if self._parent(d) == base:
+                out += b"D" + d.rsplit("/", 1)[1].encode() + b"\x00"
+                out += (0).to_bytes(4, "little")
+        out += b"\xff"
+        return bytes(out)
+
+    def readfrom_mem(self, addr, cmd, n, addrsize=8):
+        if self.list_active:
+            if cmd == CMD_STATUS:
+                left = len(self.list_payload) - self.list_pos
+                state = (i2c_microsd.ST_TX_READY if left > 0
+                         else i2c_microsd.ST_COMPLETE)
+                return _status_frame(op_done=self.op_done, state=state,
+                                     error=self.error, rx_free=512,
+                                     tx_avail=left, result=self.result)[:n]
+            if cmd == CMD_READ:
+                out = self.list_payload[self.list_pos:self.list_pos + n]
+                self.list_pos += len(out)
+                if self.list_pos >= len(self.list_payload):
+                    self.list_active = False
+                return out
+        if cmd == i2c_microsd.CMD_CARD_INFO:
+            return _card_info_bytes()[:n]
+        return super().readfrom_mem(addr, cmd, n, addrsize=addrsize)
+
+    def writeto(self, addr, data, stop=True):
+        if not data:
+            return super().writeto(addr, data, stop)
+        cmd = data[0]
+        if cmd in self.nack_cmds:
+            self.nack_cmds.remove(cmd)
+            raise OSError(5, "NACK injected")
+        if cmd == i2c_microsd.CMD_FILENAME:
+            self.writes.append(bytes(data))
+            self.filename = bytes(data[1:]).split(b"\x00")[0].decode()
+            return len(data)
+        if cmd in (CMD_FILE_SIZE, i2c_microsd.CMD_FILE_EXISTS,
+                   i2c_microsd.CMD_IS_DIRECTORY):
+            self.writes.append(bytes(data))
+            if self.refuse_queries_while_open and self.file_open:
+                self._finish(i2c_microsd.ST_ERR_INVALID)
+                return len(data)
+            path = self.filename
+            if cmd == CMD_FILE_SIZE:
+                self.result = len(self.files.get(path, b""))
+            elif cmd == i2c_microsd.CMD_FILE_EXISTS:
+                self.result = 1 if (path in self.files or path in self.dirs
+                                    or path == "/") else 0
+            else:
+                self.result = 1 if (path in self.dirs or path == "/") else 0
+            self._finish(0)
+            return len(data)
+        if cmd == CMD_LIST_DIR:
+            self.writes.append(bytes(data))
+            self.list_payload = self._build_list(self.filename)
+            self.list_pos = 0
+            self.list_active = True
+            self._finish(0)
+            return len(data)
+        if cmd == CMD_MAKE_DIR:
+            self.writes.append(bytes(data))
+            if self.filename:
+                self.dirs.add(self.filename)
+            self._finish(0)
+            return len(data)
+        if cmd == i2c_microsd.CMD_REMOVE_DIR:
+            self.writes.append(bytes(data))
+            self.dirs.discard(self.filename)
+            self._finish(0)
+            return len(data)
+        if cmd == i2c_microsd.CMD_REMOVE_FILE:
+            self.writes.append(bytes(data))
+            if self.filename in self.files:
+                del self.files[self.filename]
+                self._finish(0)
+            else:
+                self._finish(ST_ERR_CARD)
+            return len(data)
+        if cmd == i2c_microsd.CMD_APPEND_FILE:
+            self.writes.append(bytes(data))
+            chunk = bytes(data[1:])
+            self.files.setdefault(self.filename, bytearray()).extend(chunk)
+            self.result += len(chunk)
+            self._finish(0)
+            return len(data)
+        return super().writeto(addr, data, stop)
 
 
 def test_le64_helper():

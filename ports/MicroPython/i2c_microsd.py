@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.12"
+__version__ = "1.0.13"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -2719,24 +2719,24 @@ class I2CmicroSDVfs:
         self._check_file_mode()
         p = self._norm(path)
         read_size = None
+        if m[0] == "r" and p != "/":
+            ok, exists = self.dev.exists_checked(p)
+            if not ok:
+                self._raise_io_error()
+            if not exists:
+                raise OSError(_VFS_ENOENT)
+            ok, read_size = self.dev.file_size_checked(p)
+            if not ok:
+                self._raise_io_error()
         if m[0] == "r":
             inner = self.dev.open_read(p)
-            if not inner:
-                ok, exists = self.dev.exists_checked(p)
-                if ok and not exists:
-                    raise OSError(_VFS_ENOENT)
-                if not ok:
-                    self._raise_io_error()
-                raise OSError(_VFS_ENOENT)
-            if p != "/":
-                ok, read_size = self.dev.file_size_checked(p)
-                if not ok:
-                    self._raise_io_error()
         elif m[0] == "w":
             inner = self.dev.open_write(p)
         else:
             inner = self.dev.open_append(p)
         if not inner:
+            if m[0] == "r":
+                raise OSError(_VFS_ENOENT)
             self._raise_io_error()
         self._file_in_use = True
         self._open_kind = m[0]

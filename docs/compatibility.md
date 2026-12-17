@@ -18,7 +18,7 @@ tier:
 | Arduino | C++ | 0.1.67 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.24 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.25 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.12 | Python package |
+| MicroPython | Python | 1.0.13 | Python package |
 | ESP-IDF | C++ | 0.1.9 | ESP Component Registry |
 | Zephyr | C | 1.0.9 | Zephyr module |
 | ESPHome | C++ | 0.1.5 | ESPHome external component |

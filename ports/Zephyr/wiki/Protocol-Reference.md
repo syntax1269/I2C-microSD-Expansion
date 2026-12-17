@@ -301,6 +301,14 @@ open or not, and returns `0` for a missing file (the same convention as
 through `STATUS.result`; `0x3F` is authoritative and the only size query that
 reports files at or above 4 GiB.
 
+**Queries with an open session.** `FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS` and
+`IS_DIRECTORY` are legal while a file is open and leave the session, cursor and
+read stream unchanged. They still replace the sticky `STATUS.result` latch, so
+write-progress polling (`result >= baseline + bytes`) is not reliable until a
+queued operation such as `CLOSE_FLUSH` clears the latch; a size query of a file
+open for writing also reports its last closed size (0 for a new file) until
+`CLOSE_FLUSH`.
+
 **Cursor lifetime.** One cursor belongs to the module's active file: set to 0
 by `OPEN_WRITE`, `OPEN_READ`, `OPEN_RDWR` on a new path and `FORMAT`; restored
 (clamped to file size) by `OPEN_RDWR` on the same path; preserved by
