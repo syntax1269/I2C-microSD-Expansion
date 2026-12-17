@@ -30,7 +30,8 @@ enum microsdexp_error {
 	MICROSDEXP_OVERFLOW,
 	MICROSDEXP_TIMEOUT,
 	MICROSDEXP_NO_CARD,
-	MICROSDEXP_UNSUPPORTED
+	MICROSDEXP_UNSUPPORTED,
+	MICROSDEXP_WRONG_MODE      /* cached capability mode is raw block mode */
 };
 
 // ---- Wire snapshots (parsed byte-by-byte; no packed structs) --------------

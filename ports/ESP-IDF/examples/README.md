@@ -28,6 +28,7 @@ idf.py build flash monitor
 |---|---|
 | [`BasicReadWrite`](BasicReadWrite/) | Verified 64 KB round trip with CRC-32 |
 | [`FileSizeCheck`](FileSizeCheck/) | Query the size, then read exactly that many bytes |
+| [`FilePosition`](FilePosition/) | Seek, tell, resume-open, 64-bit size and the storage-mode check |
 | [`OneShotFiles`](OneShotFiles/) | `writeText` / `appendText` / `appendFile` helpers |
 | [`CheckedQueries`](CheckedQueries/) | Checked `exists` / `fileSize` / `isDirectory` |
 | [`LongFileName`](LongFileName/) | Long names and nested directories |

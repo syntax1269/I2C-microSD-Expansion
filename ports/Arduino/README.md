@@ -627,6 +627,7 @@ define has to reach `I2C_microSD_Expansion.cpp` and
 | `OneShotFiles` | `writeText` / `appendText` / `appendFile` — no manual close |
 | `BasicReadWrite` | 64 KB round trip with CRC32 verification |
 | `FileSizeCheck` | Query size and read exactly that many bytes |
+| `FilePosition` | `openReadWrite` / `seek` / `tell` / `position` / `fileSize64` and the storage-mode check |
 | `LongFileName` | Long filenames and nested directories |
 | `AbruptRecovery` | Recover after an interrupted write, plus a directory/FAT metadata check and power-cut matrix |
 | `NeoPixelBlit` | WS2812B strip via the bit-bang engine |

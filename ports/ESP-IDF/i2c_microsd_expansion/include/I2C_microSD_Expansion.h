@@ -31,7 +31,8 @@ typedef enum {
   MICROSDEXP_OVERFLOW,        // module RX buffers full
   MICROSDEXP_TIMEOUT,         // Operation timed out
   MICROSDEXP_NO_CARD,         // No card inserted
-  MICROSDEXP_UNSUPPORTED      // Module does not implement the command
+  MICROSDEXP_UNSUPPORTED,     // Module does not implement the command
+  MICROSDEXP_WRONG_MODE       // Cached capability mode does not permit this operation
 } MicroSDExpError;
 
 // ---- Capability discovery ------------------------------------------------
@@ -395,6 +396,9 @@ class I2CmicroSD {
   bool submitOpenCmd(uint8_t cmd, const char *path, MicroSDExpOp &op, uint8_t kind);
   bool _asyncPending;
 #endif
+  // True when the cached capability frame does not report raw block mode.
+  // Sets MICROSDEXP_WRONG_MODE and returns false otherwise; no bus traffic.
+  bool fileModeAllowed();
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
   uint8_t  _addr;

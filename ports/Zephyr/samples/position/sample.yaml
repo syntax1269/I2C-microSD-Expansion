@@ -1,0 +1,5 @@
+sample:
+  name: position
+tests:
+  sample.position:
+    depends_on: i2c

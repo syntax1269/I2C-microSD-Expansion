@@ -654,6 +654,7 @@ bool I2CmicroSD::submitFilename(const char *path) {
 // Legacy sync op: doneBefore -> 0x01 -> cmd ->
 // waitForOpComplete -> STATUS.result latch read after completion.
 int I2CmicroSD::legacyOp(uint8_t cmd, const char *path, uint32_t *resultOut) {
+  if (!fileModeAllowed()) { if (resultOut) *resultOut = 0; return -2; }
   uint8_t doneBefore = 0;
   if (!readOpDone(doneBefore)) { if (resultOut) *resultOut = 0; return 102; }
   if (!submitFilename(path)) return 100;
@@ -676,8 +677,20 @@ int I2CmicroSD::legacyOp(uint8_t cmd, const char *path, uint32_t *resultOut) {
   return err;
 }
 
+// False when the cached capability frame reports raw block mode (byte 21 != 0).
+// File-tier calls then fail with WRONG_MODE before any bus traffic; builds
+// without a capability frame keep their old behaviour.
+bool I2CmicroSD::fileModeAllowed() {
+  if (_capsOk && _caps.currentStorageMode != 0) {
+    _lastError = MICROSDEXP_WRONG_MODE;
+    return false;
+  }
+  return true;
+}
+
 #ifndef I2CSDMODULE_MINIMAL
 bool I2CmicroSD::housekeepingAllowed() {
+  if (!fileModeAllowed()) return false;
   if (_fileOpen) {
     _lastError = MICROSDEXP_INVALID;  // one handle at a time: close first
     return false;
@@ -712,6 +725,7 @@ bool I2CmicroSD::remove(const char *path) {
 
 bool I2CmicroSD::exists(const char *path, bool *out) {
   if (out) *out = false;
+  if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
   if (legacyOp(MICROSDEXP_CMD_FILE_EXISTS, path, &res) != 0) return false;
@@ -727,6 +741,7 @@ bool I2CmicroSD::exists(const char *path) {
 
 bool I2CmicroSD::isDirectory(const char *path, bool *out) {
   if (out) *out = false;
+  if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
   if (legacyOp(MICROSDEXP_CMD_IS_DIRECTORY, path, &res) != 0) return false;
@@ -742,6 +757,7 @@ bool I2CmicroSD::isDirectory(const char *path) {
 
 bool I2CmicroSD::fileSize(const char *path, uint32_t *out) {
   if (out) *out = 0;
+  if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
   if (legacyOp(MICROSDEXP_CMD_FILE_SIZE, path, &res) != 0) return false;
@@ -759,6 +775,7 @@ uint32_t I2CmicroSD::fileSize(const char *path) {
 // after opDone advances, the command byte alone is read as 8 B LE.
 bool I2CmicroSD::fileSize64(const char *path, uint64_t *out) {
   if (out) *out = 0;
+  if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   if (_capsOk && !supports(MICROSDEXP_CAP_SEEK)) {
     _lastError = MICROSDEXP_UNSUPPORTED;
@@ -813,6 +830,7 @@ uint64_t I2CmicroSD::fileSize64(const char *path) {
 // the seek. Origin 0 (start) only. A successful seek clears the host's primed
 // read flag so the next read() starts a fresh stream at the new offset.
 bool I2CmicroSD::seek(uint64_t offset, uint8_t origin) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -866,6 +884,7 @@ bool I2CmicroSD::tell(uint64_t *cursor) {
     _lastError = MICROSDEXP_INVALID;
     return false;
   }
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -892,6 +911,7 @@ bool I2CmicroSD::tell(uint64_t *cursor) {
 }
 
 uint64_t I2CmicroSD::position() {
+  if (!fileModeAllowed()) return 0;
   if (_cursorValid && (uint32_t)(millis() - _cursorAtMs) <= 5000UL) {
     return _cursorPos;
   }
@@ -1197,6 +1217,7 @@ void I2CmicroSD::reboot() {
 }
 
 bool I2CmicroSD::format(uint8_t mode) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -1227,6 +1248,7 @@ bool I2CmicroSD::format(uint8_t mode) {
 // completes at stream start (like READ_FILE); drained via STATUS.txAvail +
 // 0x23 repeated-START. Names capped at 63 chars (DirEntry.name[64]).
 uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
+  if (!fileModeAllowed()) return 0;
   if (!validPath(path) || !out || outCap == 0) {
     if (!path) _lastError = MICROSDEXP_INVALID;
     return 0;
@@ -1577,6 +1599,7 @@ bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty) {
 }
 
 bool I2CmicroSD::openAppend(const char *path) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -1602,6 +1625,7 @@ bool I2CmicroSD::openAppend(const char *path) {
 
 // One legacy append chunk: 0x01 path + 0x04 + payload (≤64 B), atomic.
 bool I2CmicroSD::appendChunk(const uint8_t *data, size_t len) {
+  if (!fileModeAllowed()) return false;
   uint8_t doneBefore = 0;
   if (!readOpDone(doneBefore)) return false;
   if (!submitFilename(_appendPath)) return false;
@@ -1616,6 +1640,7 @@ bool I2CmicroSD::appendChunk(const uint8_t *data, size_t len) {
 }
 
 bool I2CmicroSD::openWrite(const char *path) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -1668,6 +1693,7 @@ bool I2CmicroSD::openWrite(const char *path) {
 }
 
 bool I2CmicroSD::openRead(const char *path) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -1723,6 +1749,7 @@ bool I2CmicroSD::openRead(const char *path) {
 // the module's preserved cursor (clamped to the file size). Reads are primed
 // lazily by the first read(), so seek() may run right after the open.
 bool I2CmicroSD::openReadWrite(const char *path) {
+  if (!fileModeAllowed()) return false;
 #if !I2CMICROSD_NO_ASYNC
   if (_asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
 #endif
@@ -2335,6 +2362,7 @@ void I2CmicroSD::resetAsyncState() {
 
 bool I2CmicroSD::submitOpenCmd(uint8_t cmd, const char *path,
                                MicroSDExpOp &op, uint8_t kind) {
+  if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   if (_asyncPending) return false;
   uint8_t db = 0;
@@ -2391,6 +2419,7 @@ bool I2CmicroSD::beginClose(MicroSDExpOp &op) {
 }
 
 bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
+  if (!fileModeAllowed()) return false;
   if (mode > 2 || _asyncPending) { _lastError = MICROSDEXP_INVALID; return false; }
   uint8_t db = 0;
   if (!readOpDone(db)) return false;
@@ -2403,6 +2432,7 @@ bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
 }
 
 bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op) {
+  if (!fileModeAllowed()) return false;
   if (_asyncPending) return false;
   uint8_t db = 0;
   if (!readOpDone(db)) return false;

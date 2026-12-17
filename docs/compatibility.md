@@ -5,13 +5,13 @@ only in host language, package layout and API naming.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.65 | Arduino Library Manager |
+| Arduino | C++ | 0.1.66 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.24 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.25 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.12 | Python package |
-| ESP-IDF | C++ | 0.1.7 | ESP Component Registry |
-| Zephyr | C | 1.0.7 | Zephyr module |
-| ESPHome | C++ | 0.1.4 | ESPHome external component |
+| ESP-IDF | C++ | 0.1.8 | ESP Component Registry |
+| Zephyr | C | 1.0.8 | Zephyr module |
+| ESPHome | C++ | 0.1.5 | ESPHome external component |
 
 ## Protocol
 
@@ -76,7 +76,11 @@ it is active. The MicroPython, CircuitPython and Qwiic Python libraries expose
 it through `set_block_mode()` / `raw_read_sector()` / `raw_write_sector()` and
 `I2CSDBlockDev`. While raw mode is active the module file API is disabled
 (`WRONG_MODE`) and the host owns the card; only one side owns the filesystem at
-a time. Never use the module file API and a host-mounted filesystem
+a time. The Arduino, ESP-IDF, Zephyr and ESPHome ports have no raw-sector calls;
+instead, when the cached capability frame reports raw mode they refuse every
+file, directory, query, format and positioning call locally (error code `11`,
+`MICROSDEXP_WRONG_MODE` / `ERR_WRONG_MODE`) before any bus traffic. A frame
+that is absent (older firmware) keeps their old behaviour. Never use the module file API and a host-mounted filesystem
 concurrently. A host must re-read capability byte 21 after a switch and restore
 file mode (`set_block_mode(0)`) only after unmounting and syncing any host
 filesystem, or when none was mounted. Do not switch while a host filesystem is

@@ -8,23 +8,28 @@ product summary, not a release log.
 
 | Measure | Result |
 |---|---|
-| Test executions | 2,753 |
-| Passed | 2,670 |
-| Failed, kept in the record | 83 |
-| Lifetime pass rate | 97.0% |
-| Full-suite runs (25 or more tests) | 57 |
+| Bench runs | 944 (664 structured runs + 280 log-only runs) |
+| Test executions | 5,569 |
+| Passed | 5,326 |
+| Failed, kept in the record | 243 |
+| Lifetime pass rate | 95.6% |
+| Full-suite runs (25 or more tests) | 95 |
 | Full-suite pass rate | 99.7% |
-| Latest full run | 28 / 28 |
-| Last 12 full-suite runs (current release) | 100% |
+| Latest full run | 31 / 31 (17 December 2026, firmware v19.11.00) |
+| Last 12 full-suite runs | 361 / 363 (99.4%) |
+| Latest full-run firmware | v19.11.00 (91 builds in the record) |
+| Peak write / read | 54.8 / 50.7 KB/s |
 | Host-suite checks | 125, zero failures |
 | Board-matrix cells | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
 
 A run is one execution of a named suite. A test passes only when its assertion
 holds. A full-suite run has 25 or more tests. A failed test stays in the record;
-the lifetime rate includes the early exploratory runs. The last 12 full-suite
-runs of the current release finished with no failures; the latest full run is
-28 / 28. The full record is the project's validation report; this page keeps the
-headline figures.
+the lifetime rate includes the early exploratory runs. Of the 944 bench runs,
+664 carry structured per-test results and 280 are log-only transcripts recovered
+from their result-summary block. The latest full-suite run passed 31 of 31 tests
+on firmware v19.11.00; the last 12 full-suite runs passed 361 of 363 tests. The
+full record is the project's validation report; this page keeps the headline
+figures.
 
 The board matrix counts one result per library per board. A halted cell is a
 combination with no runtime on that board, such as CircuitPython on a board
@@ -38,19 +43,19 @@ The record covers all seven host libraries at these versions:
 
 | Library | Version |
 |---|---|
-| Arduino | 0.1.59 |
-| CircuitPython | 1.0.20 |
-| Qwiic Python | 1.0.21 |
-| MicroPython | 1.0.8 |
-| ESP-IDF | 0.1.4 |
-| Zephyr | 1.0.4 |
-| ESPHome | 0.1.2 |
+| Arduino | 0.1.66 |
+| CircuitPython | 1.0.24 |
+| Qwiic Python | 1.0.25 |
+| MicroPython | 1.0.12 |
+| ESP-IDF | 0.1.8 |
+| Zephyr | 1.0.8 |
+| ESPHome | 0.1.5 |
 
-Versions released after this table have not yet been through the bench. The
-table names the last set that was: releases after it are covered by their own
-port test suites, which is a compile and mock gate, not hardware evidence, until
-a bench run adds them here. Five of the newer releases have such a run; see the
-wave bench below.
+Every version in this table was checked on the ESP32 harness on
+17 December 2026 with its file-position example and its wrong-mode guard test,
+against firmware `v19.12.00`; see the file-position bench below. The wave bench
+of 13 December 2026 covers the 0.1.60+ wave at the versions listed in that
+section.
 
 ## Wave bench — the 0.1.60+ wave
 
@@ -86,7 +91,8 @@ wrote `/zephyr.txt`, appended a second line, read the 30 bytes back, confirmed
 the file exists, and printed the diagnostics report that ends
 `Communication: OK`. The overlay for that board runs the bus at 100 kHz, which
 is the speed the report prints. ESPHome did not change in this wave, so the
-version table above still covers it at 0.1.2.
+version table above still covers it at 0.1.5, checked with the file-position
+bench below.
 
 One line in the Zephyr log comes from the platform, not from this library, and
 the page states it rather than hiding it. At every boot the Zephyr image logs
@@ -98,6 +104,41 @@ and booted on this board and the line stayed, and `CONFIG_FLASH_SIZE` is not
 overridable from a sample fragment (the build kept 8388608). The sample itself
 lives inside the first 1 MB, so the clamp does not reach it. Read the Zephyr row
 as a health run on a 4 MB part whose upper 2 MB Zephyr does not address.
+
+## File-position bench — 17 December 2026
+
+All seven host libraries were tested on the ESP32 harness with the
+module at `v19.12.00` and a FAT card. Each port ran its new file-position
+example: write a 16-byte file, reopen it read/write, seek to offset 8, write
+4 bytes, close, ask TELL for the cursor, read at offsets 8 and 12, check the
+size and confirm the whole file (`01234567LATECDEF`). The example prints the
+cursor after close because TELL returns the worker's cursor snapshot, which
+moves when the write commits (12), not before close (8).
+
+| Library | Version | File-position example | Raw-mode guard |
+|---|---|---|---|
+| Arduino | 0.1.66 | PASS | PASS |
+| CircuitPython | 1.0.24 | PASS | PASS |
+| Qwiic Python | 1.0.25 | PASS | PASS |
+| MicroPython | 1.0.12 | PASS | PASS |
+| ESP-IDF | 0.1.8 | PASS | PASS |
+| Zephyr | 1.0.8 | PASS | PASS |
+| ESPHome | 0.1.5 | PASS | PASS |
+
+The raw-mode guard test put the module in raw mode (`BLOCK_MODE 1`,
+capability frame `mode=1`) and called file operations from each port. Every
+port refused them with `WRONG_MODE` (11); the Arduino, ESP-IDF, Zephyr and
+ESPHome ports now do this locally from the cached capability frame before any
+bus traffic. The module was returned to file mode (`BLOCK_MODE 0`) afterwards.
+The ESPHome example was compiled with ESPHome 2026.12.1 against ESP-IDF 6.1.1
+and flashed to the harness.
+
+The bench runner was also updated in v4: `bench_test-v4.py` carries the
+`seek-tell` test, and `generate_bench_report.py` ingests v4 result files. The
+17 December `capability-frame` + `seek-tell` run passed 2/2 and the
+`async-256b-roundtrip` run passed 1/1 (`Scripts/bench-test-20261217-124843`
+and `-124852` in the bench archive); the refreshed report lists `seek-tell` at
+1/1 and the v4 runs in its timeline.
 
 ## Evidence index
 

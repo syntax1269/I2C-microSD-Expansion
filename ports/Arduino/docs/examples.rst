@@ -75,6 +75,19 @@ Query the size the module reports, then read the file without guessing.
     :language: cpp
     :linenos:
 
+FilePosition — seek, tell, resume-open and 64-bit size
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Open without truncating, seek to an offset, overwrite in place, ask the module
+for the cursor and read the 64-bit size. Also checks capability byte 21;
+raw storage mode makes every file call fail with ``MICROSDEXP_WRONG_MODE`` (11)
+before bus traffic.
+
+.. literalinclude:: ../examples/FilePosition/FilePosition.ino
+    :caption: examples/FilePosition/FilePosition.ino
+    :language: cpp
+    :linenos:
+
 LongFileName — long names and nested folders
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

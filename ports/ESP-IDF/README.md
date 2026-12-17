@@ -378,6 +378,7 @@ Every example is a standalone project under [`examples/`](examples/).
 | `basic` | Guided tour: identity, capabilities, diagnostics, bus modes |
 | `BasicReadWrite` | 64 KB round trip with CRC-32 |
 | `FileSizeCheck` | Query size, read exactly that many bytes |
+| `FilePosition` | `openReadWrite` / `seek` / `tell` / `position` / `fileSize64` and the storage-mode check |
 | `OneShotFiles` | `writeText` / `appendText` / `appendFile` |
 | `CheckedQueries` | Checked query overloads |
 | `LongFileName` | Long names and nested directories |

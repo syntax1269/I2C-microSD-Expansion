@@ -46,6 +46,19 @@ listing. Shows the durability rules: `sync` and `close` wait for the card.
    :language: c
    :linenos:
 
+File positioning
+----------------
+
+Open without truncating, seek to an offset, overwrite in place, ask the module
+for the cursor and read the 64-bit size. The sample checks capability byte 21
+first: in raw mode the file API refuses with ``MICROSDEXP_WRONG_MODE`` before
+any bus traffic.
+
+.. literalinclude:: ../samples/position/src/main.c
+   :caption: samples/position/src/main.c
+   :language: c
+   :linenos:
+
 Non-blocking writes
 -------------------
 

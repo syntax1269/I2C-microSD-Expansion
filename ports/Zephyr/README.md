@@ -478,6 +478,7 @@ exception: it uses its own long, unscaled budget.
 | `quickstart` | Probe, banner, write/append/read, size and diagnostics — start here |
 | `basic` | STATUS frame, capabilities and a full diagnostics report |
 | `files` | One-shot and streaming I/O, size query, directory listing |
+| `position` | Seek, tell, resume-open, 64-bit size and the storage-mode check |
 | `async` | Submit/poll open, write, close and read |
 | `capabilities` | Capability frame, feature bits, card info, pin modes, temperature |
 | `clock` | Set and read the module RTC, read the measured clock |

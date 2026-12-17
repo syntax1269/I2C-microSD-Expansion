@@ -250,6 +250,7 @@ needs exFAT support (CAPABILITIES bitmap B bit 24) and a card of at least
 | [`examples/address-change/`](examples/address-change/) | Move the module from `0x6E` to `0x6B` and back from ESPHome, with a live address entity and the Home Assistant service form |
 | [`examples/data-logger/`](examples/data-logger/) | Append one CSV row per interval, check the result, publish the last write state |
 | [`examples/file-manager/`](examples/file-manager/) | Write, append, read, check and delete a file from text entities and buttons |
+| [`examples/file-position/`](examples/file-position/) | Seek, tell, resume-open, 64-bit size and the storage-mode check from a button |
 | [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PA5 and a heartbeat output on logical pin 2 (PB2 or PA6), with the pin modes written once |
 | [`examples/card-maintenance/`](examples/card-maintenance/) | `card_info()` details, a guarded `format_card()` and the restart button |
 

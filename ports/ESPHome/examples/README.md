@@ -22,6 +22,7 @@ normally do not need to add any.
 | [`data-logger/`](data-logger/) | Append a CSV row to the card on a schedule and keep a running error count |
 | [`address-change/`](address-change/) | Move the module to another I²C address from ESPHome, and keep it there |
 | [`file-manager/`](file-manager/) | Write, append, read, check and delete a file from entities — a card form in the dashboard |
+| [`file-position/`](file-position/) | Seek, tell, resume-open, 64-bit size and the storage-mode check from a button |
 | [`expansion-pins/`](expansion-pins/) | Use the module's own pins as a PWM dimmer and a heartbeat output |
 | [`card-maintenance/`](card-maintenance/) | Read the card geometry, format with a two-step guard, restart the module |
 
@@ -62,5 +63,6 @@ secrets file.
 | Record sensor values over time | `data-logger/` |
 | Two modules, or a name clash at `0x6E` | `address-change/` |
 | Put a file on the card and read it again | `file-manager/` |
+| Overwrite bytes at an offset, or check a file's position | `file-position/` |
 | Drive an LED, a relay or a strip clock | `expansion-pins/` |
 | Empty or check a card in the field | `card-maintenance/` |

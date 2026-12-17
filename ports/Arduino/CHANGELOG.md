@@ -5,6 +5,23 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.66] - 2026-12-17
+
+### Added
+
+- **Wrong-mode guard for file-tier calls.** When the cached CAPABILITIES frame
+  reports raw block mode (byte 21 != 0), every file, directory, query, format
+  and positioning call fails locally with `MICROSDEXP_WRONG_MODE` (11) before
+  any bus traffic: `openWrite()`, `openRead()`, `openReadWrite()`,
+  `openAppend()`, `exists()`, `isDirectory()`, `fileSize()`, `fileSize64()`,
+  `listDir()`, `format()`, `seek()`, `tell()`, `position()`, `mkdir()`,
+  `rmdir()`, `remove()`, the legacy query/append path and the async
+  `beginOpen*()` / `beginFormat()` / `beginQuery()` calls. There is no
+  raw-sector API in this port; a module without a capability frame keeps the
+  old behaviour.
+- **`examples/FilePosition`** teaching example: `openReadWrite()`,
+  `seek()`, `tell()`, `position()`, `fileSize64()` and the storage-mode check.
+
 ## [0.1.65] - 2026-12-17
 
 ### Added

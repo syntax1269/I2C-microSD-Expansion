@@ -576,6 +576,14 @@ bool I2CMicroSDExpansion::legacy_query_(uint8_t command, const char *path, uint3
   return true;
 }
 
+bool I2CMicroSDExpansion::file_mode_allowed_() {
+  if (this->caps_.valid && this->caps_.storage_mode != 0) {
+    this->last_error_ = ERR_WRONG_MODE;
+    return false;
+  }
+  return true;
+}
+
 bool I2CMicroSDExpansion::ready_() const {
   if (this->bus_ == nullptr || !this->found_) {
     ESP_LOGW(TAG, "No module available");
@@ -613,6 +621,9 @@ bool I2CMicroSDExpansion::write_block_(const uint8_t *data, size_t len) {
 }
 
 bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size_t len) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
@@ -662,6 +673,9 @@ bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size
 }
 
 bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
@@ -692,6 +706,9 @@ bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, siz
 }
 
 bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t capacity, size_t *read_len) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -778,6 +795,9 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
 }
 
 bool I2CMicroSDExpansion::remove_file(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -788,6 +808,9 @@ bool I2CMicroSDExpansion::remove_file(const char *path) {
 }
 
 bool I2CMicroSDExpansion::make_dir(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -798,6 +821,9 @@ bool I2CMicroSDExpansion::make_dir(const char *path) {
 }
 
 bool I2CMicroSDExpansion::remove_dir(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -808,6 +834,9 @@ bool I2CMicroSDExpansion::remove_dir(const char *path) {
 }
 
 bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (exists == nullptr) {
     return false;
   }
@@ -820,6 +849,9 @@ bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
 }
 
 bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (size == nullptr) {
     return false;
   }
@@ -827,6 +859,9 @@ bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
 }
 
 bool I2CMicroSDExpansion::file_size64(const char *path, uint64_t *size) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (size == nullptr || !this->ready_()) {
     return false;
   }
@@ -860,6 +895,9 @@ bool I2CMicroSDExpansion::close_open_handle_() {
 }
 
 bool I2CMicroSDExpansion::open_write(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
@@ -876,6 +914,9 @@ bool I2CMicroSDExpansion::open_write(const char *path) {
 }
 
 bool I2CMicroSDExpansion::open_read(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
@@ -892,6 +933,9 @@ bool I2CMicroSDExpansion::open_read(const char *path) {
 }
 
 bool I2CMicroSDExpansion::open_read_write(const char *path) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
@@ -1038,6 +1082,9 @@ bool I2CMicroSDExpansion::write(const uint8_t *data, size_t len) {
 }
 
 bool I2CMicroSDExpansion::seek(uint64_t offset, uint8_t origin) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (origin != SEEK_ORIGIN_START) {
     ESP_LOGW(TAG, "Unsupported seek origin %u", static_cast<unsigned>(origin));
     this->last_error_ = ERR_INVALID;
@@ -1064,6 +1111,9 @@ bool I2CMicroSDExpansion::seek(uint64_t offset, uint8_t origin) {
 }
 
 bool I2CMicroSDExpansion::tell(uint64_t *cursor) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (cursor == nullptr || !this->ready_()) {
     return false;
   }
@@ -1081,6 +1131,9 @@ bool I2CMicroSDExpansion::tell(uint64_t *cursor) {
 }
 
 uint64_t I2CMicroSDExpansion::position() {
+  if (!this->file_mode_allowed_()) {
+    return 0;
+  }
   if (!this->found_ || this->bus_ == nullptr) {
     return this->cursor_;
   }
@@ -1248,6 +1301,9 @@ bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
 }
 
 bool I2CMicroSDExpansion::format_card(uint8_t mode) {
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
   if (mode > 2) {
     ESP_LOGW(TAG, "Unknown format mode %u", static_cast<unsigned>(mode));
     this->last_error_ = ERR_INVALID;

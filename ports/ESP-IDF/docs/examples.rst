@@ -30,6 +30,9 @@ Files and directories
 
 * ``BasicReadWrite`` — verified 64 KB round trip with CRC-32.
 * ``FileSizeCheck`` — query the size, then read exactly that many bytes.
+* ``FilePosition`` — open without truncating, seek, overwrite in place, tell the
+  cursor, read the 64-bit size and check capability byte 21 (raw mode refuses
+  file calls locally with ``MICROSDEXP_WRONG_MODE``).
 * ``OneShotFiles`` — ``writeText`` / ``appendText`` / ``appendFile`` helpers.
 * ``CheckedQueries`` — checked ``exists`` / ``fileSize`` / ``isDirectory``.
 * ``LongFileName`` — long names and nested directories.

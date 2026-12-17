@@ -505,8 +505,23 @@ static int legacy_op(struct microsdexp_dev *d, uint8_t cmd, const char *path,
 	return err;
 }
 
+// False when the cached capability frame reports raw block mode (byte 21 != 0).
+// File-tier calls then fail with WRONG_MODE before any bus traffic; builds
+// without a capability frame keep their old behaviour.
+static bool file_mode_allowed(struct microsdexp_dev *d)
+{
+	if (d->caps_ok && d->caps.current_storage_mode != 0) {
+		set_error(d, MICROSDEXP_WRONG_MODE);
+		return false;
+	}
+	return true;
+}
+
 static bool housekeeping_allowed(struct microsdexp_dev *d)
 {
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (d->file_open || d->async_pending) {
 		set_error(d, MICROSDEXP_INVALID);
 		return false;
@@ -945,6 +960,9 @@ bool microsdexp_wait_for_committed(struct microsdexp_dev *dev, uint32_t target,
 static bool open_with_cmd(struct microsdexp_dev *d, uint8_t cmd, const char *path,
 			  bool read_only)
 {
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (!valid_path(d, path)) {
 		return false;
 	}
@@ -1017,6 +1035,9 @@ static bool m_open_read(struct microsdexp_dev *d, const char *path)
 
 static bool m_open_read_write(struct microsdexp_dev *d, const char *path)
 {
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (d->async_pending || !valid_path(d, path)) {
 		set_error(d, MICROSDEXP_INVALID);
 		return false;
@@ -1030,6 +1051,9 @@ static bool m_open_read_write(struct microsdexp_dev *d, const char *path)
 
 static bool m_open_append(struct microsdexp_dev *d, const char *path)
 {
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (d->async_pending || !valid_path(d, path)) {
 		return false;
 	}
@@ -1383,6 +1407,10 @@ bool microsdexp_seek(struct microsdexp_dev *d, uint64_t offset, uint8_t origin)
 {
 	LOCK(d);
 	bool ok = false;
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	if (d->async_pending || origin != MICROSDEXP_SEEK_ORIGIN_START) {
 		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
@@ -1438,6 +1466,9 @@ static bool tell_locked(struct microsdexp_dev *d, uint64_t *cursor)
 		set_error(d, MICROSDEXP_INVALID);
 		return false;
 	}
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (d->caps_ok && !(d->caps.features_a & MICROSDEXP_CAP_TELL)) {
 		set_error(d, MICROSDEXP_UNSUPPORTED);
 		return false;
@@ -1470,6 +1501,10 @@ uint64_t microsdexp_position(struct microsdexp_dev *d)
 {
 	LOCK(d);
 	uint64_t pos = 0;
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return 0;
+	}
 	if (d->cursor_valid &&
 	    (k_uptime_get_32() - d->cursor_ms) <= 5000UL) {
 		pos = d->cursor;
@@ -1642,6 +1677,10 @@ bool microsdexp_exists(struct microsdexp_dev *d, const char *path, bool *out)
 	if (out != NULL) {
 		*out = false;
 	}
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	uint32_t res = 0;
 	bool ok = legacy_op(d, CMD_FILE_EXISTS, path, &res) == 0;
 	if (ok && out != NULL) {
@@ -1656,6 +1695,10 @@ bool microsdexp_is_directory(struct microsdexp_dev *d, const char *path, bool *o
 	LOCK(d);
 	if (out != NULL) {
 		*out = false;
+	}
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
 	}
 	uint32_t res = 0;
 	bool ok = legacy_op(d, CMD_IS_DIRECTORY, path, &res) == 0;
@@ -1672,6 +1715,10 @@ bool microsdexp_file_size(struct microsdexp_dev *d, const char *path, uint32_t *
 	if (out != NULL) {
 		*out = 0;
 	}
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	uint32_t res = 0;
 	bool ok = legacy_op(d, CMD_FILE_SIZE, path, &res) == 0;
 	if (ok && out != NULL) {
@@ -1686,6 +1733,10 @@ bool microsdexp_file_size64(struct microsdexp_dev *d, const char *path, uint64_t
 	LOCK(d);
 	if (out != NULL) {
 		*out = 0;
+	}
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
 	}
 	if (!valid_path(d, path)) {
 		UNLOCK(d);
@@ -1747,6 +1798,10 @@ uint8_t microsdexp_list_dir(struct microsdexp_dev *d, const char *path,
 {
 	LOCK(d);
 	uint8_t count = 0;
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return 0;
+	}
 	if (!valid_path(d, path) || out == NULL || out_cap == 0) {
 		UNLOCK(d);
 		return 0;
@@ -2146,6 +2201,10 @@ bool microsdexp_format(struct microsdexp_dev *d, uint8_t mode)
 {
 	LOCK(d);
 	bool ok = false;
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	if (d->async_pending || mode > 2) {
 		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
@@ -2316,6 +2375,9 @@ void microsdexp_diagnostics(struct microsdexp_dev *d, char *buf, size_t len)
 static bool submit_open_cmd(struct microsdexp_dev *d, uint8_t cmd, const char *path,
 			    struct microsdexp_op *op, uint8_t kind)
 {
+	if (!file_mode_allowed(d)) {
+		return false;
+	}
 	if (op == NULL || !valid_path(d, path) || d->async_pending) {
 		return false;
 	}
@@ -2412,6 +2474,10 @@ bool microsdexp_begin_format(struct microsdexp_dev *d, uint8_t mode,
 {
 	LOCK(d);
 	bool ok = false;
+	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	if (op == NULL || mode > 2 || d->async_pending) {
 		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
@@ -2436,6 +2502,12 @@ bool microsdexp_begin_query(struct microsdexp_dev *d, uint8_t cmd, const char *p
 {
 	LOCK(d);
 	bool ok = false;
+	if ((cmd == CMD_FILE_SIZE || cmd == CMD_FILE_EXISTS ||
+	     cmd == CMD_IS_DIRECTORY || cmd == CMD_FILE_SIZE64) &&
+	    !file_mode_allowed(d)) {
+		UNLOCK(d);
+		return false;
+	}
 	if (op == NULL || d->async_pending) {
 		UNLOCK(d);
 		return false;

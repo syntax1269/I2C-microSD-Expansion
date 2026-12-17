@@ -22,6 +22,7 @@ power and card are known good and everything else will run.
 | `ex10_pwm_fade.py` | PWM dimming generated on the module |
 | `ex11_one_shot_files.py` | One-shot write/append helpers, no manual close |
 | `ex12_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, and raw sectors via `I2CSDBlockDev` |
+| `ex13_seek_tell.py` | `open_read_write()`, `seek()`, `tell()`, `position()`, `file_size64_checked()` and the storage-mode check |
 | `Webi2cmicroSD.py` | Wi-Fi file explorer: HTML table, upload, download, delete, JSON API |
 | `set_clock.py` | Set the software RTC so new files get a real timestamp |
 

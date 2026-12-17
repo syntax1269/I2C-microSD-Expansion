@@ -4,6 +4,22 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.5 - 2026-12-17
+
+### Added
+
+- **Wrong-mode guard for file-tier calls.** When the cached capabilities frame
+  reports raw block mode (`storage_mode != 0`), every file, directory, query,
+  format and positioning call fails locally with `ERR_WRONG_MODE` (11) before
+  any bus traffic: `write_file()`, `append_file()`, `read_file()`,
+  `remove_file()`, `make_dir()`, `remove_dir()`, `file_exists()`,
+  `file_size()`, `file_size64()`, `open_write()`, `open_read()`,
+  `open_read_write()`, `seek()`, `tell()`, `position()` and `format_card()`.
+  There is no raw-sector API in this component; a module without a capability
+  frame keeps the old behaviour.
+- **`examples/file-position`** teaching example: `open_read_write()`, `seek()`,
+  `tell()`, `file_size64()` and the storage-mode check, driven from a button.
+
 ## 0.1.4 - 2026-12-17
 
 ### Added

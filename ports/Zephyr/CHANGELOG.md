@@ -4,6 +4,21 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.8
+
+- **Wrong-mode guard for file-tier calls.** When the cached capability frame
+  reports raw block mode (`caps.current_storage_mode != 0`), every file,
+  directory, query, format and positioning call fails locally with
+  `MICROSDEXP_WRONG_MODE` before any bus traffic: opens, one-shot helpers,
+  `exists()`, `is_directory()`, `file_size()`, `file_size64()`, `list_dir()`,
+  `format()`, `seek()`, `tell()`, `position()`, `mkdir()`, `rmdir()`,
+  `remove()` and the async `begin_open_*()` / `begin_format()` /
+  `begin_query()` calls. There is no raw-sector API in this port; a module
+  without a capability frame keeps the old behaviour.
+- **`samples/position`** teaching sample: `open_read_write()`, `seek()`,
+  `tell()`, `position()`, `file_size64()` and the storage-mode check, with
+  overlays for the ESP32 DevKitC.
+
 ## v1.0.7
 
 - **SEEK / TELL / OPEN_RDWR / FILE_SIZE64 (firmware v19.12+).**

@@ -1,6 +1,6 @@
 # Examples
 
-Fifteen standalone MicroPython programs for the I²C microSD Expansion module.
+Sixteen standalone MicroPython programs for the I²C microSD Expansion module.
 Each file starts with a header that lists what it teaches, what you need, how to
 wire it and what you should see, and the code itself is commented line by line.
 
@@ -35,6 +35,7 @@ examples share the same wiring and the same default address (`0x6E`).
 | `ex12_pwm_fade.py` | Fade an LED from an expansion pin with the module's PWM |
 | `ex13_one_shot_files.py` | `write_text` / `append_text` / `append_file` in one call each |
 | `ex14_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, and raw sectors through `I2CSDBlockDev` |
+| `ex15_seek_tell.py` | `open_read_write()`, `seek()`, `tell()`, `position()`, `file_size64_checked()` and the storage-mode check |
 
 ## Raw mode in `ex14_three_ways.py`
 

@@ -1,0 +1,192 @@
+# Seek, tell, resume-open and 64-bit size on one file, from a button.
+#
+# Press "Run position demo" and the last text sensor shows the result. The
+# card keeps the file /posdemo.txt for inspection.
+#
+# Copy this file into your ESPHome configuration folder and run:
+#   esphome run file_position.yaml
+esphome:
+  name: sd-file-position
+  friendly_name: microSD file position demo
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# Add these to reach the entities from Home Assistant:
+#
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
+#   api:
+#   ota:
+#     - platform: esphome
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+text_sensor:
+  - platform: template
+    name: "Position result"
+    id: position_result
+
+button:
+  - platform: template
+    name: "Run position demo"
+    on_press:
+      - lambda: |-
+          auto *sd = id(microsd);
+          char message[192];
+          if (!sd->module_present()) {
+            id(position_result).publish_state("no module");
+            return;
+          }
+          // CAPABILITIES byte 21 is the authoritative storage mode. When it
+          // is not 0 the component refuses file calls locally with
+          // ERR_WRONG_MODE (11); no command reaches the module. There is no
+          // mode-switch call in this port.
+          const auto &caps = sd->capabilities();
+          if (caps.valid && caps.storage_mode != 0) {
+            snprintf(message, sizeof(message),
+                     "raw mode (%u): file calls refused, use BLOCK_MODE 0 from a raw-capable host",
+                     static_cast<unsigned>(caps.storage_mode));
+            id(position_result).publish_state(message);
+            return;
+          }
+
+          const char *path = "/posdemo.txt";
+          const uint8_t initial[] = "0123456789ABCDEF";
+          const uint8_t patch[] = "LATE";
+          const char *expected = "01234567LATECDEF";
+          const size_t expected_size = 16;
+
+          if (!sd->write_file(path, initial, 16)) {
+            snprintf(message, sizeof(message), "write_file failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+
+          uint64_t size = 0;
+          if (!sd->file_size64(path, &size) || size != expected_size) {
+            snprintf(message, sizeof(message), "file_size64 failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          snprintf(message, sizeof(message), "storage mode 0, size %llu bytes\n",
+                   static_cast<unsigned long long>(size));
+          std::string log = message;
+
+          // OPEN_RDWR keeps the bytes and resumes the module's preserved
+          // cursor for the same path (clamped to the file size). TELL asks
+          // the module for the real number instead of assuming it.
+          uint64_t cursor = 0;
+          if (!sd->open_read_write(path) || !sd->tell(&cursor)) {
+            snprintf(message, sizeof(message), "open_read_write/tell failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          snprintf(message, sizeof(message), "resumed cursor %llu\n",
+                   static_cast<unsigned long long>(cursor));
+          log += message;
+
+          if (!sd->seek(8) || !sd->write(patch, 4)) {
+            snprintf(message, sizeof(message), "seek/write failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          // TELL reads the worker's published cursor snapshot; it moves when
+          // the write is committed, so close() first and then ask.
+          if (!sd->close()) {
+            snprintf(message, sizeof(message), "close failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          if (!sd->tell(&cursor)) {
+            snprintf(message, sizeof(message), "tell after close failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          snprintf(message, sizeof(message), "seek(8), wrote 4 bytes, cursor after close %llu\n",
+                   static_cast<unsigned long long>(cursor));
+          log += message;
+
+          // A read handle primes its stream on the first read(), so seek()
+          // works between open_read() and read(). Close after each short read.
+          uint8_t buf[32];
+          size_t got = 0;
+          if (!sd->open_read(path) || !sd->seek(8) ||
+              !sd->read(buf, 4, &got)) {
+            snprintf(message, sizeof(message), "read at 8 failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          sd->close();
+          buf[got] = 0;
+          snprintf(message, sizeof(message), "read at 8: %s\n", reinterpret_cast<const char *>(buf));
+          log += message;
+
+          if (!sd->open_read(path) || !sd->seek(12) ||
+              !sd->read(buf, 4, &got)) {
+            snprintf(message, sizeof(message), "read at 12 failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          sd->close();
+          buf[got] = 0;
+          snprintf(message, sizeof(message), "read at 12: %s\n", reinterpret_cast<const char *>(buf));
+          log += message;
+
+          if (!sd->file_size64(path, &size) || size != expected_size) {
+            snprintf(message, sizeof(message), "size changed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+
+          if (!sd->open_read(path) || !sd->read(buf, sizeof(buf) - 1, &got)) {
+            snprintf(message, sizeof(message), "whole-file read failed, error %u",
+                     static_cast<unsigned>(sd->last_error()));
+            id(position_result).publish_state(message);
+            return;
+          }
+          sd->close();
+          buf[got] = 0;
+          snprintf(message, sizeof(message), "size %llu bytes, whole file: %s\n",
+                   static_cast<unsigned long long>(size),
+                   reinterpret_cast<const char *>(buf));
+          log += message;
+
+          bool ok = (got == expected_size);
+          for (size_t i = 0; ok && i < expected_size; i++) {
+            if (buf[i] != static_cast<uint8_t>(expected[i])) {
+              ok = false;
+            }
+          }
+          log += ok ? "OK - SEEK/TELL/OPEN_RDWR/FILE_SIZE64 work"
+                    : "MISMATCH - the file does not match what was written";
+          id(position_result).publish_state(log);

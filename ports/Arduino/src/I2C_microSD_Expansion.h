@@ -53,7 +53,8 @@ typedef enum {
   MICROSDEXP_OVERFLOW,        // module RX buffers full
   MICROSDEXP_TIMEOUT,         // Operation timed out
   MICROSDEXP_NO_CARD,         // No card inserted
-  MICROSDEXP_UNSUPPORTED      // Module does not implement the command (older firmware)
+  MICROSDEXP_UNSUPPORTED,     // Module does not implement the command (older firmware)
+  MICROSDEXP_WRONG_MODE       // Cached capability mode does not permit this operation
 } MicroSDExpError;
 
 // ---- Capability discovery (full builds only) -----------------------------
@@ -266,6 +267,12 @@ class I2CmicroSD {
   // Path rules for every call below: NUL-terminated, 1..I2CMICROSD_PATH_MAX-1
   // bytes, no embedded NUL, not empty. A path that breaks them fails with
   // false and MICROSDEXP_INVALID before anything reaches the bus.
+  //
+  // Storage-mode guard: when the cached CAPABILITIES frame reports raw block
+  // mode (byte 21 != 0), every file, directory, query, format and positioning
+  // call fails with MICROSDEXP_WRONG_MODE before bus traffic. This port has no
+  // raw-sector API; another host or a firmware reset must return the module to
+  // file mode (BLOCK_MODE 0). Older firmware without the frame is unchanged.
 
   /// Create or truncate `path` and open it for writing.
   /// @return true when the module opened the file; false otherwise, with
@@ -561,6 +568,9 @@ class I2CmicroSD {
   bool submitOpenCmd(uint8_t cmd, const char *path, MicroSDExpOp &op, uint8_t kind);
   bool _asyncPending;
 #endif
+  // True when the cached capability frame does not report raw block mode.
+  // Sets MICROSDEXP_WRONG_MODE and returns false otherwise; no bus traffic.
+  bool fileModeAllowed();
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
   uint8_t  _addr;

@@ -96,6 +96,9 @@ enum Error : uint8_t {
   ERR_QUEUE = 4,
   ERR_INVALID = 5,
   ERR_OVERFLOW = 6,
+  // Local-only refusal (no STATUS error value): the cached CAPABILITIES frame
+  // reports raw block mode, so file-tier calls fail before any bus traffic.
+  ERR_WRONG_MODE = 11,
 };
 
 // Expansion-pin modes (PIN_MODE_READ values).
@@ -306,6 +309,9 @@ class I2CMicroSDExpansion : public PollingComponent {
   void clear_file_state_();
   bool legacy_query_(uint8_t command, const char *path, uint32_t *result);
   bool pin_command_(uint8_t pin, bool control, uint8_t value);
+  /// False when the cached capability frame reports raw block mode; sets
+  /// last_error() to ERR_WRONG_MODE. Older modules without the frame pass.
+  bool file_mode_allowed_();
   bool ready_() const;
   void publish_card_();
   void publish_banner_();

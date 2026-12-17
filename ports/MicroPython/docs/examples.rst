@@ -98,6 +98,14 @@ The example mounts no host filesystem, so it restores file mode in a
 ``finally`` block; if you mount a host filesystem on ``I2CSDBlockDev``, unmount
 and sync it before calling ``set_block_mode(0)``. Raw writes are opt-in.
 
+ex15_seek_tell.py
+-----------------
+
+Reopen without truncating, seek to an offset, overwrite in place, ask the
+module for the cursor and read the 64-bit size. The example checks capability
+byte 21 first: in raw mode the file API refuses with ``WRONG_MODE`` (11) before
+any bus traffic.
+
 Running on a device
 -------------------
 
