@@ -207,6 +207,65 @@ microSDexp.open_append("log.csv")
 An append handle needs no `close()` — each chunk is committed and closed on
 the module as it is sent.
 
+### Three ways to use the card
+
+**1. Direct file API** — the calls above and `ex0_quickstart.py`.
+
+**2. VFS facade** — `I2CmicroSDVfs` wraps the same driver in VFS-style methods
+and standard file handles. Qwiic Python (CPython) has no pluggable `vfs.mount()`
+API, so call the methods directly:
+
+```python
+import qwiic_sd_expansion_py
+
+vfs = qwiic_sd_expansion_py.I2CmicroSDVfs(microSDexp)
+vfs.mount()
+with vfs.open("/DATA.TXT", "w") as f:
+    f.write("hello\n")
+print(vfs.listdir("/"), vfs.stat("/DATA.TXT")[6])
+vfs.umount()
+```
+
+It provides `mount()`, `umount()`, `open()`, `ilistdir()`, `listdir()`,
+`stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()` and
+`ioctl()`. It keeps the single-open-file rule, raises `OSError` on failure and
+rejects calls while the module reports raw storage mode. `mkfs` and `rename`
+raise `ENOTSUP`.
+
+**3. Raw block mode** — firmware with `RAW_READ_SECTOR (0x50)`,
+`RAW_WRITE_SECTOR (0x51)` and `BLOCK_MODE (0x53)` can expose the card as
+512-byte sectors instead of a filesystem. Read capability byte 21 first:
+`0` is file mode, `1` is raw block mode. While raw mode is active, the
+module's own file API is disabled (file calls fail with `WRONG_MODE`) and the
+host owns the card: it may mount its own filesystem on `I2CSDBlockDev`. Only
+one side owns the filesystem at a time; never use the module file API and a
+host-mounted filesystem concurrently. `set_block_mode()` persists the choice
+in module EEPROM, reboots the module and refreshes the capability cache. Switch
+back to file mode only after the host filesystem is unmounted and synced, or
+when no host filesystem was mounted. This snippet mounts no host filesystem,
+so it restores file mode in a `finally` block:
+
+```python
+caps = microSDexp.capabilities()
+print(caps.current_storage_mode)        # 0 = file, 1 = raw block
+if microSDexp.set_block_mode(1):
+    try:
+        blocks = qwiic_sd_expansion_py.I2CSDBlockDev(microSDexp)
+        buf = bytearray(512)
+        blocks.readblocks(0, buf)
+    finally:
+        microSDexp.set_block_mode(0)    # no host filesystem mounted here
+```
+
+`I2CSDBlockDev` also provides `writeblocks()`, `ioctl()` (block count `4`,
+block size `5`) and `sync()`. If you mount a host filesystem on `I2CSDBlockDev`,
+unmount and sync it before `set_block_mode(0)`; never switch to file mode while
+it is mounted. A program that keeps a host filesystem mounted should stay in
+raw mode. Raw mode bypasses the module's filesystem; file calls are refused
+with `WRONG_MODE` (11) until the module is back in file mode. Set
+`ALLOW_RAW_WRITE = False` in `examples/ex12_three_ways.py` unless the card is
+scratch.
+
 ### Directories and queries
 
 ```python
@@ -360,6 +419,9 @@ cannot hide. `version()` returns `""` when the module does not answer;
 | 6 `INVALID` | Bad argument |
 | 7 `OVERFLOW` | Module buffers full |
 | 8 `TIMEOUT` | Operation timed out |
+| 9 `NO_CARD` | No card inserted |
+| 10 `UNSUPPORTED` | Module does not implement the command |
+| 11 `WRONG_MODE` | Module storage mode does not permit this call |
 
 ---
 
@@ -370,11 +432,14 @@ The module protocol is one command per transaction, mirrored here onto the
 plus data with a STOP, and `writeReadBlock()` sends the command and reads back
 with a repeated START.
 
-- **Write chunk:** 32 bytes by default (Linux SMBus block writes carry at most
-  32 payload bytes), 128 on CircuitPython. Override with
+- **Write chunk:** 32 bytes by default on the portable SMBus path (Linux SMBus
+  block writes carry at most 32 payload bytes) and up to 512 bytes on the raw
+  CircuitPython backend, clamped to the advertised RX block size. Override with
   `set_write_chunk_bytes(n)`.
-- **Read chunk:** 256 bytes by default — the module stages that much across its
-  two TX buffers. A port that caps a transfer lower falls back automatically.
+- **Read chunk:** 256 bytes by default, auto-sized up to 1024 bytes from the
+  advertised TX block size on the raw backend — the module stages that much
+  across its two TX buffers. A port that caps a transfer lower falls back
+  automatically.
 - **ACK-paced writes:** push until the module NACKs, then read STATUS to tell
   "buffers busy" from a card error and wait `flow_poll_ms` before retrying.
   Tune with `set_poll_interval(ms)` and `set_flow_poll_ms(ms)`.
@@ -407,6 +472,7 @@ full speed.
 | `ex9_threshold_bitbang_alert.py` | CSV logging + module-side strobe alert |
 | `ex10_pwm_fade.py` | Fade an LED from an expansion pin with module-side PWM |
 | `ex11_one_shot_files.py` | One-shot write/append helpers, no manual close |
+| `ex12_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, raw sectors via `I2CSDBlockDev` |
 | `set_clock.py` | Set the software RTC date/time, then read it back and report |
 
 ---

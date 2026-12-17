@@ -18,8 +18,12 @@ Usage::
 """
 from machine import I2C  # noqa: F401 - re-exported for convenience
 import time
+try:
+    from io import IOBase as _IOBase
+except ImportError:
+    _IOBase = object
 
-__version__ = "1.0.10"
+__version__ = "1.0.11"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -42,6 +46,17 @@ CMD_FREE_SPACE    = 0x30
 CMD_FREE_SPACE_READ = 0x31
 CMD_CARD_PRESENT  = 0x39
 CMD_CAPABILITIES  = 0x45  # capability discovery
+CMD_RAW_READ_SECTOR = 0x50  # raw mode: 4 B LE LBA -> 512 B TX drain
+CMD_RAW_WRITE_SECTOR = 0x51 # raw mode: 516 B payload [4 B LE LBA + 512 B]
+CMD_BLOCK_MODE    = 0x53  # 1 B target (0=file, 1=raw); persists + reboot
+
+# Capability-frame feature bits used by the raw block interface.
+CAP_FEAT_RAW_READ = 1 << 20          # bitmap A bit 20
+CAP_FEAT_RAW_WRITE = 1 << 21         # bitmap A bit 21
+CAP_FEAT_BLOCK_MODE = 1 << 23        # bitmap A bit 23
+CAP_FEAT_BLOCK_MODE_PERSIST = 1 << 4 # bitmap B bit 4
+RAW_SECTOR_SIZE = 512
+RAW_WRITE_LBA_BYTES = 4
 
 # ---- Legacy command family (0x01-0x0B, 0x0E) ------------------------------
 # Same wire bytes as the Arduino/CircuitPython/Qwiic ports (protocol.py).
@@ -154,6 +169,20 @@ OP_QUERY = 5
 
 PATH_MAX = 259
 CHUNK = 64
+# Largest payload per WRITE transaction this driver uses. The capability
+# frame advertises the module RX block size; writes use min(this ceiling,
+# advertised RX block), so a 516 B block uses 512 B payloads and older
+# firmware with a smaller block stays inside its advertised limit.
+WRITE_CHUNK_MAX = 512
+# Largest READ drain. The module has two TX ping-pong buffers and reports
+# both in txAvail; with 512 B blocks that is 1024 B staged, so the automatic
+# chunk is min(READ_CHUNK_MAX, 2 * tx_block_bytes).
+READ_CHUNK_MAX = 1024
+# Pause while the module stages the next READ block (1 ms matches the
+# direct-file bench; the old 10 ms poll was most of the read overhead).
+READ_POLL_MS = 1
+# Pause after a write NACK while both RX blocks are still draining.
+FLOW_POLL_MS = 1
 
 
 class MicroSDExpError:
@@ -168,6 +197,7 @@ class MicroSDExpError:
     TIMEOUT = 8
     NO_CARD = 9
     UNSUPPORTED = 10  # module does not implement the command (e.g. older firmware)
+    WRONG_MODE = 11   # cached capability mode does not permit this operation
 
 
 class StatusFrame:
@@ -386,13 +416,23 @@ class I2CmicroSD:
     # last_error is a descriptor so internal calls cannot erase a real fault.
     last_error = _ErrorSlot()
 
-    def __init__(self, i2c, address=DEFAULT_ADDRESS, poll_ms=10):
+    def __init__(self, i2c, address=DEFAULT_ADDRESS, poll_ms=10,
+                 flow_poll_ms=FLOW_POLL_MS):
         self.i2c = i2c
         self.address = address
         self.poll_ms = poll_ms
+        self.flow_poll_ms = flow_poll_ms
         self.last_error = MicroSDExpError.OK
+        self._write_chunk = CHUNK
+        self._write_chunk_user = False
+        self._read_chunk_user = False
+        self._wbuf = None
+        self._wbuf_mv = None
+        self._rbuf = None
+        self._rbuf_mv = None
         self._caps = None
         self._caps_ok = False
+        self._sector_count_cache = None
         self._file_open = False
         self._base_written = 0
         self._written = 0
@@ -404,7 +444,7 @@ class I2CmicroSD:
         self._async_pending = False
         self._append_mode = False
         self._append_path = ""
-        # Bytes requested per READ drain (clamped to 256 on query).
+        # Bytes requested per READ drain (raised on capability query).
         self._read_chunk = 256
         # Last mode applied per expansion pin (None = "none yet").
         self._pin_last_mode = {pid: None for pid in _PIN_IDS}
@@ -433,9 +473,22 @@ class I2CmicroSD:
         # there would hide the module at its real address.
         if self._mem_reads is not False:
             try:
+                into = getattr(self.i2c, "readfrom_mem_into", None)
+                if into is not None:
+                    buf = self._rbuf
+                    if buf is None or len(buf) < n:
+                        buf = bytearray(n)
+                        self._rbuf = buf
+                        self._rbuf_mv = memoryview(buf)
+                    into(self.address, cmd, self._rbuf_mv[:n], addrsize=8)
+                    self._mem_reads = True
+                    self.last_error = MicroSDExpError.OK
+                    return bytes(self._rbuf_mv[:n])
                 data = self.i2c.readfrom_mem(self.address, cmd, n, addrsize=8)
                 self._mem_reads = True
                 self.last_error = MicroSDExpError.OK
+                if len(data) == n:
+                    return data
                 return bytes(data[:n])
             except (AttributeError, TypeError):
                 self._mem_reads = False
@@ -472,6 +525,15 @@ class I2CmicroSD:
             return False
         self._caps = Capabilities(b)
         self._caps_ok = True
+        if not self._write_chunk_user:
+            block = getattr(self._caps, "rx_block_bytes", 0)
+            if block:
+                self._write_chunk = min(WRITE_CHUNK_MAX, block)
+        if not self._read_chunk_user:
+            txb = getattr(self._caps, "tx_block_bytes", 0)
+            if txb:
+                self._read_chunk = min(READ_CHUNK_MAX, txb * 2)
+        self._sector_count_cache = None  # refresh geometry after mode/reboot
         self.last_error = MicroSDExpError.OK
         return True
 
@@ -577,6 +639,7 @@ class I2CmicroSD:
     def begin(self):
         self._reset_file_state()  # a re-begin follows a power cycle / reconnect
         self._caps_ok = False     # a power cycle invalidates the cache
+        self._sector_count_cache = None
         saved_addr = self.address
         if self._plausible():
             self._query_capabilities()  # NACK on old firmware is non-fatal
@@ -628,8 +691,7 @@ class I2CmicroSD:
                 time.sleep_ms(self.poll_ms)
                 continue
             if st.state == ST_ERROR:
-                self.last_error = MicroSDExpError.CARD_ERR
-                return -1
+                return st.error if st.error else ST_ERR_CARD
             if st.op_done != done_before:
                 return 0
             time.sleep_ms(self.poll_ms)
@@ -718,42 +780,52 @@ class I2CmicroSD:
         return p + b"\x00"
 
     # ---- streaming file API ------------------------------------------------
-    def open_write(self, path):
+    def _barrier_close_flush(self):
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
+        if not self._write(CMD_CLOSE_FLUSH, None, True):
+            return False
+        return self._wait_op(done_before) == 0
+
+    def _open_via_cmd(self, cmd, path):
         self._reset_file_state()
         payload = self._path_bytes(path)
         if payload is None:
             return False
-        before = self.read_status()
-        if before is None:
+        for _attempt in range(6):
+            self._barrier_close_flush()
+            before = self.read_status()
+            if before is None:
+                time.sleep_ms(200)
+                continue
+            if not self._write(cmd, payload, True):
+                time.sleep_ms(200)
+                continue
+            err = self._wait_op(before.op_done)
+            if err == 0:
+                st2 = self.read_status()
+                self._base_written = st2.result if st2 is not None else before.result
+                self._file_open = True
+                self._read_started = False
+                self._written = 0
+                self.last_error = MicroSDExpError.OK
+                return True
+            self.last_error = (MicroSDExpError.TIMEOUT if err == -1
+                               else MicroSDExpError.OPEN_FAIL)
+            time.sleep_ms(200)
+        self._reset_file_state()
+        return False
+
+    def open_write(self, path):
+        if self._reject_raw_mode():
             return False
-        if not self._write(CMD_OPEN_WRITE, payload, True):
-            return False
-        if self._wait_op(before.op_done) != 0:
-            self.last_error = MicroSDExpError.OPEN_FAIL
-            self._clear_error()
-            return False
-        self._base_written = before.result
-        self._written = 0
-        self._file_open = True
-        return True
+        return self._open_via_cmd(CMD_OPEN_WRITE, path)
 
     def open_read(self, path):
-        self._reset_file_state()
-        payload = self._path_bytes(path)
-        if payload is None:
+        if self._reject_raw_mode():
             return False
-        before = self.read_status()
-        if before is None:
-            return False
-        if not self._write(CMD_OPEN_READ, payload, True):
-            return False
-        if self._wait_op(before.op_done) != 0:
-            self.last_error = MicroSDExpError.OPEN_FAIL
-            self._clear_error()
-            return False
-        self._file_open = True
-        self._read_started = False
-        return True
+        return self._open_via_cmd(CMD_OPEN_READ, path)
 
     def write(self, data):
         if not data:
@@ -764,7 +836,8 @@ class I2CmicroSD:
         if self._read_started:
             self.last_error = MicroSDExpError.INVALID  # read handle is write-only
             return 0
-        data = bytes(data)
+        if not isinstance(data, bytes):
+            data = bytes(data)
         if self._append_mode:
             off = 0
             while off < len(data):
@@ -775,29 +848,66 @@ class I2CmicroSD:
                 off += len(chunk)
             self._written += off
             return off
-        off = 0
-        while off < len(data):
-            chunk = data[off:off + CHUNK]
-            for _ in range(400):
-                st = self.read_status()
-                if st is None:
-                    time.sleep_ms(self.poll_ms)
-                    continue
+        sent = self._push_write_bytes(data, 0, len(data))
+        self._written += sent
+        if sent == len(data) and self._last_error_value != MicroSDExpError.OK:
+            self._last_error_value = MicroSDExpError.OK
+        return sent
+
+    def _push_write_bytes(self, data, off, count):
+        """ACK-paced write: push full chunks; on NACK check STATUS and retry."""
+        sent = 0
+        fails = 0
+        stall = 0
+        hz = self.bus_hz()
+        max_fails = 1200 if 0 < hz < 50000 else 400
+        i2c = self.i2c
+        addr = self.address
+        buf = self._wbuf
+        if buf is None:
+            buf = bytearray(WRITE_CHUNK_MAX + 1)
+            self._wbuf = buf
+            self._wbuf_mv = memoryview(buf)
+            mv = self._wbuf_mv
+        else:
+            mv = self._wbuf_mv
+        dmv = memoryview(data)
+        while sent < count:
+            n = self._write_chunk
+            if n > count - sent:
+                n = count - sent
+            n1 = n + 1
+            buf[0] = CMD_WRITE
+            if n:
+                buf[1:n1] = dmv[off + sent:off + sent + n]
+            try:
+                i2c.writeto(addr, mv[:n1], True)
+                sent += n
+                fails = 0
+                stall = 0
+                continue
+            except OSError:
+                self.last_error = MicroSDExpError.NO_MODULE
+            fails += 1
+            if fails > max_fails:
+                self.last_error = MicroSDExpError.TIMEOUT
+                return sent
+            st = self.read_status()
+            if st is not None:
                 if st.state == ST_ERROR:
                     self.last_error = MicroSDExpError.CARD_ERR
-                    self._reset_file_state()
-                    return off
-                if st.rx_free >= len(chunk):
-                    break
-                time.sleep_ms(self.poll_ms)
-            else:
-                self.last_error = MicroSDExpError.TIMEOUT
-                return off
-            if not self._write(CMD_WRITE, chunk, True):
-                return off
-            off += len(chunk)
-        self._written += off
-        return off
+                    return sent
+                if st.rx_free > 0:
+                    if sent == 0 and n > CHUNK and st.rx_free >= n:
+                        stall += 1
+                        if stall >= 4:
+                            self._write_chunk = max(CHUNK, n // 2)
+                            stall = 0
+                    else:
+                        stall = 0
+                    continue
+            time.sleep_ms(self.flow_poll_ms)
+        return sent
 
     def read(self, n):
         """Read up to n bytes. Returns bytes (short at EOF).
@@ -822,27 +932,91 @@ class I2CmicroSD:
                 self.last_error = MicroSDExpError.NO_FILE
                 return b""
             self._read_started = True
-        out = bytearray()
-        deadline = time.ticks_ms() + self.scale_timeout(OP_TIMEOUT_MS)
-        while len(out) < n and time.ticks_diff(deadline, time.ticks_ms()) > 0:
-            st = self.read_status()
-            if st is None:
+        out = None
+        total = 0
+        failed = False
+        deadline = 0
+        first = True
+        read_limit_ms = self.scale_timeout(OP_TIMEOUT_MS)
+        chunk_max = self._read_chunk
+        i2c = self.i2c
+        addr = self.address
+        use_mem = self._mem_reads is not False
+        into = getattr(i2c, "readfrom_mem_into", None) if use_mem else None
+        rmv = self._rbuf_mv
+        while total < n:
+            if not first:
+                if deadline == 0:
+                    deadline = time.ticks_ms() + read_limit_ms
+                elif time.ticks_diff(deadline, time.ticks_ms()) <= 0:
+                    break
+            first = False
+            if use_mem:
+                try:
+                    b = i2c.readfrom_mem(addr, CMD_STATUS, 12, addrsize=8)
+                except (AttributeError, TypeError):
+                    self._mem_reads = False
+                    use_mem = False
+                    into = None
+                    b = self._read(CMD_STATUS, 12)
+                except OSError:
+                    b = self._read(CMD_STATUS, 12)
+            else:
+                b = self._read(CMD_STATUS, 12)
+            if b is None or len(b) != 12:
                 time.sleep_ms(self.poll_ms)
                 continue
-            if st.state == ST_ERROR:
+            state = b[1]
+            if state == ST_ERROR:
                 self.last_error = MicroSDExpError.CARD_ERR
                 self._reset_file_state()
+                failed = True
                 break
-            want = min(st.tx_avail, n - len(out), self._read_chunk)
+            tx_avail = b[6] | (b[7] << 8)
+            want = n - total
+            if want > tx_avail:
+                want = tx_avail
+            if want > chunk_max:
+                want = chunk_max
             if want <= 0:
-                if st.state == ST_COMPLETE:
+                if state == ST_COMPLETE:
                     break
-                time.sleep_ms(self.poll_ms)
+                time.sleep_ms(READ_POLL_MS)
                 continue
-            chunk = self._read(CMD_READ, want)
+            if use_mem and into is not None:
+                buf = self._rbuf
+                if buf is None or len(buf) < want:
+                    buf = bytearray(want)
+                    self._rbuf = buf
+                    rmv = memoryview(buf)
+                    self._rbuf_mv = rmv
+                try:
+                    into(addr, CMD_READ, rmv[:want], addrsize=8)
+                    chunk = bytes(rmv[:want])
+                except (AttributeError, TypeError):
+                    into = None
+                    chunk = self._read(CMD_READ, want)
+                except OSError:
+                    chunk = self._read(CMD_READ, want)
+            else:
+                chunk = self._read(CMD_READ, want)
             if chunk is None or not chunk:
+                failed = True
                 break
-            out += chunk
+            chunk_len = len(chunk)
+            total += chunk_len
+            if out is None:
+                if total >= n:
+                    if self._last_error_value != MicroSDExpError.OK:
+                        self._last_error_value = MicroSDExpError.OK
+                    return chunk
+                out = bytearray(chunk)
+            else:
+                out += chunk
+        if out is None:
+            return b""
+        if not failed and self._last_error_value != MicroSDExpError.OK:
+            self._last_error_value = MicroSDExpError.OK
         return bytes(out)
 
     def sync(self):
@@ -926,10 +1100,212 @@ class I2CmicroSD:
         had open, so the host file state is released either way.
         """
         self._caps_ok = False
+        self._sector_count_cache = None
         ok = self._write(CMD_REBOOT, None, True)
         self._reset_file_state()
         self.last_error = MicroSDExpError.OK if ok else MicroSDExpError.NO_MODULE
         return ok
+
+    # ---- storage mode and raw block device (firmware 0x50/0x51/0x53) ----
+    def _raw_ready(self, feature_bit):
+        """True only in raw mode, with the raw feature bit advertised and no
+        host file/async session occupying the single slot."""
+        caps = self.capabilities()
+        if caps is None:
+            return False
+        if caps.current_storage_mode != 1:
+            self.last_error = MicroSDExpError.WRONG_MODE
+            return False
+        if not (caps.features_a & feature_bit):
+            self.last_error = MicroSDExpError.UNSUPPORTED
+            return False
+        if self._file_open or self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        return True
+
+    def _raw_sector_count(self):
+        if self._sector_count_cache:
+            return self._sector_count_cache
+        ci = self.card_info()
+        if ci is None or ci.sector_count == 0:
+            self.last_error = MicroSDExpError.CARD_ERR
+            return 0
+        self._sector_count_cache = ci.sector_count
+        return self._sector_count_cache
+
+    def _wait_raw_op(self, done_before, timeout_ms=None):
+        """Return 0 on success, the firmware STATUS error code, or -1 on
+        timeout/STATUS failure."""
+        if timeout_ms is None:
+            timeout_ms = self.scale_timeout(OP_TIMEOUT_MS)
+        start = time.ticks_ms()
+        while time.ticks_diff(time.ticks_ms(), start) < timeout_ms:
+            st = self.read_status()
+            if st is None:
+                time.sleep_ms(self.poll_ms)
+                continue
+            if st.op_done != done_before:
+                return st.error if st.error else 0
+            if st.state == ST_ERROR:
+                return st.error if st.error else ST_ERR_INVALID
+            time.sleep_ms(self.poll_ms)
+        return -1
+
+    def _map_raw_error(self, err):
+        if err == -1:
+            self.last_error = MicroSDExpError.TIMEOUT
+        elif err == ST_ERR_INVALID:
+            self.last_error = MicroSDExpError.INVALID
+        else:
+            self.last_error = MicroSDExpError.CARD_ERR
+
+    def set_block_mode(self, mode):
+        """Persist file (0) or raw block (1) mode via 0x53 and refresh caps.
+
+        The firmware flushes/closes an open file, writes EEPROM slot 7 with a
+        bounded wait and reboots only on success. The driver waits for the
+        rebooted module, then refreshes the cached capability frame. While raw
+        mode is active the module file API is disabled and the host owns the
+        card; only one side owns the filesystem at a time. Switch back to file
+        mode only after unmounting and syncing any host filesystem, or when
+        none was mounted.
+        """
+        if (not isinstance(mode, int) or isinstance(mode, bool)
+                or mode not in (0, 1)):
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        caps = self.capabilities()
+        if caps is None:
+            return False
+        if not (caps.features_a & CAP_FEAT_BLOCK_MODE) or not (
+                caps.features_b & CAP_FEAT_BLOCK_MODE_PERSIST):
+            self.last_error = MicroSDExpError.UNSUPPORTED
+            return False
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        if self._file_open:
+            if not self.close():
+                return False
+        if caps.current_storage_mode == mode:
+            self.last_error = MicroSDExpError.OK
+            return True
+        if self.read_status() is None:
+            self.last_error = MicroSDExpError.NO_MODULE
+            return False
+        if not self._write(CMD_BLOCK_MODE, bytes((mode,)), True):
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        # The module resets within milliseconds; boot re-reads slot 7 and
+        # rebuilds the capability frame before I2C answers again.
+        time.sleep_ms(3000)
+        deadline = time.ticks_ms() + 12000
+        while time.ticks_diff(deadline, time.ticks_ms()) > 0:
+            if self._query_capabilities():
+                if self._caps.current_storage_mode == mode:
+                    self._reset_file_state()
+                    self.last_error = MicroSDExpError.OK
+                    return True
+                self.last_error = MicroSDExpError.CARD_ERR
+                return False
+            time.sleep_ms(200)
+        self.last_error = MicroSDExpError.TIMEOUT
+        return False
+
+    set_storage_mode = set_block_mode
+
+    def _raw_lba_bytes(self, lba):
+        if (not isinstance(lba, int) or isinstance(lba, bool)
+                or not (0 <= lba <= 0xFFFFFFFF)):
+            self.last_error = MicroSDExpError.INVALID
+            return None
+        return bytes((lba & 0xFF, (lba >> 8) & 0xFF,
+                      (lba >> 16) & 0xFF, (lba >> 24) & 0xFF))
+
+    def raw_read_sector(self, lba):
+        """Read one 512-byte raw sector (raw mode only). Returns bytes or None."""
+        lba_bytes = self._raw_lba_bytes(lba)
+        if lba_bytes is None:
+            return None
+        if not self._raw_ready(CAP_FEAT_RAW_READ):
+            return None
+        sectors = self._raw_sector_count()
+        if sectors == 0:
+            return None
+        if lba >= sectors:
+            self.last_error = MicroSDExpError.INVALID
+            return None
+        done_before = self._op_done_before()
+        if done_before is None:
+            return None
+        if not self._write(CMD_RAW_READ_SECTOR, lba_bytes, True):
+            self.last_error = MicroSDExpError.INVALID
+            return None
+        err = self._wait_raw_op(done_before)
+        if err != 0:
+            self._map_raw_error(err)
+            return None
+        out = bytearray()
+        deadline = time.ticks_ms() + self.scale_timeout(OP_TIMEOUT_MS)
+        while len(out) < RAW_SECTOR_SIZE and time.ticks_diff(deadline, time.ticks_ms()) > 0:
+            st = self.read_status()
+            if st is None:
+                time.sleep_ms(self.poll_ms)
+                continue
+            if st.state == ST_ERROR:
+                self.last_error = MicroSDExpError.CARD_ERR
+                return None
+            want = min(st.tx_avail, RAW_SECTOR_SIZE - len(out), 128)
+            if want <= 0:
+                time.sleep_ms(self.poll_ms)
+                continue
+            chunk = self._read(CMD_READ, want)
+            if not chunk:
+                break
+            out += chunk
+        if len(out) != RAW_SECTOR_SIZE:
+            self.last_error = MicroSDExpError.TIMEOUT
+            return None
+        self.last_error = MicroSDExpError.OK
+        return bytes(out)
+
+    def raw_write_sector(self, lba, data):
+        """Write one 512-byte raw sector (raw mode only). Returns True/False."""
+        lba_bytes = self._raw_lba_bytes(lba)
+        if lba_bytes is None:
+            return False
+        if isinstance(data, str):
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        try:
+            payload_data = bytes(data)
+        except (TypeError, ValueError):
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        if len(payload_data) != RAW_SECTOR_SIZE:
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        if not self._raw_ready(CAP_FEAT_RAW_WRITE):
+            return False
+        sectors = self._raw_sector_count()
+        if sectors == 0:
+            return False
+        if lba >= sectors:
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
+        if not self._write(CMD_RAW_WRITE_SECTOR, lba_bytes + payload_data, True):
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        err = self._wait_raw_op(done_before)
+        if err != 0:
+            self._map_raw_error(err)
+            return False
+        self.last_error = MicroSDExpError.OK
+        return True
 
     # ---- general helpers and error state -------------------------------------
     @property
@@ -955,15 +1331,28 @@ class I2CmicroSD:
         self.poll_ms = ms
 
     def set_read_chunk_bytes(self, n):
-        """Bytes requested per READ drain, clamped to 1..256."""
+        """Bytes requested per READ drain, clamped to 1..READ_CHUNK_MAX."""
         if n < 1:
             n = 1
-        if n > 256:
-            n = 256
+        if n > READ_CHUNK_MAX:
+            n = READ_CHUNK_MAX
         self._read_chunk = n
+        self._read_chunk_user = True
 
     def read_chunk_bytes(self):
         return self._read_chunk
+
+    def set_write_chunk_bytes(self, n):
+        """Payload bytes per WRITE transaction, clamped to 1..512."""
+        if n < 1:
+            n = 1
+        if n > WRITE_CHUNK_MAX:
+            n = WRITE_CHUNK_MAX
+        self._write_chunk = n
+        self._write_chunk_user = True
+
+    def write_chunk_bytes(self):
+        return self._write_chunk
 
     # ---- paths -----------------------------------------------------------------
     def valid_path(self, path):
@@ -1008,24 +1397,42 @@ class I2CmicroSD:
             return False
         return True
 
+    def _cached_raw_mode(self):
+        caps = self._caps if self._caps_ok else None
+        return caps is not None and getattr(caps, "current_storage_mode", 0) != 0
+
+    def _reject_raw_mode(self):
+        if self._cached_raw_mode():
+            self.last_error = MicroSDExpError.WRONG_MODE
+            return True
+        return False
+
     # ---- directories -------------------------------------------------------------
     def mkdir(self, path):
+        if self._reject_raw_mode():
+            return False
         if not self._guard_single_handle() or not self.valid_path(path):
             return False
         return self._legacy_op(CMD_MAKE_DIR, path)[0] == 0
 
     def rmdir(self, path):
+        if self._reject_raw_mode():
+            return False
         if not self._guard_single_handle() or not self.valid_path(path):
             return False
         return self._legacy_op(CMD_REMOVE_DIR, path)[0] == 0
 
     def remove(self, path):
+        if self._reject_raw_mode():
+            return False
         if not self._guard_single_handle() or not self.valid_path(path):
             return False
         return self._legacy_op(CMD_REMOVE_FILE, path)[0] == 0
 
     def exists_checked(self, path):
         """Return (ok, exists). ok is False on I2C/card/path error."""
+        if self._reject_raw_mode():
+            return (False, False)
         if not self.valid_path(path):
             return (False, False)
         err, res = self._legacy_op(CMD_FILE_EXISTS, path, want_result=True)
@@ -1037,6 +1444,8 @@ class I2CmicroSD:
 
     def file_size_checked(self, path):
         """Return (ok, size_bytes); ok distinguishes 0 bytes from an error."""
+        if self._reject_raw_mode():
+            return (False, 0)
         if not self.valid_path(path):
             return (False, 0)
         err, res = self._legacy_op(CMD_FILE_SIZE, path, want_result=True)
@@ -1048,6 +1457,8 @@ class I2CmicroSD:
 
     def is_directory_checked(self, path):
         """Return (ok, is_directory). ok is False on error."""
+        if self._reject_raw_mode():
+            return (False, False)
         if not self.valid_path(path):
             return (False, False)
         err, res = self._legacy_op(CMD_IS_DIRECTORY, path, want_result=True)
@@ -1062,6 +1473,8 @@ class I2CmicroSD:
 
         Stream: 'F'/'D' + NUL basename + 4 B size LE; 0xFF terminates.
         Returns a list of DirEntry (capped at max_entries)."""
+        if self._reject_raw_mode():
+            return []
         payload = self._path_bytes(path)
         if payload is None or max_entries == 0:
             return []
@@ -1258,7 +1671,10 @@ class I2CmicroSD:
         out.mounted = b[0]
         out.fat_type = b[1]
         out.card_type = b[2]
+        self._sector_count_cache = None
         out.sector_count = _le32(b, 4)
+        if out.sector_count:
+            self._sector_count_cache = out.sector_count
         out.free_clusters = _le32(b, 8)
         out.err_code = _le16(b, 12)
         out.err_data = _le16(b, 14)
@@ -1376,6 +1792,8 @@ class I2CmicroSD:
         FAT) or 2 (force exFAT). Any other value, including a negative one, is
         refused with INVALID before any bus traffic.
         """
+        if self._reject_raw_mode():
+            return False
         if (not isinstance(mode, int) or isinstance(mode, bool)
                 or mode not in (0, 1, 2)):
             # A negative mode used to pass ``mode > 1`` and reach the wire as
@@ -1521,6 +1939,8 @@ class I2CmicroSD:
 
     # ---- non-blocking API (no sleeps; call from your loop) ---------------------
     def _async_submit_open(self, cmd, path, op, kind):
+        if self._reject_raw_mode():
+            return False
         if self._async_pending or not self.valid_path(path):
             return False
         before = self.read_status()
@@ -1567,6 +1987,8 @@ class I2CmicroSD:
 
         ``mode`` is 0 (auto), 1 (force FAT) or 2 (force exFAT).
         """
+        if self._reject_raw_mode():
+            return False
         if (not isinstance(mode, int) or isinstance(mode, bool)
                 or mode not in (0, 1, 2) or self._async_pending):
             self.last_error = MicroSDExpError.INVALID
@@ -1584,13 +2006,20 @@ class I2CmicroSD:
 
     def begin_query(self, cmd, path, op):
         """Submit a queued command (optionally with a path) without waiting."""
+        if self._reject_raw_mode():
+            return False
         if self._async_pending:
             return False
+        payload = None
+        if path:
+            payload = self._path_bytes(path)
+            if payload is None:
+                return False
         before = self.read_status()
         if before is None:
             self.last_error = MicroSDExpError.NO_MODULE
             return False
-        if path and not self._write(CMD_FILENAME, self._path_bytes(path)):
+        if path and not self._write(CMD_FILENAME, payload):
             return False
         if not self._write(cmd):
             return False
@@ -1717,6 +2146,8 @@ class I2CmicroSD:
         """Legacy append: each 64 B chunk of write() is one APPEND transaction,
         committed before the next chunk. A multi-chunk write is not a
         transaction."""
+        if self._reject_raw_mode():
+            return False
         if not self.valid_path(path):
             return False
         self._append_path = path
@@ -1817,3 +2248,501 @@ class MicroSDExpFile:
 def open_file(microSDexp, path, mode="r"):
     """Module helper mirroring the other ports' openFile()."""
     return microSDexp.open(path, mode)
+
+# ---- Native MicroPython VFS adapter ----------------------------------------
+_VFS_ENOENT = 2
+_VFS_EIO = 5
+_VFS_EINVAL = 22
+_VFS_EMFILE = 24
+_VFS_EROFS = 30
+_VFS_ENOTSUP = 95
+_VFS_S_IFDIR = 0x4000
+_VFS_S_IFREG = 0x8000
+
+
+class _VfsFile(_IOBase):
+    """File-like object returned by I2CmicroSDVfs.open()."""
+
+    def __init__(self, vfs, inner, path, mode, size=None):
+        self._vfs = vfs
+        self._inner = inner
+        self._path = path
+        self._mode = mode
+        self._readable = mode in ("r", "rb")
+        self._writable = mode in ("w", "wb", "a", "ab")
+        self._closed = False
+        self._size = size
+        self._pos = 0
+
+    @property
+    def closed(self):
+        return self._closed
+
+    @property
+    def name(self):
+        return self._path
+
+    @property
+    def mode(self):
+        return self._mode
+
+    def _check_open(self):
+        if self._closed:
+            raise OSError(_VFS_EINVAL)
+
+    def readable(self):
+        return self._readable and not self._closed
+
+    def writable(self):
+        return self._writable and not self._closed
+
+    def read(self, size=-1):
+        if self._closed or not self._readable:
+            if self._closed:
+                self._check_open()
+            raise OSError(9)
+        if size is not None and size < 0:
+            size = -1
+        if self._size is not None:
+            remaining = self._size - self._pos
+            if remaining <= 0:
+                return b""
+            if size is None or size < 0 or size > remaining:
+                size = remaining
+        if size == 0:
+            return b""
+        if size is None or size < 0:
+            chunks = []
+            while True:
+                part = self._inner.read(256)
+                if not part:
+                    break
+                chunks.append(bytes(part))
+                self._pos += len(part)
+            return b"".join(chunks)
+        data = self._inner.read(size)
+        if not data:
+            # The module auto-closes an open file after about 5 s of bus
+            # silence. A read with known bytes remaining must not look like a
+            # clean EOF: release the host guard and report an error.
+            self._abort_stale_read()
+        self._pos += len(data)
+        return data
+
+    def _abort_stale_read(self):
+        self._closed = True
+        try:
+            self._inner.close()
+        except Exception:
+            pass
+        finally:
+            self._vfs._file_in_use = False
+            self._vfs._open_kind = None
+        raise OSError(_VFS_EIO)
+
+    def readinto(self, buf):
+        data = self.read(len(buf))
+        n = len(data)
+        buf[:n] = data
+        return n
+
+    def write(self, data):
+        self._check_open()
+        if not self._writable:
+            raise OSError(9)
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        data = bytes(data)
+        if not data:
+            return 0
+        n = self._inner.write(data)
+        if n != len(data):
+            raise OSError(_VFS_EIO)
+        return len(data)
+
+    def flush(self):
+        self._check_open()
+        if self._writable and self._mode[0] != "a":
+            if not self._inner.sync():
+                raise OSError(_VFS_EIO)
+
+    def ioctl(self, op, arg=0):
+        # MicroPython stream protocol (io.IOBase): close, flush, poll, buffer.
+        if op == 4:  # MP_STREAM_CLOSE
+            try:
+                self.close()
+            except OSError:
+                return -1
+            return 0
+        if op == 1:  # MP_STREAM_FLUSH
+            try:
+                self.flush()
+            except OSError:
+                return -1
+            return 0
+        if op == 3:  # MP_STREAM_POLL
+            if self._closed:
+                return 0x0020
+            mask = 0
+            if self._readable:
+                mask |= 0x0001
+            if self._writable:
+                mask |= 0x0004
+            return (mask & arg) if arg else mask
+        if op == 11:  # MP_STREAM_GET_BUFFER_SIZE
+            return 256
+        return -1
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            ok = self._inner.close()
+        finally:
+            self._vfs._file_in_use = False
+            self._vfs._open_kind = None
+        if not ok:
+            raise OSError(_VFS_EIO)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+
+class I2CmicroSDVfs:
+    """VFS-style wrapper around an I2CmicroSD in file mode.
+
+    Pass an instance to ``vfs.mount(sd_vfs, "/sd")`` on MicroPython, or call
+    its methods directly. The driver must be initialized with ``begin()``.
+    """
+
+    def __init__(self, microsd_dev):
+        self.dev = microsd_dev
+        self._file_in_use = False
+        self._open_kind = None
+        self._readonly = False
+
+    def mount(self, readonly=False, mkfs=False):
+        if mkfs:
+            raise OSError(_VFS_ENOTSUP)
+        if self._file_in_use:
+            raise OSError(_VFS_EMFILE)
+        self._check_file_mode()
+        self._readonly = bool(readonly)
+        return None
+
+    def umount(self):
+        if self._file_in_use or getattr(self.dev, "file_open", False):
+            try:
+                self.dev.close()
+            finally:
+                self._file_in_use = False
+                self._open_kind = None
+
+    def _check_file_mode(self):
+        caps = getattr(self.dev, "_caps", None)
+        if caps is not None and getattr(caps, "current_storage_mode", 0) != 0:
+            raise OSError(_VFS_EINVAL)
+
+    def _norm(self, path):
+        if path is None:
+            raise OSError(_VFS_EINVAL)
+        if isinstance(path, bytes):
+            path = path.decode("utf-8")
+        if not isinstance(path, str):
+            raise OSError(_VFS_EINVAL)
+        p = path.replace("\\", "/")
+        while "//" in p:
+            p = p.replace("//", "/")
+        if not p.startswith("/"):
+            p = "/" + p
+        if len(p) > 1 and p.endswith("/"):
+            p = p[:-1]
+        return p
+
+    def _parse_mode(self, mode):
+        if not isinstance(mode, str):
+            raise OSError(_VFS_EINVAL)
+        m = mode.lower()
+        if m not in ("r", "rb", "w", "wb", "a", "ab"):
+            raise OSError(_VFS_EINVAL)
+        if self._readonly and m not in ("r", "rb"):
+            raise OSError(_VFS_EROFS)
+        return m
+
+    def open(self, path, mode="r"):
+        m = self._parse_mode(mode)
+        if (self._file_in_use or getattr(self.dev, "file_open", False)
+                or getattr(self.dev, "_async_pending", False)):
+            raise OSError(_VFS_EMFILE)
+        self._check_file_mode()
+        p = self._norm(path)
+        read_size = None
+        if m[0] == "r":
+            inner = self.dev.open_read(p)
+            if not inner:
+                ok, exists = self.dev.exists_checked(p)
+                if ok and not exists:
+                    raise OSError(_VFS_ENOENT)
+                if not ok:
+                    self._raise_io_error()
+                raise OSError(_VFS_ENOENT)
+            if p != "/":
+                ok, read_size = self.dev.file_size_checked(p)
+                if not ok:
+                    self._raise_io_error()
+        elif m[0] == "w":
+            inner = self.dev.open_write(p)
+        else:
+            inner = self.dev.open_append(p)
+        if not inner:
+            self._raise_io_error()
+        self._file_in_use = True
+        self._open_kind = m[0]
+        return _VfsFile(self, self.dev, p, m, read_size)
+
+    def ilistdir(self, path="/"):
+        p = self._norm(path)
+        self._check_file_mode()
+        for entry in self.dev.list_dir(p):
+            ftype = _VFS_S_IFDIR if entry.is_dir else _VFS_S_IFREG
+            yield (entry.name, ftype, 0, 0 if entry.is_dir else entry.size)
+
+    def listdir(self, path="/"):
+        return [entry[0] for entry in self.ilistdir(path)]
+
+    def stat(self, path="/"):
+        p = self._norm(path)
+        self._check_file_mode()
+        if p == "/":
+            return (_VFS_S_IFDIR, 0, 0, 1, 0, 0, 0, 0, 0, 0)
+        ok, exists = self.dev.exists_checked(p)
+        if not ok:
+            self._raise_io_error()
+        if not exists:
+            raise OSError(_VFS_ENOENT)
+        ok, is_dir = self.dev.is_directory_checked(p)
+        if not ok:
+            self._raise_io_error()
+        size = 0
+        if not is_dir:
+            ok, size = self.dev.file_size_checked(p)
+            if not ok:
+                self._raise_io_error()
+        mode = _VFS_S_IFDIR if is_dir else _VFS_S_IFREG
+        return (mode, 0, 0, 1, 0, 0, size, 0, 0, 0)
+
+    def statvfs(self, path="/"):
+        self._check_file_mode()
+        info = self.dev.card_info()
+        if info is None or not getattr(info, "mounted", 0):
+            raise OSError(_VFS_EIO)
+        sector_count = int(getattr(info, "sector_count", 0) or 0)
+        free_clusters = int(getattr(info, "free_clusters", 0) or 0)
+        cluster_count = int(getattr(info, "cluster_count", 0) or 0)
+        bsize = 512
+        blocks = sector_count
+        bfree = 0
+        if sector_count > 0 and cluster_count > 0 and free_clusters > 0:
+            cluster_bytes = (((sector_count * bsize) // cluster_count + 256) // 512) * 512
+            if cluster_bytes < bsize:
+                cluster_bytes = bsize
+            bfree = free_clusters * (cluster_bytes // bsize)
+        namemax = 255
+        try:
+            caps = self.dev.capabilities()
+        except Exception:
+            caps = None
+        if caps is not None and getattr(caps, "max_file_name", 0) > 0:
+            namemax = caps.max_file_name
+        return (bsize, bsize, blocks, bfree, bfree, 0, 0, 0, 0, namemax)
+
+    def mkdir(self, path):
+        p = self._norm(path)
+        self._check_file_mode()
+        if not self.dev.mkdir(p):
+            self._raise_io_error()
+        return None
+
+    def remove(self, path):
+        p = self._norm(path)
+        self._check_file_mode()
+        if not self.dev.remove(p):
+            self._raise_io_error()
+        return None
+
+    def rmdir(self, path):
+        p = self._norm(path)
+        self._check_file_mode()
+        if not self.dev.rmdir(p):
+            self._raise_io_error()
+        return None
+
+    def rename(self, old_path, new_path):
+        raise OSError(_VFS_ENOTSUP)
+
+    def sync(self):
+        if self._open_kind == "w" and getattr(self.dev, "file_open", False):
+            if not self.dev.sync():
+                self._raise_io_error()
+        return None
+
+    def ioctl(self, op, arg=0):
+        if op == 1:
+            self._check_file_mode()
+            return 0
+        if op == 2:
+            self.umount()
+            return 0
+        if op == 3:
+            self.sync()
+            return 0
+        raise OSError(_VFS_ENOTSUP)
+
+    def _raise_io_error(self):
+        err = getattr(self.dev, "last_error", None)
+        if err in (MicroSDExpError.INVALID, MicroSDExpError.WRONG_MODE):
+            raise OSError(_VFS_EINVAL)
+        if err == MicroSDExpError.NO_CARD:
+            raise OSError(_VFS_ENOENT)
+        raise OSError(_VFS_EIO)
+
+
+class I2CSDBlockDev:
+    """MicroPython block device over the module's raw sector interface.
+
+    Use with ``vfs.VfsLfs2`` or ``os.VfsFat`` in raw storage mode. The device
+    is a full-card window by default; pass ``start_block`` and ``block_count``
+    to expose a bounded partition/scratch window. Every call is gated on the
+    cached capability mode (1), the raw feature bits and LBA bounds. While raw
+    mode is active the module file API is disabled and the host owns the card;
+    only one side owns the filesystem at a time. Unmount and sync a host
+    filesystem before calling ``set_block_mode(0)``.
+    """
+
+    def __init__(self, microsd_dev, start_block=0, block_count=None):
+        if (not isinstance(start_block, int) or isinstance(start_block, bool)
+                or start_block < 0 or start_block > 0xFFFFFFFF):
+            raise ValueError("invalid start_block")
+        if block_count is not None:
+            if (not isinstance(block_count, int) or isinstance(block_count, bool)
+                    or block_count <= 0):
+                raise ValueError("invalid block_count")
+        self.dev = microsd_dev
+        self.start_block = start_block
+        self._window_blocks = block_count
+        self._cached_total = None
+
+    def _total_blocks(self):
+        if self._window_blocks is not None:
+            return self._window_blocks
+        if self._cached_total is None:
+            ci = self.dev.card_info()
+            if ci is None or ci.sector_count == 0:
+                self._cached_total = 0
+            else:
+                self._cached_total = ci.sector_count
+        return self._cached_total
+
+    def _check(self, block_num, offset, length, need_bit):
+        if (not isinstance(block_num, int) or isinstance(block_num, bool)
+                or block_num < 0 or not isinstance(offset, int)
+                or isinstance(offset, bool) or offset < 0):
+            self.dev.last_error = MicroSDExpError.INVALID
+            return False
+        if not self.dev._raw_ready(need_bit):
+            return False
+        total = self._total_blocks()
+        if total == 0:
+            return False
+        if length == 0:
+            return True
+        first = block_num + offset // RAW_SECTOR_SIZE
+        last = block_num + (offset + length - 1) // RAW_SECTOR_SIZE
+        if first < 0 or last >= total:
+            self.dev.last_error = MicroSDExpError.INVALID
+            return False
+        return True
+
+    def readblocks(self, block_num, buf, offset=0):
+        """Simple (block_num, buf) and extended (block_num, buf, offset)."""
+        length = len(buf)
+        if not self._check(block_num, offset, length, CAP_FEAT_RAW_READ):
+            return -22
+        if length == 0:
+            return None
+        pos = 0
+        while pos < length:
+            abs_pos = offset + pos
+            block_idx = block_num + abs_pos // RAW_SECTOR_SIZE
+            sector_off = abs_pos % RAW_SECTOR_SIZE
+            chunk = min(RAW_SECTOR_SIZE - sector_off, length - pos)
+            sector = self.dev.raw_read_sector(self.start_block + block_idx)
+            if sector is None:
+                return -5
+            buf[pos:pos + chunk] = sector[sector_off:sector_off + chunk]
+            pos += chunk
+        return None
+
+    def writeblocks(self, block_num, buf, offset=None):
+        """Simple (block_num, buf) and extended (block_num, buf, offset)."""
+        length = len(buf)
+        if offset is None:
+            if length % RAW_SECTOR_SIZE != 0:
+                self.dev.last_error = MicroSDExpError.INVALID
+                return -22
+            offset = 0
+        if not self._check(block_num, offset, length, CAP_FEAT_RAW_WRITE):
+            return -22
+        if length == 0:
+            return None
+        pos = 0
+        while pos < length:
+            abs_pos = offset + pos
+            block_idx = block_num + abs_pos // RAW_SECTOR_SIZE
+            sector_off = abs_pos % RAW_SECTOR_SIZE
+            chunk = min(RAW_SECTOR_SIZE - sector_off, length - pos)
+            if sector_off == 0 and chunk == RAW_SECTOR_SIZE:
+                sector = bytes(buf[pos:pos + chunk])
+            else:
+                base = self.dev.raw_read_sector(self.start_block + block_idx)
+                if base is None:
+                    return -5
+                sector = bytearray(base)
+                sector[sector_off:sector_off + chunk] = bytes(buf[pos:pos + chunk])
+            if not self.dev.raw_write_sector(self.start_block + block_idx, sector):
+                return -5
+            pos += chunk
+        return None
+
+    def ioctl(self, op, arg=0):
+        if op in (1, 2):
+            # VfsFat/FatFs calls ioctl(1) init and ioctl(2) deinit; a zero
+            # return is required or the filesystem reports FR_NOT_READY.
+            return 0 if self.dev._raw_ready(CAP_FEAT_RAW_READ) else -1
+        if op == 4:
+            if not self.dev._raw_ready(CAP_FEAT_RAW_READ):
+                return 0
+            return self._total_blocks()
+        if op == 5:
+            if not self.dev._raw_ready(CAP_FEAT_RAW_READ):
+                return 0
+            return RAW_SECTOR_SIZE
+        if op == 6:
+            # SD accepts whole-sector overwrite; erase is a documented no-op.
+            return 0 if self.dev._raw_ready(CAP_FEAT_RAW_WRITE) else -1
+        if op == 3:
+            return 0 if self.sync() is None else -1
+        return -1
+
+    def sync(self):
+        if not self.dev._raw_ready(CAP_FEAT_RAW_WRITE):
+            return -1
+        st = self.dev.read_status()
+        if st is None or st.state == ST_ERROR:
+            return -1
+        return None

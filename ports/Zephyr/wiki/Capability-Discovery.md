@@ -21,6 +21,12 @@ driver reports `MICROSDEXP_UNSUPPORTED` and the rest of the API keeps working.
 | `pin_name_scheme` | 0 = slots named PA5, PB2, PB3, PA0, PA1, PA4; 1 = slots named PA5, PA6, PA7, PA0, PA1, PA4 |
 | `pin_valid_modes[6]` | Valid-mode bitmask per wire slot (PA5, ID 2, ID 3, PA0, PA1, PA4); bits 0..4 = modes 0..4, 0 = absent |
 
+`current_storage_mode` is capability byte 21. While raw block mode is active
+the module file API is disabled (`WRONG_MODE`) and the host owns the card; only
+one side owns the filesystem at a time. Raw mode persists in EEPROM; switch
+back to file mode only after unmounting and syncing any host filesystem, or
+when none was mounted.
+
 Use the reported limits to size your buffers rather than hard-coding numbers
 from this page; they can grow between module revisions.
 

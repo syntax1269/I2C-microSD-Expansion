@@ -86,6 +86,18 @@ ex13_one_shot_files.py
 ``write_text`` / ``write_file`` / ``append_text`` / ``append_file`` — the
 single-call forms that need no manual handle management.
 
+ex14_three_ways.py
+------------------
+
+The three file-access layers side by side: the direct file API, the
+``I2CmicroSDVfs`` facade, and raw 512-byte sectors through ``I2CSDBlockDev``.
+It also reads capability byte 21 (``current_storage_mode``). While raw mode is
+active the module file API is disabled (``WRONG_MODE``) and the host owns the
+card; only one side owns the filesystem at a time. Raw mode persists in EEPROM.
+The example mounts no host filesystem, so it restores file mode in a
+``finally`` block; if you mount a host filesystem on ``I2CSDBlockDev``, unmount
+and sync it before calling ``set_block_mode(0)``. Raw writes are opt-in.
+
 Running on a device
 -------------------
 

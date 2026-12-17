@@ -32,6 +32,30 @@ is the contract between that library and the module.
 - **Host application:** uses the library. It does not access the card or the
   module's internal state directly.
 
+## File-access layers
+
+In file mode the module owns the FAT16/FAT32/exFAT filesystem, and the
+MicroPython, CircuitPython and Qwiic Python libraries expose three file-access
+layers:
+
+- **Direct file API** — open, write, sync/close and read calls, plus directory
+  and query helpers.
+- **VFS-style facade** — `I2CmicroSDVfs` presents VFS-style methods and
+  context-manager file handles over the same driver. On MicroPython it can be
+  mounted with `vfs.mount()`; on CircuitPython and Qwiic Python the methods are
+  called directly.
+- **Raw block device** — after switching the module to raw block mode with
+  `BLOCK_MODE` (`0x53`), `I2CSDBlockDev` exposes fixed 512-byte sectors through
+  `readblocks()` / `writeblocks()` for `VfsFat`, `VfsLfs2` or direct sector I/O.
+  Raw mode bypasses the module's filesystem, persists in module EEPROM, and is
+  reported in `CAPABILITIES` byte 21 (`0` = file mode, `1` = raw block mode).
+  While raw mode is active the module file API is disabled (`WRONG_MODE`) and
+  the host owns the card; only one side owns the filesystem at a time. Never
+  use the module file API and a host-mounted filesystem concurrently. Switch
+  back to file mode only after unmounting and syncing the host filesystem, or
+  when none was mounted. These three libraries gate the layers on byte 21 and
+  on the raw capability bits.
+
 ## Capabilities
 
 The public host API covers:

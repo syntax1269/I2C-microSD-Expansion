@@ -21,6 +21,8 @@ identical across Arduino (`MicroSDExpError`), CircuitPython
 | 7 | `OVERFLOW` | Module buffers full |
 | 8 | `TIMEOUT` | Operation timed out |
 | 9 | `NO_CARD` | No card inserted |
+| 10 | `UNSUPPORTED` | Module does not implement the command |
+| 11 | `WRONG_MODE` | Module storage mode does not permit this call |
 
 `lastError()` (Arduino), `last_error` (Python) and `fileOpen()` / `file_open`
 expose the most recent result and whether a file is currently open.

@@ -1,6 +1,6 @@
 # Examples
 
-Fourteen standalone MicroPython programs for the I²C microSD Expansion module.
+Fifteen standalone MicroPython programs for the I²C microSD Expansion module.
 Each file starts with a header that lists what it teaches, what you need, how to
 wire it and what you should see, and the code itself is commented line by line.
 
@@ -34,6 +34,20 @@ examples share the same wiring and the same default address (`0x6E`).
 | `ex11_reboot.py` | Reboot the module and rebuild the host handle |
 | `ex12_pwm_fade.py` | Fade an LED from an expansion pin with the module's PWM |
 | `ex13_one_shot_files.py` | `write_text` / `append_text` / `append_file` in one call each |
+| `ex14_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, and raw sectors through `I2CSDBlockDev` |
+
+## Raw mode in `ex14_three_ways.py`
+
+`ex14_three_ways.py` reads capability byte 21 (`current_storage_mode`) before
+choosing an API. While raw mode is active the module file API is disabled
+(`WRONG_MODE`) and the host owns the card; only one side owns the filesystem at
+a time. Raw mode persists in module EEPROM across power cycles. The example
+mounts no host filesystem, so it switches back to file mode in a `finally`
+block and warns if the module does not confirm file mode. If you mount a host
+filesystem on `I2CSDBlockDev`, unmount and sync it before calling
+`set_block_mode(0)`; never switch while it is mounted. Its raw write test is
+disabled by default (`ALLOW_RAW_WRITE = False`); enable it only on a scratch
+card.
 
 ## What each example leaves behind
 
@@ -42,6 +56,7 @@ Most examples write a small file and leave it in place so you can inspect it:
 - `/HELLO.TXT`, `/PATTERN.BIN`, `/STATUS.DEMO`, `/STREAM.BIN`
 - `/CONFIG.BIN` and `/CONFIG.NEW`, `/MODULEA.TXT`, `/MODULEB.TXT`
 - `/EMPTY.BIN`, `/IDLE.LOG`, `/REBOOT.TXT`, `/ONESHOT.TXT`
+- `/THREEWAYS_DIRECT.TXT`, `/THREEWAYS_VFS.TXT`, `/THREEWAYS_AFTER.TXT`
 
 Remove them with `microSDexp.remove(path)` or by formatting the card. The
 examples never format the card themselves.

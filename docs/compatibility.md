@@ -6,9 +6,9 @@ only in host language, package layout and API naming.
 | Library | Language | Version | Install through |
 |---|---|---|---|
 | Arduino | C++ | 0.1.64 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.22 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.23 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.10 | Python package |
+| CircuitPython | Python | 1.0.23 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.24 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.11 | Python package |
 | ESP-IDF | C++ | 0.1.6 | ESP Component Registry |
 | Zephyr | C | 1.0.6 | Zephyr module |
 | ESPHome | C++ | 0.1.3 | ESPHome external component |
@@ -51,6 +51,25 @@ accept digital and PWM, and the remaining slots are absent. Firmware that
 leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses the
 same table by `expansion_pin_count` as a fallback. Host libraries validate pin
 modes against these masks before sending a command.
+
+## Raw block mode
+
+The module reports the active storage mode in `CAPABILITIES` byte 21: `0` = file
+mode, `1` = raw block mode. Firmware that sets capability bits A20
+(`RAW_READ_SECTOR`, `0x50`), A21 (`RAW_WRITE_SECTOR`, `0x51`), A23
+(`BLOCK_MODE`, `0x53`) and B4 (`BLOCK_MODE_PERSIST`) can switch modes with
+`BLOCK_MODE`; the choice persists in module EEPROM across power cycles, and
+the module reboots and rebuilds the capability frame. Raw mode exposes fixed
+512-byte sectors and bypasses the filesystem; file commands are refused while
+it is active. The MicroPython, CircuitPython and Qwiic Python libraries expose
+it through `set_block_mode()` / `raw_read_sector()` / `raw_write_sector()` and
+`I2CSDBlockDev`. While raw mode is active the module file API is disabled
+(`WRONG_MODE`) and the host owns the card; only one side owns the filesystem at
+a time. Never use the module file API and a host-mounted filesystem
+concurrently. A host must re-read capability byte 21 after a switch and restore
+file mode (`set_block_mode(0)`) only after unmounting and syncing any host
+filesystem, or when none was mounted. Do not switch while a host filesystem is
+mounted.
 
 ## File names
 

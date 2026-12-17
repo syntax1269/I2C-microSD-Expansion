@@ -2,6 +2,46 @@
 
 All notable changes to the CircuitPython host library are documented here.
 
+## [1.0.23] - 2026-12-16
+
+### Added
+
+- **Filesystem-style facade (`I2CmicroSDVfs`).** Exported from
+  `i2c_microsd_module`, it provides `mount()`, `umount()`, `open()`,
+  `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`,
+  `rmdir()`, `ioctl()` and context-manager file handles. It keeps the
+  single-open-file rule, maps driver failures to `OSError`, and rejects calls
+  while the module reports raw storage mode.
+- **Raw block mode and block device.** `set_block_mode(mode)` switches between
+  file mode `0` and raw block mode `1` through `BLOCK_MODE (0x53)`, waits for
+  the module reboot and refreshes the capability frame. `raw_read_sector(lba)`
+  and `raw_write_sector(lba, data)` access 512-byte sectors. `I2CSDBlockDev`
+  exposes `readblocks()`, `writeblocks()`, `ioctl()` and `sync()` for a
+  filesystem layer or direct sector I/O, with optional `start_block` and
+  `block_count` windows. Feature bits A20/A21/A23 and B4 gate the calls. While
+  raw mode is active the module file API is disabled (`WRONG_MODE`) and the
+  host owns the card; only one side owns the filesystem at a time. Raw mode
+  persists in EEPROM; switch back to file mode only after unmounting and
+  syncing any host filesystem, or when none was mounted.
+- **Storage mode reporting.** `Capabilities.current_storage_mode` (byte 21)
+  reports `0` for file mode and `1` for raw block mode. File-tier calls are
+  refused with `WRONG_MODE` (11) while the cached mode is raw; raw calls are
+  refused while it is file mode.
+- **Raw protocol constants** in `protocol`: `MICROSDEXP_CMD_RAW_READ_SECTOR`
+  (`0x50`), `MICROSDEXP_CMD_RAW_WRITE_SECTOR` (`0x51`),
+  `MICROSDEXP_CMD_BLOCK_MODE` (`0x53`), `MICROSDEXP_RAW_SECTOR_SIZE` and the
+  raw capability bits.
+
+### Changed
+
+- **Tuned transfer path.** Write chunks auto-size from the capability frame up
+  to `WRITE_CHUNK_MAX` (512 B), read chunks up to `READ_CHUNK_MAX` (1024 B),
+  and the flow/read poll defaults are 1 ms. Writes pace on the ACK and read
+  loops reuse the STATUS/READ buffers and command buffers.
+- **Pins and configuration validation** now go through the shared
+  capability helpers; setters remember whether a chunk size was set by the
+  user so capability discovery does not override it.
+
 ## [1.0.22] - 2026-12-15
 
 ### Added

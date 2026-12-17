@@ -83,6 +83,25 @@ leading slash, a trailing slash for a directory, and up to 259 characters. 8.3
 names compare case-insensitively; long names are matched as stored, so reuse the
 exact spelling that created them.
 
+Three ways to use the card
+--------------------------
+
+* **Direct file API** — ``open()``, ``read()``, ``write()``, ``close()`` and
+  the one-shot helpers.
+* **VFS facade** — ``I2CmicroSDVfs`` provides VFS-style ``mount()``, ``open()``,
+  ``listdir()``, ``stat()``, ``statvfs()`` and directory calls. Qwiic Python
+  has no pluggable ``vfs.mount()`` API; call the facade directly.
+* **Raw block device** — ``set_block_mode(1)`` switches to raw 512-byte sectors
+  and ``I2CSDBlockDev`` provides ``readblocks()``, ``writeblocks()`` and
+  ``ioctl()``. Capability byte 21 (``current_storage_mode``) reports ``0`` for
+  file mode and ``1`` for raw mode. In raw mode the module file API is disabled
+  (``WRONG_MODE``) and the host owns the card; only one side owns the filesystem
+  at a time. The switch persists in module EEPROM, so restore file mode with
+  ``set_block_mode(0)`` only after unmounting and syncing any host filesystem,
+  or when none was mounted.
+
+See ``examples/ex12_three_ways.py`` for all three layers.
+
 Directories and queries
 -----------------------
 

@@ -68,6 +68,9 @@ print("featuresA=0x%08X featuresB=0x%08X" % (caps.features_a, caps.features_b))
 print("maxPath=%d maxFileName=%d rx=%d tx=%d" %
       (caps.max_path, caps.max_file_name,
        caps.rx_block_bytes, caps.tx_block_bytes))
+# storageMode is capability byte 21: 0 = file mode, 1 = raw block mode.
+# In raw block mode the module file API is disabled (WRONG_MODE) and the host
+# owns the card; only one side owns the filesystem at a time.
 print("pins=%d cardDetect=%d maxOpenFiles=%d storageMode=%d" %
       (caps.expansion_pin_count, caps.card_detect_present,
        caps.max_open_files, caps.current_storage_mode))

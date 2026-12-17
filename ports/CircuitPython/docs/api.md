@@ -16,7 +16,8 @@ only to override hosts whose bus cannot report its frequency.
 | `scl_hz` | Bus clock in Hz (read from the controller unless overridden) |
 | `set_address(addr)` | Point the object at another module address (no bus traffic) |
 | `set_poll_interval(ms)` | STATUS poll pause while waiting (default 10 ms) |
-| `set_read_chunk_bytes(n)` / `read_chunk_bytes` | Bytes per READ drain (default 256; falls back to 128 on hosts with smaller transactions) |
+| `set_read_chunk_bytes(n)` / `read_chunk_bytes` | Bytes per READ drain (default 256; auto-sizes up to `READ_CHUNK_MAX` = 1024 from the capability frame unless set explicitly; falls back to 128 on hosts with smaller transactions) |
+| `set_write_chunk_bytes(n)` / `write_chunk_bytes` | Payload bytes per WRITE (fallback 64; auto-sizes up to `WRITE_CHUNK_MAX` = 512 from the advertised RX block size) |
 | `version()` | Full 3-line firmware banner (CMD 0x0F); `""` on bad frame |
 | `firmware_banner()` | Same CMD 0x0F answer |
 | `module_clock_hz()` | Measured CPU clock in Hz (CMD 0x1B); 0 on error |
@@ -35,6 +36,8 @@ only to override hosts whose bus cannot report its frequency.
 | `read_status()` | Raw 12-byte `StatusFrame` |
 | `last_error` / `sticky_error` / `clear_error()` | Last result / first failure since clear / reset both |
 | `file_open` | Whether a file is open |
+| `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches |
+| `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | Read (returns 512-byte `bytes` or `None`) or write (`True`/`False`) one raw sector; raw mode only |
 | `valid_path(path)` | Length-gate a path without bus traffic |
 
 ### Files
@@ -107,6 +110,33 @@ file state, because the reset closes whatever the module had open.
 exFAT above 32 GiB; mode `2` needs a card of at least 512 MiB. `begin_format()`
 accepts the same three modes.
 
+### VFS facade and raw block mode
+
+`I2CmicroSDVfs(microSDexp)` is imported from `i2c_microsd_module` and exposes
+`mount()`, `umount()`, `open()`, `ilistdir()`, `listdir()`, `stat()`,
+`statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()` and `ioctl()` over the
+same driver. Its file handles are context managers. One file may be open at a
+time, driver errors map to `OSError`, and calls fail with `OSError(EINVAL)`
+when capability byte 21 reports raw mode. `rename()` and `mount(mkfs=True)`
+raise `OSError(ENOTSUP)`. CircuitPython has no pluggable `vfs.mount()` API;
+call the facade methods directly (see `examples/three_ways.py`).
+
+Raw mode uses `set_block_mode(1)` and `I2CSDBlockDev(microSDexp, start_block=0,
+block_count=None)`. The block device provides `readblocks(block_num, buf,
+offset=0)`, `writeblocks(block_num, buf, offset=None)`, `ioctl()` and `sync()`.
+It uses 512-byte sectors and returns `None` on success or a negative error code
+(`-22` invalid/wrong mode, `-5` card/bus failure). `ioctl()` supports
+init/deinit (`1`/`2`), sync (`3`), block count (`4`), block size (`5`) and
+erase (`6`). These calls require the raw capability bits and a cached
+`current_storage_mode == 1`; otherwise they fail with `WRONG_MODE` (11) or
+`UNSUPPORTED` (10) before bus traffic. While raw mode is active the module file
+API is disabled (file calls fail with `WRONG_MODE`) and the host owns the card;
+only one side owns the filesystem at a time. Never use the module file API and
+a host-mounted filesystem concurrently. Raw mode persists in EEPROM; return to
+file mode with `set_block_mode(0)` only after unmounting and syncing any host
+filesystem, or when none was mounted. Do not switch while a host filesystem is
+mounted.
+
 ## `CardInfo`
 
 `mounted`, `fat_type`, `card_type`, `sector_count`, `free_clusters`,
@@ -119,8 +149,9 @@ accepts the same three modes.
 Parsed from capability frame bytes `0..29`: `rev`, `fw_major`, `fw_minor`,
 `fw_patch`, `features_a`, `features_b`, `max_path`, `rx_block_bytes`,
 `tx_block_bytes`, `expansion_pin_count`, `card_detect_present`,
-`max_open_files`, `current_storage_mode`, `max_file_name`, `pin_name_scheme`
-(`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4),
+`max_open_files`, `current_storage_mode` (capability byte 21: `0` = file mode,
+`1` = raw block mode), `max_file_name`, `pin_name_scheme` (`0` =
+PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4),
 `pin_valid_modes` (six bitmasks in `PIN_MODE_READ` wire order; bit `m` means
 mode `m` is valid) and `pin_modes_advertised` (false when the frame used the
 pre-extension fallback). Methods: `pin_names()`, `pin_name(pin_id)`,
@@ -139,12 +170,16 @@ plus `__enter__` / `__exit__` for `with` statements.
 ## `MicroSDExpError`
 
 `OK(0)`, `NO_MODULE(1)`, `NO_FILE(2)`, `OPEN_FAIL(3)`, `CARD_ERR(4)`,
-`QUEUE_FULL(5)`, `INVALID(6)`, `OVERFLOW(7)`, `TIMEOUT(8)`.
+`QUEUE_FULL(5)`, `INVALID(6)`, `OVERFLOW(7)`, `TIMEOUT(8)`, `NO_CARD(9)`,
+`UNSUPPORTED(10)`, `WRONG_MODE(11)`.
 
 ## `protocol` and `config`
 
-`i2c_microsd_module.protocol` defines the wire constants (commands, pin IDs,
-bit-bang profiles, state/error values) — see the
-[Protocol Reference](../wiki/Protocol-Reference.md). `config` exposes tunables
-such as `OP_TIMEOUT_MS`, `COMMIT_TIMEOUT_MS`, `FORMAT_TIMEOUT_MS`, and
-`BITBANG_MAX`.
+`i2c_microsd_module.protocol` defines the wire constants (commands, including
+`MICROSDEXP_CMD_RAW_READ_SECTOR = 0x50`, `MICROSDEXP_CMD_RAW_WRITE_SECTOR =
+0x51`, `MICROSDEXP_CMD_BLOCK_MODE = 0x53` and `MICROSDEXP_RAW_SECTOR_SIZE =
+512`; raw capability bits; pin IDs, bit-bang profiles, state/error values) —
+see the [Protocol Reference](../wiki/Protocol-Reference.md). `config` exposes
+tunables such as `WRITE_CHUNK_MAX` (512), `READ_CHUNK_MAX` (1024),
+`FLOW_POLL_MS` / `READ_POLL_MS` (1 ms), `OP_TIMEOUT_MS`,
+`COMMIT_TIMEOUT_MS`, `FORMAT_TIMEOUT_MS`, and `BITBANG_MAX`.

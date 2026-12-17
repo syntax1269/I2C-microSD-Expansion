@@ -53,6 +53,15 @@ Design notes
   automatically from the I²C object you provide.
 * The module flushes and closes an open file after five seconds of I²C silence —
   re-open before writing again after a long pause.
+* Three file-access layers are available: the direct file API, the
+  ``I2CmicroSDVfs`` facade (mountable with ``vfs.mount()`` or callable
+  directly), and raw 512-byte sectors through ``I2CSDBlockDev`` after
+  ``set_block_mode(1)``. Capability byte 21 reports the active mode (``0`` =
+  file, ``1`` = raw block). In raw mode the module file API is disabled
+  (``WRONG_MODE``) and the host owns the card; only one side owns the
+  filesystem at a time. Raw mode persists in EEPROM, so restore file mode with
+  ``set_block_mode(0)`` only after unmounting and syncing any host filesystem,
+  or when none was mounted.
 
 Blocking behaviour
 ------------------

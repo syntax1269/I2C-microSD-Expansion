@@ -183,6 +183,65 @@ one chunk, or add a length/checksum and validate on read.
 error — retry the remainder. A return of `0` means the module's buffers are
 full; check `sticky_error` before retrying forever.
 
+### Three ways to use the card
+
+**1. Direct file API** — the calls above and `ex0_quickstart.py`.
+
+**2. VFS facade** — `I2CmicroSDVfs` wraps the same driver in VFS-style methods
+and standard file handles. On MicroPython it can be mounted with `vfs.mount()`
+so ordinary `open()` / `os` paths work under `/sd`, or called directly:
+
+```python
+from i2c_microsd import I2CmicroSDVfs
+
+vfs = I2CmicroSDVfs(microSDexp)
+vfs.mount()
+with vfs.open("/DATA.TXT", "w") as f:
+    f.write(b"hello\n")
+print(vfs.listdir("/"), vfs.stat("/DATA.TXT")[6])
+vfs.umount()
+```
+
+It keeps the single-open-file rule, raises `OSError` on failure and rejects
+calls while the module reports raw storage mode. `mkfs` and `rename` raise
+`ENOTSUP`.
+
+**3. Raw block mode** — firmware with `RAW_READ_SECTOR (0x50)`,
+`RAW_WRITE_SECTOR (0x51)` and `BLOCK_MODE (0x53)` can expose the card as
+512-byte sectors instead of a filesystem. Read capability byte 21 first:
+`0` is file mode, `1` is raw block mode. While raw mode is active, the
+module's own file API is disabled (file calls fail with `WRONG_MODE`) and the
+host owns the card: it may mount its own filesystem on `I2CSDBlockDev`. Only
+one side owns the filesystem at a time; never use the module file API and a
+host-mounted filesystem concurrently. `set_block_mode()` persists the choice
+in module EEPROM, reboots the module and refreshes the capability cache. Switch
+back to file mode only after the host filesystem is unmounted and synced, or
+when no host filesystem was mounted. This snippet mounts no host filesystem,
+so it restores file mode in a `finally` block:
+
+```python
+from i2c_microsd import I2CSDBlockDev
+
+caps = microSDexp.capabilities()
+print(caps.current_storage_mode)        # 0 = file, 1 = raw block
+if microSDexp.set_block_mode(1):
+    try:
+        blocks = I2CSDBlockDev(microSDexp)
+        buf = bytearray(512)
+        blocks.readblocks(0, buf)
+    finally:
+        microSDexp.set_block_mode(0)    # no host filesystem mounted here
+```
+
+`I2CSDBlockDev` also provides `writeblocks()`, `ioctl()` (block count `4`,
+block size `5`) and `sync()`, and can be passed to `VfsFat`/`VfsLfs2` with an
+optional `start_block`/`block_count` window. If you mount a host filesystem on
+`I2CSDBlockDev`, unmount and sync it before `set_block_mode(0)`; never switch
+to file mode while it is mounted. A program that keeps a host filesystem
+mounted should stay in raw mode. Raw mode bypasses the module's filesystem;
+file calls are refused with `WRONG_MODE` (11) until the module is back in file
+mode. See `examples/ex14_three_ways.py`.
+
 ### Directories and queries
 
 ```python
@@ -348,6 +407,7 @@ header explaining what it teaches, what you need, and what you should see.
 | `ex11_reboot.py` | Reboot the module and rebuild the handle |
 | `ex12_pwm_fade.py` | Fade an LED from an expansion pin |
 | `ex13_one_shot_files.py` | `write_text` / `append_text` / `append_file` |
+| `ex14_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, raw sectors via `I2CSDBlockDev` |
 
 Run one without installing it:
 
@@ -395,8 +455,14 @@ More detail: [wiki/Error-Codes.md](https://github.com/syntax1269/I2C_microSD_Exp
 - Not reentrant or interrupt-safe: use one instance from one call site.
 - Timeouts scale with the bus clock and are not individually configurable;
   `poll_ms` is the tuning knob.
-- The driver wraps the streaming file API and the pin/bit-bang commands. Commands
-  documented in the wiki but not wrapped here remain reachable over raw I²C.
+- The driver wraps the streaming file API, the VFS facade, raw block mode and
+  the pin/bit-bang commands. Commands documented in the wiki but not wrapped
+  here remain reachable over raw I²C.
+- Raw mode bypasses the module's filesystem and gives the card to the host.
+  While raw mode is active the module file API is disabled (`WRONG_MODE`); only
+  one side owns the filesystem at a time. The mode is persistent in module
+  EEPROM, so restore file mode (`set_block_mode(0)`) only after unmounting and
+  syncing any host filesystem, or when no host filesystem was mounted.
 
 ---
 

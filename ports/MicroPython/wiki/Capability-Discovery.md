@@ -3,7 +3,7 @@
 `CAPABILITIES (0x45)` is a read-only command returning a fixed 32-byte frame.
 It is the authoritative way to learn what a module supports; no version-string
 parsing is needed. The driver exposes it through `capabilities()` and the
-`supports(bit)` helper.
+`supports(bit)`, `supports_a(bit)` and `supports_b(bit)` helpers.
 
 ## Frame layout
 
@@ -94,6 +94,41 @@ if caps is not None and caps.features_a & (1 << 24):
 `caps.features_a` and `caps.features_b` are raw integers, so any bit can be
 tested without ambiguity.
 
+## Storage mode (byte 21)
+
+`Capabilities.current_storage_mode` reports the active storage mode from
+capability byte 21: `0` = file mode, `1` = raw block mode. The driver caches
+the frame; `begin()`, `reboot()` and `set_block_mode()` refresh it. Raw mode is
+selected with `set_block_mode(1)` (alias `set_storage_mode(1)`), which sends
+`BLOCK_MODE (0x53)`, persists the choice in module EEPROM, reboots the module
+and refreshes the capability cache. The setting survives power cycles until
+`set_block_mode(0)` changes it back.
+
+`I2CmicroSDVfs` and the file API are file-mode only; file calls fail with
+`WRONG_MODE` (11) while the cached mode is raw. Raw calls (`raw_read_sector()`,
+`raw_write_sector()`, and `I2CSDBlockDev`) require byte 21 to report raw mode
+and the matching raw feature bits; otherwise they fail with `WRONG_MODE` or
+`UNSUPPORTED` before any bus traffic. While raw mode is active the module file
+API is disabled and the host owns the card; only one side owns the filesystem
+at a time. Never use the module file API and a host-mounted filesystem
+concurrently. Read capability byte 21 before choosing an API and re-check it
+after a mode switch. Switch back to file mode only after unmounting and syncing
+any host filesystem, or when none was mounted:
+
+```python
+caps = microSDexp.capabilities()
+print(caps.current_storage_mode)        # 0 = file, 1 = raw block
+if microSDexp.set_block_mode(1):
+    try:
+        pass                            # raw sector or block-device work
+    finally:
+        # No host filesystem is mounted in this snippet. If you mount one on
+        # I2CSDBlockDev, unmount and sync it before set_block_mode(0).
+        microSDexp.set_block_mode(0)
+```
+
+See `examples/ex14_three_ways.py` for all three file-access layers.
+
 ## Bitmap A — commands
 
 The bit number is the same as the bit position in `caps.features_a`. The last
@@ -121,10 +156,10 @@ column marks what this MicroPython port can actually call.
 | 17 | `ERROR_JOURNAL` | `0x4B` | no |
 | 18 | `BIST` | `0x4C` | no |
 | 19 | `BATCH_BEGIN` / `COMMIT` / `ABORT` | `0x4D`–`0x4F` | no |
-| 20 | `RAW_READ_SECTOR` | `0x50` | no |
-| 21 | `RAW_WRITE_SECTOR` | `0x51` | no |
+| 20 | `RAW_READ_SECTOR` | `0x50` | **yes** — `raw_read_sector()` / `I2CSDBlockDev` |
+| 21 | `RAW_WRITE_SECTOR` | `0x51` | **yes** — `raw_write_sector()` / `I2CSDBlockDev` |
 | 22 | `CARD_IDENTITY` | `0x52` | no |
-| 23 | `BLOCK_MODE` | `0x53` | no |
+| 23 | `BLOCK_MODE` | `0x53` | **yes** — `set_block_mode()` / `set_storage_mode()` |
 | 24 | `CARD_PRESENT` | `0x39` | **yes** — `card_present()` |
 | 25 | `FILE_CRC32_BEGIN` | `0x54` | no |
 | 26 | `FILE_CRC32_RESULT` | `0x55` | no |
@@ -142,7 +177,7 @@ Bits are numbered as positions in the 32-bit feature word, the same numbers the
 | 17 | `FILE_CRC32` | Whole-file CRC-32/ISO-HDLC | no |
 | 18 | `VERIFY_CRC16` | Verified-commit mode 1 | no |
 | 19 | `VERIFY_BYTE_COMPARE` | Verified-commit mode 2 | no |
-| 20 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | no |
+| 20 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | **yes** — required by `set_block_mode()` (bitmap B bit 4) |
 | 21 | `BLOCK_ERASE_IOCTL` | Block erase ioctl | no |
 | 22 | `UTF8_NAMES` | Non-ASCII UTF-8 paths accepted | no firmware sets it |
 | 23 | `TWO_OPEN_FILES` | Two simultaneous file handles | no (one handle here) |
@@ -159,8 +194,11 @@ Bits are numbered as positions in the 32-bit feature word, the same numbers the
 | B8 `EXFAT` | Module mounts exFAT cards and accepts `format(2)`; no host-side API change | FAT16/FAT32 cards only; `format(2)` is NACKed |
 | `pin_name_scheme`, `pin_valid_modes[]` | Pin names, `pin_modes()` keys, and local pin mode checks | Fallback by `expansion_pin_count` when masks are zero |
 | `max_path`, `max_file_name` | Local path-length gate | Overlong paths rejected before I²C traffic |
+| A20 `RAW_READ_SECTOR` | `raw_read_sector()` / `I2CSDBlockDev` read path | Returns `UNSUPPORTED` (or `-22` from the block device) |
+| A21 `RAW_WRITE_SECTOR` | `raw_write_sector()` / `I2CSDBlockDev` write path | Returns `UNSUPPORTED` (or `-22` from the block device) |
+| A23 `BLOCK_MODE` + B4 `BLOCK_MODE_PERSIST` | `set_block_mode()` / `set_storage_mode()` | Returns `UNSUPPORTED`; mode cannot be switched |
 | `max_open_files` | Host-side handle model | Always 1 in this port regardless of the field |
-| `current_storage_mode` | Informational | This port speaks the file API only |
+| `current_storage_mode` | Gates file calls, VFS facade and raw block calls | File calls fail with `WRONG_MODE` when raw; raw calls fail with `WRONG_MODE` when file mode |
 
 A set bit never means the MicroPython library implements that feature — it
 means the **module** does. See the "In this port" columns above and the

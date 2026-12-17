@@ -2,6 +2,41 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.11] - 2026-12-16
+
+### Added
+
+- **Filesystem-style facade (`I2CmicroSDVfs`).** A VFS-style wrapper over an
+  `I2CmicroSD` instance provides `mount()`, `umount()`, `open()`, `ilistdir()`,
+  `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()`
+  and `ioctl()`, plus context-manager file handles. It enforces the
+  single-open-file rule and maps driver failures to `OSError`. It can be
+  mounted with `vfs.mount()` or called directly. Only file mode is supported.
+- **Raw block mode and block device.** `set_block_mode(mode)` (alias
+  `set_storage_mode(mode)`) switches between file mode `0` and raw block mode
+  `1` with `BLOCK_MODE (0x53)`, waits for the module reboot and refreshes the
+  capability cache. `raw_read_sector(lba)` and `raw_write_sector(lba, data)`
+  access 512-byte sectors. `I2CSDBlockDev` adds `readblocks()`,
+  `writeblocks()`, `ioctl()` and `sync()` for `VfsFat`/`VfsLfs2` or direct
+  sector I/O, including optional `start_block` and `block_count` windows.
+  Feature bits A20/A21/A23 and B4 gate the raw calls. While raw mode is active
+  the module file API is disabled (`WRONG_MODE`) and the host owns the card;
+  only one side owns the filesystem at a time. Raw mode persists in EEPROM;
+  switch back to file mode only after unmounting and syncing any host
+  filesystem, or when none was mounted.
+- **Storage mode reporting.** `Capabilities.current_storage_mode` (byte 21)
+  reports `0` for file mode and `1` for raw block mode. File calls are refused
+  with `WRONG_MODE` (11) while the cached mode is raw, and raw calls are refused
+  while it is file mode.
+- **Tuned transfer defaults.** Write chunks auto-size from the capability frame
+  up to 512 bytes, read chunks up to 1024 bytes, and flow/read polling defaults
+  to 1 ms unless overridden.
+
+### Fixed
+
+- **`_wait_op()` reports the firmware error code on `ST_ERROR`.** An OPEN
+  failure now maps to `OPEN_FAIL` instead of `TIMEOUT`.
+
 ## [1.0.10] - 2026-12-15
 
 ### Added

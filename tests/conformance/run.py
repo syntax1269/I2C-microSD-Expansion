@@ -132,9 +132,13 @@ def m_prime_nack():
 
 
 def m_card_error():
+    # The barrier, pre-read, OPEN completion and result latch each read STATUS.
     bus = m._FakeBus(status_seq=[
         m._status_frame(op_done=0),
         m._status_frame(op_done=1, state=m.i2c_microsd.ST_COMPLETE),
+        m._status_frame(op_done=1, state=m.i2c_microsd.ST_COMPLETE),
+        m._status_frame(op_done=2, state=m.i2c_microsd.ST_COMPLETE),
+        m._status_frame(op_done=2, state=m.i2c_microsd.ST_COMPLETE),
     ])
     sd = m.I2CmicroSD(bus)
     assert sd.open_read("CARD.TXT") is True, sd.last_error

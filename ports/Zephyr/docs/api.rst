@@ -288,7 +288,12 @@ Structures
    ``features_b``, ``max_path``, ``rx_block_bytes``, ``tx_block_bytes``,
    ``expansion_pin_count``, ``card_detect_present``, ``max_open_files``,
    ``current_storage_mode``, ``max_file_name``, ``pin_name_scheme`` and
-   ``pin_valid_modes[6]``.
+   ``pin_valid_modes[6]``. ``current_storage_mode`` is capability byte 21:
+   ``0`` = file mode, ``1`` = raw block mode. While raw mode is active the
+   module file API is disabled and the host owns the card; only one side owns
+   the filesystem at a time. Raw mode persists in EEPROM; switch back to file
+   mode only after unmounting and syncing any host filesystem, or when none was
+   mounted.
 
 Pin layouts
 -----------

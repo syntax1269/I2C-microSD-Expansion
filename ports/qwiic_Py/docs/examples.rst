@@ -118,3 +118,19 @@ Set the module's software RTC at startup so new files get a real timestamp.
 .. literalinclude:: ../examples/set_clock.py
     :caption: examples/set_clock.py
     :linenos:
+
+Three ways to use the card
+--------------------------
+
+The direct file API, the ``I2CmicroSDVfs`` facade and raw 512-byte sectors
+through ``I2CSDBlockDev``, with capability byte 21 checked before and after a
+mode switch. Raw writes are opt-in. While raw mode is active the module file
+API is disabled (``WRONG_MODE``) and the host owns the card; only one side owns
+the filesystem at a time. Raw mode persists in EEPROM. The example mounts no
+host filesystem, so it restores file mode in a ``finally`` block; if you mount
+a host filesystem on ``I2CSDBlockDev``, unmount and sync it before calling
+``set_block_mode(0)``.
+
+.. literalinclude:: ../examples/ex12_three_ways.py
+    :caption: examples/ex12_three_ways.py
+    :linenos:

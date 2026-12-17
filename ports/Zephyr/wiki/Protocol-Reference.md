@@ -181,6 +181,69 @@ exFAT above 32 GiB; use mode `2` to force exFAT on a smaller card. `FORMAT` is
 long-running and uses its own 300 s timeout budget (§8); poll `STATUS` for
 completion.
 
+### Raw block mode (firmware v19.11+)
+
+The module can present the card as a raw 512-byte-sector block device instead
+of mounting a filesystem. Raw block mode is selected with `BLOCK_MODE` and is
+reported in `CAPABILITIES` byte 21 (`0` = file mode, `1` = raw block mode).
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x50` | `RAW_READ_SECTOR` | W | 4 B LE LBA; read 512 B through the existing `READ` (`0x23`) drain |
+| `0x51` | `RAW_WRITE_SECTOR` | W | One 516 B transaction: `[4 B LE LBA + 512 B data]` |
+| `0x53` | `BLOCK_MODE` | W | 1 B target: `0` = file mode, `1` = raw block mode |
+
+`0x52` is not implemented; do not send it. The raw sector size is fixed at
+512 bytes. LBAs are zero-based and must be below the card's `sector_count`
+from `CARD_INFO` (`0x29`).
+
+**Switching modes (`0x53`).** In file mode, `BLOCK_MODE` flushes and closes an
+open file, writes the target to module EEPROM slot 7 with a bounded wait,
+rebuilds the capability frame, completes the operation, and reboots the
+module. If the write fails, the old mode is kept and the operation reports an
+error. A host waits for the module to reboot, then re-reads `CAPABILITIES`
+until byte 21 equals the requested mode. The setting is persistent: it
+survives power cycles until another `0x53` changes it. `BLOCK_MODE` is refused
+while another operation, stream, or buffered RX/TX data is active.
+
+**Reading a sector (`0x50`).** Send the command with the 4-byte little-endian
+LBA. Remember `STATUS.opDone`, wait for it to advance, then drain exactly 512
+bytes through `READ` (`0x23`) while `STATUS.txAvail > 0` or the state is
+`TX_READY`, as with a file read. `0x23` never starts a file read in raw mode;
+it only drains the staged sector.
+
+**Writing a sector (`0x51`).** Send the command and the complete 516-byte
+payload in one transaction (the payload fits the module's 516-byte RX block).
+A short or oversized payload is rejected with `ERROR`/`INVALID`. Read
+`STATUS.opDone` first, then poll until it advances; a card failure sets
+`ERROR` with `CARD`. Wait for completion before sending another raw command.
+
+**Mode separation.** File and raw commands are mutually exclusive:
+
+- In raw mode, file, directory, `FORMAT`, `COPY` and free-space commands are
+  NACKed at the command byte. `READ` (`0x23`) remains available only to drain a
+  raw sector read.
+- In file mode, `0x50` and `0x51` are NACKed at the command byte.
+- Raw commands require a ready card and no open file, pending operation, or
+  staged RX/TX data; otherwise they are NACKed or fail with `INVALID`.
+- A host must read capability byte 21 before choosing file or raw calls, and
+  re-read it after `0x53`. The MicroPython, CircuitPython and Qwiic Python
+  libraries gate file and raw calls locally on the cached mode: a file call in
+  raw mode or a raw call in file mode fails with `WRONG_MODE` (`11`) before any
+  bus traffic.
+
+Raw mode bypasses the module's filesystem. While raw mode is active, the
+module's own file API is disabled: file commands are refused and host libraries
+return `WRONG_MODE` (`11`) before bus traffic. The host owns the card and may
+mount its own filesystem on the block device. Only one side owns the filesystem
+at a time; never use the module file API and a host-mounted filesystem
+concurrently. Raw mode persists in module EEPROM across power cycles. Switch
+back to file mode with `BLOCK_MODE` `0` only after the host filesystem is
+unmounted and synced, or when no host filesystem was mounted. Do not switch to
+file mode while a host filesystem is mounted. Read capability byte 21
+(`storage_mode`) before choosing file or raw calls, and re-read it after a mode
+switch.
+
 ### Bit-bang engine
 
 | Cmd | Name | Dir | Payload |
@@ -379,6 +442,12 @@ A frame whose `rev` is not 2, whose CRC does not match, whose `storage_mode` is
 outside 0..1, or whose `max_name_bytes` is 0 is invalid: discard it and treat the
 module as a baseline one rather than trusting any field.
 
+`storage_mode` (byte 21) reports the active storage mode. After a `BLOCK_MODE`
+(`0x53`) switch the module reboots and rebuilds the frame with the new value;
+hosts must re-query `CAPABILITIES` and check byte 21 before issuing file or raw
+commands. Host libraries cache the frame and refresh it after `begin()`,
+`reboot()` and `set_block_mode()`.
+
 #### Pin names and valid modes (bytes 23–29)
 
 `pin_name_scheme` selects the labels for the six wire slots in `PIN_MODE_READ`
@@ -447,6 +516,9 @@ Bitmap A, the commands the firmware implements:
 | 2 | `SEEK` |
 | 3 | `TELL` |
 | 4 | `CRC16` |
+| 20 | `RAW_READ_SECTOR` (`0x50`) |
+| 21 | `RAW_WRITE_SECTOR` (`0x51`) |
+| 23 | `BLOCK_MODE` (`0x53`) |
 | 24 | `CARD_PRESENT` |
 | 25 | `CRC32` |
 | 27 | `COPY_PROGRESS` |
@@ -457,10 +529,18 @@ Bitmap B, algorithms, modes and features that are not commands:
 |---|---|
 | 16 | packet CRC-16 |
 | 17 | file CRC-32 |
+| 20 | `BLOCK_MODE_PERSIST` — EEPROM persistence for raw block mode (bitmap B bit 4) |
+| 21 | `BLOCK_ERASE_IOCTL` — block erase ioctl (bitmap B bit 5; not advertised) |
 | 22 | `UTF8_NAMES` — paths may carry non-ASCII UTF-8 bytes |
 | 23 | two open files |
 | 24 | exFAT |
 | 26 | `NEO_LOOP` — bit-bang NeoPixel loop profile (`0x2B`–`0x2E`, profile `0x03`) |
+
+Bitmap B bit numbers in this table are positions in the 32-bit feature word:
+bitmap B starts at 16, so bitmap B bit 4 is word bit 20. `BLOCK_MODE_PERSIST`
+means `BLOCK_MODE` (`0x53`) persists the selected mode in EEPROM; both it and
+the raw command bits (`RAW_READ_SECTOR`, `RAW_WRITE_SECTOR`, `BLOCK_MODE`) must
+be set before a host offers raw block mode.
 
 `NEO_LOOP` moved from bit 22 to bit 26 in firmware v18.12.81 and v19.9.2: bit 22 is `UTF8_NAMES` here and in every host header, and no bit
 carries two meanings. A frame from v18.12.80 or older reports `NEO_LOOP` on

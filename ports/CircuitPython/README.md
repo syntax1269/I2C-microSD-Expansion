@@ -167,6 +167,66 @@ is a context manager, so `with` closes it (and commits writes) for you. An
 append handle needs no `close()` — the module commits and closes each chunk.
 The `MicroSDExpFile` instance exposes its owner as `f.microSDexp`.
 
+### Three ways to use the card
+
+**1. Direct file API** — the calls above and `quickstart.py`.
+
+**2. VFS facade** — `I2CmicroSDVfs` wraps the same driver in VFS-style methods
+and standard file handles. CircuitPython has no pluggable `vfs.mount()` API,
+so call the methods directly:
+
+```python
+from i2c_microsd_module import I2CmicroSDVfs
+
+vfs = I2CmicroSDVfs(microSDexp)
+vfs.mount()
+with vfs.open("/DATA.TXT", "w") as f:
+    f.write("hello\n")
+print(vfs.listdir("/"), vfs.stat("/DATA.TXT")[6])
+vfs.umount()
+```
+
+It provides `mount()`, `umount()`, `open()`, `ilistdir()`, `listdir()`,
+`stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()` and
+`ioctl()`. It keeps the single-open-file rule, raises `OSError` on failure and
+rejects calls while the module reports raw storage mode. `mkfs` and `rename`
+raise `ENOTSUP`.
+
+**3. Raw block mode** — firmware with `RAW_READ_SECTOR (0x50)`,
+`RAW_WRITE_SECTOR (0x51)` and `BLOCK_MODE (0x53)` can expose the card as
+512-byte sectors instead of a filesystem. Read capability byte 21 first:
+`0` is file mode, `1` is raw block mode. While raw mode is active, the
+module's own file API is disabled (file calls fail with `WRONG_MODE`) and the
+host owns the card: it may mount its own filesystem on `I2CSDBlockDev`. Only
+one side owns the filesystem at a time; never use the module file API and a
+host-mounted filesystem concurrently. `set_block_mode()` persists the choice
+in module EEPROM, reboots the module and refreshes the capability cache. Switch
+back to file mode only after the host filesystem is unmounted and synced, or
+when no host filesystem was mounted. This snippet mounts no host filesystem,
+so it restores file mode in a `finally` block:
+
+```python
+from i2c_microsd_module import I2CSDBlockDev
+
+caps = microSDexp.capabilities()
+print(caps.current_storage_mode)        # 0 = file, 1 = raw block
+if microSDexp.set_block_mode(1):
+    try:
+        blocks = I2CSDBlockDev(microSDexp)
+        buf = bytearray(512)
+        blocks.readblocks(0, buf)
+    finally:
+        microSDexp.set_block_mode(0)    # no host filesystem mounted here
+```
+
+`I2CSDBlockDev` also provides `writeblocks()`, `ioctl()` (block count `4`,
+block size `5`) and `sync()`. If you mount a host filesystem on `I2CSDBlockDev`,
+unmount and sync it before `set_block_mode(0)`; never switch to file mode while
+it is mounted. A program that keeps a host filesystem mounted should stay in
+raw mode. Raw mode bypasses the module's filesystem; file calls are refused
+with `WRONG_MODE` (11) until the module is back in file mode. See
+`examples/three_ways.py`.
+
 ### Directories and queries
 
 ```python
@@ -333,6 +393,9 @@ is empty or incomplete; the getters (`module_clock_hz`, `pin_mode(s)`,
 | 6 | `INVALID` | Bad argument |
 | 7 | `OVERFLOW` | Module buffers full |
 | 8 | `TIMEOUT` | Operation timed out |
+| 9 | `NO_CARD` | No card inserted |
+| 10 | `UNSUPPORTED` | Module does not implement the command |
+| 11 | `WRONG_MODE` | Module storage mode does not permit this call |
 
 ### Software RTC date/time
 
@@ -369,8 +432,11 @@ kept as a deprecated alias of `set_clock()`. See `examples/set_clock.py`.
   microSDexp.set_read_chunk_bytes(256)
   ```
 
-  The default is safe on all boards; 256 reduces the number of STATUS polls
-  during a bulk read.
+  The driver already raises the read chunk from its 256-byte default up to
+  1024 bytes from the capability frame after `begin()`, unless you set it
+  explicitly; writes auto-size up to 512 bytes. The automatic values are safe
+  on all boards, and the fallback in `read()` handles hosts with smaller
+  transaction buffers.
 - `set_poll_interval(ms)` tunes the STATUS poll pause (default 10 ms).
 - Time files after the first one written following a module reset; the card
   re-trains on first use.
@@ -399,6 +465,7 @@ kept as a deprecated alias of `set_clock()`. See `examples/set_clock.py`.
 | `config_save_load.py` | Checked queries and staged settings updates |
 | `dual_module_mirror.py` | Two modules, one bus, `sticky_error` failover |
 | `threshold_bitbang_alert.py` | CSV logging + module-side strobe alert |
+| `three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, raw sectors via `I2CSDBlockDev` |
 
 Each example is a standalone program — copy it to `CIRCUITPY` as `code.py`.
 

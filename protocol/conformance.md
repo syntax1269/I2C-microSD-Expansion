@@ -16,7 +16,8 @@ requirements below. The tests are language-native; the requirements are shared.
 | Paths | `/` separator with optional leading `/`; trailing `/` = directory; 259-byte cap checked before I2C; 8.3 names compare case-insensitively, long names as stored; no host-side folding or alias generation |
 | Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
-| Capabilities | Read and CRC-check the 32-byte frame; use `pin_name_scheme` and `pin_valid_modes[]` (bytes 23–29), with the documented fallback when masks are zero |
+| Capabilities | Read and CRC-check the 32-byte frame; validate `storage_mode` (byte 21, `0` file or `1` raw) and use `pin_name_scheme` and `pin_valid_modes[]` (bytes 23–29), with the documented fallback when masks are zero |
+| Storage mode | Report `storage_mode`; where the port exposes raw block access, gate file and raw calls on the cached mode and reject a mismatch before I2C traffic |
 | Pins | Mode read wire order slots 0..5 (PA5, ID 2, ID 3, PA0, PA1, PA4); names come from `pin_name_scheme`; `0xFF` means absent; reject a mode the pin does not advertise |
 | Formatting | `FORMAT` accepts modes `0` auto, `1` force FAT and `2` force exFAT; reject other values locally |
 | Errors | Map module error codes to the port's public error type; no silent success on a short frame |
@@ -45,8 +46,11 @@ metadata or recovery, run these checks on a real module and card:
   `IS_DIRECTORY` verified after each step.
 - Recovery after a host stops mid-write: the module closes the abandoned file
   and keeps the committed prefix.
+- Raw block mode: switch modes with `BLOCK_MODE` (`0x53`), verify capability
+  byte 21 reports the new mode, read and write a 512-byte sector, then restore
+  file mode.
 - Power-cut matrix in `ports/Arduino/examples/AbruptRecovery/README.md`,
   including cuts during directory and FAT metadata updates.
 
-The last item cannot be automated over I2C: the host cannot remove the module's
-power. Record the result of each cut in the test log.
+The power-cut item cannot be automated over I2C: the host cannot remove the
+module's power. Record the result of each cut in the test log.

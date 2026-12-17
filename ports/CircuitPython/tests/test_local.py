@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mock_module import MockI2CDevice
 from i2c_microsd_module import (
     I2CmicroSD,
+    I2CSDBlockDev,
+    I2CmicroSDVfs,
     MicroSDExpError,
     AsyncOp,
     ASYNC_BUSY,
@@ -51,7 +53,8 @@ def caps_crc16(data):
 
 
 def build_caps_frame(pin_count=3, scheme=0,
-                     masks=(0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)):
+                     masks=(0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00),
+                     storage_mode=0):
     frame = bytearray(32)
     frame[0] = 2
     frame[1] = 1
@@ -62,7 +65,7 @@ def build_caps_frame(pin_count=3, scheme=0,
     frame[18] = pin_count
     frame[19] = 0
     frame[20] = 1
-    frame[21] = 0
+    frame[21] = storage_mode
     frame[22] = 255
     frame[23] = scheme
     frame[24:30] = bytes(masks)
@@ -1148,6 +1151,27 @@ def test_bitbang_clear_and_reboot_report_result():
     print("test_bitbang_clear_and_reboot_report_result PASS")
 
 
+def test_reboot_invalidates_capability_cache():
+    """reboot() drops the cached frame so byte 21 reflects the new mode."""
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(storage_mode=0)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    caps = b.capabilities()
+    assert caps is not None and caps.current_storage_mode == 0
+
+    dev._caps_frame = build_caps_frame(storage_mode=1)
+    assert b.reboot() is True
+    caps = b.capabilities()
+    assert caps is not None and caps.current_storage_mode == 1
+
+    dev._caps_frame = build_caps_frame(storage_mode=0)
+    assert b.reboot() is True
+    caps = b.capabilities()
+    assert caps is not None and caps.current_storage_mode == 0
+    print("test_reboot_invalidates_capability_cache PASS")
+
+
 def test_path_mode_and_read_are_validated():
     """Embedded NULs, unknown open modes and negative reads are refused."""
     b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
@@ -1329,6 +1353,186 @@ def test_legacy_op_result_failure_is_not_success():
     print("test_legacy_op_result_failure_is_not_success PASS")
 
 
+def test_vfs_facade():
+    """VFS facade: open r/w/a, single-file guard, stat/statvfs, dirs."""
+    b = make_microSDexp()
+    assert b.begin()
+    vfs = I2CmicroSDVfs(b)
+    vfs.mount()
+
+    with vfs.open("/DATA.TXT", "w") as f:
+        assert f.write(b"hello") == 5
+        assert f.write(" world") == 6
+        f.flush()
+        assert not f.readable() and f.writable()
+    assert vfs.stat("/DATA.TXT")[0] == 0x8000
+    assert vfs.stat("/DATA.TXT")[6] == 11
+    with vfs.open("DATA.TXT", "a") as f:
+        assert f.write(b"!") == 1
+    with vfs.open("/DATA.TXT", "rb") as f:
+        buf = bytearray(5)
+        assert f.readinto(buf) == 5 and bytes(buf) == b"hello"
+        assert f.read() == b" world!"
+    assert "DATA.TXT" in vfs.listdir("/")
+    entries = list(vfs.ilistdir("/"))
+    assert any(e[0] == "DATA.TXT" and e[1] == 0x8000 and e[3] == 12 for e in entries), entries
+
+    # One open file at a time, matching the firmware session limit.
+    holder = vfs.open("/DATA.TXT", "r")
+    try:
+        vfs.open("/DATA.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 24
+    else:
+        raise AssertionError("second open did not raise EMFILE")
+    holder.close()
+
+    # Directories and missing paths.
+    vfs.mkdir("/DIR")
+    assert vfs.stat("/DIR")[0] == 0x4000
+    vfs.rmdir("/DIR")
+    with vfs.open("/TMP.TXT", "w") as f:
+        f.write(b"x")
+    vfs.remove("/TMP.TXT")
+    try:
+        vfs.stat("/TMP.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 2
+    else:
+        raise AssertionError("removed file still exists")
+    try:
+        vfs.open("/MISSING.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 2
+    else:
+        raise AssertionError("missing file did not raise ENOENT")
+
+    # statvfs: free blocks from CARD_INFO and f_namemax from byte 22.
+    st = vfs.statvfs("/")
+    assert len(st) == 10 and st[0] == 512 and st[2] > 0 and st[3] > 0 and st[9] == 255, st
+
+    # rename is deliberately unsupported until firmware rename exists.
+    try:
+        vfs.rename("/DATA.TXT", "/NEW.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 95
+    else:
+        raise AssertionError("rename did not raise ENOTSUP")
+
+    # Raw mode guard when a capability frame is cached.
+    class _Caps:
+        current_storage_mode = 1
+        max_file_name = 255
+    b._caps = _Caps()
+    try:
+        vfs.open("/DATA.TXT", "r")
+    except OSError as exc:
+        assert exc.args[0] == 22
+    else:
+        raise AssertionError("raw mode did not raise EINVAL")
+    vfs.umount()
+    print("test_vfs_facade PASS")
+
+
+def test_raw_mode_guard():
+    """Cached raw-mode capability frame rejects file-tier calls without bus I/O."""
+    assert protocol.MICROSDEXP_CMD_RAW_READ_SECTOR == 0x50
+    assert protocol.MICROSDEXP_CMD_RAW_WRITE_SECTOR == 0x51
+    assert protocol.MICROSDEXP_CMD_BLOCK_MODE == 0x53
+    assert protocol.MICROSDEXP_RAW_SECTOR_SIZE == 512
+    assert protocol.MICROSDEXP_CAP_RAW_READ == (1 << 20)
+    assert protocol.MICROSDEXP_CAP_RAW_WRITE == (1 << 21)
+    assert protocol.MICROSDEXP_CAP_BLOCK_MODE == (1 << 23)
+    assert protocol.MICROSDEXP_CAPB_BLOCK_MODE_PERSIST == (1 << 4)
+
+    b = make_microSDexp()
+    assert b.begin()
+    class _Caps:
+        current_storage_mode = 1
+        max_file_name = 255
+    b._caps = _Caps()
+    b._caps_ok = True
+    assert not b.open_write("/X.BIN")
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.open_read("/X.BIN")
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert b.open("/X.BIN", "r") is None
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.write_file("/X.BIN", b"data")
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.append_file("/X.BIN", b"data")
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.mkdir("/DIR")
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert b.exists_checked("/X.BIN") == (False, False)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert b.file_size_checked("/X.BIN") == (False, 0)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert b.list_dir("/") == []
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.format(0)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    op = AsyncOp()
+    assert not b.begin_open_write("/X.BIN", op)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.begin_format(0, op)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert not b.begin_query(protocol.MICROSDEXP_CMD_FILE_EXISTS, "/X.BIN", op)
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    print("test_raw_mode_guard PASS")
+
+
+def test_blockdev():
+    """I2CSDBlockDev: mode gate, geometry, bounds and sector round trip."""
+    class _FakeSD:
+        def __init__(self, mode):
+            self.mode = mode
+            self.last_error = MicroSDExpError.OK
+            self.sectors = {}
+
+        def _raw_ready(self, bit):
+            if self.mode != 1:
+                self.last_error = MicroSDExpError.WRONG_MODE
+                return False
+            return True
+
+        def raw_read_sector(self, lba):
+            data = self.sectors.get(lba)
+            if data is None:
+                self.last_error = MicroSDExpError.INVALID
+                return None
+            return data
+
+        def raw_write_sector(self, lba, data):
+            self.sectors[lba] = bytes(data)
+            return True
+
+        def read_status(self):
+            class _St:
+                state = protocol.MICROSDEXP_ST_COMPLETE
+            return _St()
+
+    f0 = _FakeSD(0)
+    bd0 = I2CSDBlockDev(f0, start_block=10, block_count=2)
+    assert bd0.ioctl(4) == 0 and f0.last_error == MicroSDExpError.WRONG_MODE
+    assert bd0.readblocks(0, bytearray(512)) == -22
+    assert bd0.writeblocks(0, bytes(512)) == -22
+
+    f1 = _FakeSD(1)
+    bd = I2CSDBlockDev(f1, start_block=10, block_count=2)
+    assert bd.ioctl(4) == 2 and bd.ioctl(5) == 512 and bd.ioctl(6) == 0
+    payload = bytes((i * 3) & 0xFF for i in range(1024))
+    assert bd.writeblocks(0, payload) is None
+    assert 10 in f1.sectors and 11 in f1.sectors
+    out = bytearray(1024)
+    assert bd.readblocks(0, out) is None and bytes(out) == payload
+    assert bd.writeblocks(2, bytes(512)) == -22
+    assert bd.writeblocks(0, b"x" * 513) == -22
+    assert bd.ioctl(3) == 0
+    print("test_blockdev PASS")
+
+
+
 if __name__ == "__main__":
     test_begin()
     test_roundtrip_64k()
@@ -1374,11 +1578,15 @@ if __name__ == "__main__":
     test_format_mode_is_validated()
     test_pin_mode_and_bitbang_pin_are_validated()
     test_bitbang_clear_and_reboot_report_result()
+    test_reboot_invalidates_capability_cache()
     test_path_mode_and_read_are_validated()
     test_state_cleanup_is_centralized()
     test_capability_pin_names_and_modes()
     test_capability_zero_mask_fallback()
     test_legacy_op_result_failure_is_not_success()
+    test_vfs_facade()
+    test_raw_mode_guard()
+    test_blockdev()
     print("ALL PASS")
 
 

@@ -73,6 +73,18 @@ MICROSDEXP_CMD_REBOOT = 0x2F  # write: reboot module
 MICROSDEXP_CMD_CARD_PRESENT = 0x39  # read: 1 byte, 1 = card inserted
 MICROSDEXP_CMD_CAPABILITIES = 0x45  # read: 32-byte capability frame
 
+# ---- Raw block mode (firmware v19.11+) ----
+MICROSDEXP_CMD_RAW_READ_SECTOR = 0x50  # raw mode: 4 B LE LBA -> 512 B TX drain
+MICROSDEXP_CMD_RAW_WRITE_SECTOR = 0x51  # raw mode: 516 B [4 B LE LBA + 512 B]
+MICROSDEXP_CMD_BLOCK_MODE = 0x53  # 1 B target (0=file, 1=raw); persists + reboot
+MICROSDEXP_RAW_SECTOR_SIZE = 512
+# Capability bits: bitmap A bits 20/21/23 and bitmap B bit 4. Use
+# supports_a()/supports_b() for these bits (supports() maps >= 1<<16 to B).
+MICROSDEXP_CAP_RAW_READ = 1 << 20
+MICROSDEXP_CAP_RAW_WRITE = 1 << 21
+MICROSDEXP_CAP_BLOCK_MODE = 1 << 23
+MICROSDEXP_CAPB_BLOCK_MODE_PERSIST = 1 << 4
+
 # ---- Module expansion pin IDs (bit-bang and pin control) ----
 MICROSDEXP_PIN_PA0 = 0
 MICROSDEXP_PIN_PA1 = 1

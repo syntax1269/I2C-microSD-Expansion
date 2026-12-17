@@ -24,6 +24,11 @@ up to 32 GiB and exFAT above 32 GiB; mode `1` forces FAT; mode `2` forces exFAT.
 Buffered transfers use flow control, with committed-data semantics on `close()`
 and `sync()`.
 
+MicroPython, CircuitPython and Qwiic Python expose three access layers: the
+direct file API, a VFS-style facade (`I2CmicroSDVfs`) and raw 512-byte sectors
+(`I2CSDBlockDev`). `CAPABILITIES` byte 21 reports file mode (`0`) or raw block
+mode (`1`); only one side owns the filesystem at a time.
+
 **Expansion I/O.** Up to six module pins addressable as digital I/O, PWM, analog
 input, NeoPixel and timed bit-bang output, driven from the host over the same
 two wires. They do not consume host GPIOs. The board layout uses either
@@ -61,9 +66,9 @@ independently; the protocol revision is what they share.
 | Library | Language | Version | Documentation | Repository |
 |---|---|---|---|---|
 | Arduino | C++ | 0.1.64 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
-| CircuitPython | Python | 1.0.22 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
-| Qwiic Python | Python | 1.0.23 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
-| MicroPython | Python | 1.0.10 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
+| CircuitPython | Python | 1.0.23 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
+| Qwiic Python | Python | 1.0.24 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
+| MicroPython | Python | 1.0.11 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
 | ESP-IDF | C++ | 0.1.6 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF/tree/main/docs) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
 | Zephyr | C | 1.0.6 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
 | ESPHome | C++ | 0.1.3 | [docs/](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome/tree/main/docs) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |

@@ -422,9 +422,14 @@ caches the answer, so a sketch can adapt instead of failing.
    If all six masks are zero (pre-extension firmware), the host falls back by
    ``expansionPinCount``: 6 gives scheme ``1`` and masks
    ``1F 1D 1D 0D 0F 1F``; 3 gives scheme ``0`` and masks
-   ``1F 0F 0F 00 00 00``. Returns ``false`` with ``MICROSDEXP_UNSUPPORTED``
-   when the module does not implement the command - that is not an error for
-   the rest of the API.
+   ``1F 0F 0F 00 00 00``. ``currentStorageMode`` is capability byte 21:
+   ``0`` = file mode, ``1`` = raw block mode. While raw mode is active the
+   module file API is disabled and the host owns the card; only one side owns
+   the filesystem at a time. Raw mode persists in EEPROM; restore file mode
+   only after unmounting and syncing any host filesystem, or when none was
+   mounted. Returns ``false`` with ``MICROSDEXP_UNSUPPORTED`` when the module
+   does not implement the command - that is not an error for the rest of the
+   API.
 
 .. cpp:function:: bool I2CmicroSD::supports(uint32_t featureBit) const
 

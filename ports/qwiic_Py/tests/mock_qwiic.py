@@ -81,6 +81,7 @@ class MockMicroSDExp(object):
         self.pin_count = 3
         self.pin_name_scheme = 0
         self.pin_valid_modes = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
+        self.storage_mode = 0  # CAPABILITIES byte 21: 0 = file, 1 = raw block
         self._format_modes = []
         # CMD 0x0E is bidirectional: write [year-2000, M, D, h, m, s], read the
         # same six bytes back. The module boots at 2026-11-01 00:00:00.
@@ -146,7 +147,7 @@ class MockMicroSDExp(object):
         out[18] = self.pin_count
         out[19] = 1
         out[20] = 1
-        out[21] = 0
+        out[21] = self.storage_mode
         out[22] = 255
         out[23] = self.pin_name_scheme
         for i in range(6):

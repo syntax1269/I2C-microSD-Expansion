@@ -21,6 +21,7 @@ power and card are known good and everything else will run.
 | `ex9_threshold_bitbang_alert.py` | CSV logging plus a module-side strobe pattern |
 | `ex10_pwm_fade.py` | PWM dimming generated on the module |
 | `ex11_one_shot_files.py` | One-shot write/append helpers, no manual close |
+| `ex12_three_ways.py` | Direct file API, `I2CmicroSDVfs` facade, and raw sectors via `I2CSDBlockDev` |
 | `Webi2cmicroSD.py` | Wi-Fi file explorer: HTML table, upload, download, delete, JSON API |
 | `set_clock.py` | Set the software RTC so new files get a real timestamp |
 
@@ -69,6 +70,16 @@ Examples that need extra hardware say so in their header:
 
 Everything else needs only the module, a FAT16/FAT32/exFAT card and four wires (SDA, SCL,
 GND, and 3.3 V **or** 5 V — never both).
+
+`ex12_three_ways.py` covers all three file-access layers. It reads capability
+byte 21 (`current_storage_mode`) before choosing an API. While raw mode is
+active the module file API is disabled (`WRONG_MODE`) and the host owns the
+card; only one side owns the filesystem at a time. Raw mode persists in module
+EEPROM across power cycles. The example mounts no host filesystem, so it
+restores file mode in a `finally` block; if you mount a host filesystem on
+`I2CSDBlockDev`, unmount and sync it before calling `set_block_mode(0)`. Its raw
+write test stays disabled (`ALLOW_RAW_WRITE = False`) unless you enable it on a
+scratch card.
 
 ## Writing your own program
 

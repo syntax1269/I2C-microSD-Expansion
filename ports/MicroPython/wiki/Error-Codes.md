@@ -17,6 +17,7 @@
 | 8 | `TIMEOUT` | Operation timed out |
 | 9 | `NO_CARD` | No card inserted |
 | 10 | `UNSUPPORTED` | Module does not implement the command |
+| 11 | `WRONG_MODE` | Module storage mode does not permit this call |
 
 `last_error` reports the most recent call. `UNSUPPORTED` is expected on older
 firmware that NACKs `CAPABILITIES (0x45)`; it is deliberately distinct from

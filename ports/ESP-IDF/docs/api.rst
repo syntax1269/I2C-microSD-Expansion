@@ -109,6 +109,12 @@ Capability discovery
    ``maxOpenFiles``, ``currentStorageMode``, ``maxFileName``,
    ``pinNameScheme`` and ``pinValidModes[6]``.
 
+   ``currentStorageMode`` is capability byte 21: ``0`` = file mode, ``1`` =
+   raw block mode. While raw mode is active the module file API is disabled
+   and the host owns the card; only one side owns the filesystem at a time.
+   Raw mode persists in EEPROM; restore file mode only after unmounting and
+   syncing any host filesystem, or when none was mounted.
+
    ``pinNameScheme`` is byte 23: ``0`` names the slots PA5, PB2, PB3, PA0,
    PA1, PA4; ``1`` names them PA5, PA6, PA7, PA0, PA1, PA4. The six
    ``pinValidModes`` bytes are offsets 24..29 in ``PIN_MODE_READ`` wire order
