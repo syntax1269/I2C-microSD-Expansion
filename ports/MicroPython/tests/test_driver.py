@@ -1362,7 +1362,7 @@ class _VfsBus(_SeekBus):
 
     Adds the legacy one-shot queries, directory commands, LIST_DIR stream and
     CARD_INFO to ``_SeekBus``. ``refuse_queries_while_open`` models a module
-    that rejects one-shot queries while a file session is open.
+    that rejects the legacy one-shot queries while a file session is open.
     """
 
     def __init__(self, files=None, refuse_queries_while_open=False, **kwargs):
