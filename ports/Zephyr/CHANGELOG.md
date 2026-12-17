@@ -4,6 +4,15 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.9
+
+- **A finished async token is latched.** `microsdexp_poll_op()` stores the
+  completion result on the `struct microsdexp_op` token and returns it on later
+  polls without reading a STATUS frame, so a later operation's frame cannot
+  answer an earlier token. A failed STATUS read still leaves the operation
+  pending. `microsdexp_poll_op()` takes a non-const token pointer because the
+  library writes the latch.
+
 ## v1.0.8
 
 - **Wrong-mode guard for file-tier calls.** When the cached capability frame

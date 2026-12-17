@@ -1,16 +1,25 @@
 # Compatibility matrix
 
-All seven host libraries implement the same wire protocol, revision 2. They differ
-only in host language, package layout and API naming.
+All seven host libraries implement the same wire protocol, revision 2: the same
+command set definition, STATUS frame, error codes, path rules and timeout
+scaling. They differ in host language, package layout, API naming and feature
+tier. The CircuitPython, MicroPython and Qwiic Python libraries expose three
+access layers — the direct file API, a VFS-style facade and raw block sectors —
+while the Arduino, ESP-IDF, Zephyr and ESPHome libraries expose the direct file
+API and refuse file calls locally while the module is in raw block mode. Six
+libraries expose the non-blocking submit/poll API (Arduino, ESP-IDF, Zephyr,
+CircuitPython, MicroPython and Qwiic Python); ESPHome is synchronous only. A
+finished async token is latched, so a repeat poll returns the same result
+without a STATUS read.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.66 | Arduino Library Manager |
+| Arduino | C++ | 0.1.67 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.24 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.25 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.12 | Python package |
-| ESP-IDF | C++ | 0.1.8 | ESP Component Registry |
-| Zephyr | C | 1.0.8 | Zephyr module |
+| ESP-IDF | C++ | 0.1.9 | ESP Component Registry |
+| Zephyr | C | 1.0.9 | Zephyr module |
 | ESPHome | C++ | 0.1.5 | ESPHome external component |
 
 ## Protocol
@@ -23,8 +32,9 @@ only in host language, package layout and API naming.
 | Bus speeds | 100 kHz, 400 kHz, 1 MHz |
 | Logic | 3.3 V, 5 V tolerant bus |
 
-The module and every library use the same command set, STATUS frame, error codes,
-path rules and timeout scaling. See the
+The module and every library use the same protocol: command set definition,
+STATUS frame, error codes, path rules and timeout scaling. A library exposes the
+subset its feature tier provides. See the
 [protocol reference](Protocol-Reference.md).
 
 ## Filesystems
@@ -155,9 +165,15 @@ requirement for a command that the baseline protocol already defines.
 
 ## API naming
 
-The protocol is shared; the host API names are native to each language. For
-example, Python libraries use Python naming while the Arduino library follows
-Arduino C++ conventions. The capability set and wire behaviour are the same.
+The protocol is shared; the host API names and feature tiers are native to each
+ecosystem. For example, Python libraries use Python naming, the Arduino library
+follows Arduino C++ conventions, and ESP-IDF, Zephyr and ESPHome follow their
+framework conventions. All seven expose the direct file API, directory and query
+operations, expansion-pin functions and capability discovery. Only the
+CircuitPython, MicroPython and Qwiic Python libraries add the VFS-style facade
+and raw block access; the other four have no raw-sector calls and guard
+file-tier calls locally in raw mode. The non-blocking submit/poll API is present
+in six libraries, not ESPHome, and a finished token is latched on all six.
 
 ## Versioning
 

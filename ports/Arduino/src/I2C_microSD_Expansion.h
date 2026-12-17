@@ -132,9 +132,8 @@ typedef enum {
 /// The caller owns the storage (declare it once, outside loop()) but not the
 /// contents: only the library writes the token, so a sketch cannot forge or
 /// retarget an operation. kind() reports which operation the token names.
-/// A token stays valid until the operation completes or the instance is
-/// re-begun; polling a token twice is not the supported pattern, because
-/// pollOp() is a single-consumer read of a one-shot status counter.
+/// A finished token is latched: pollOp() writes its Ok or Failed result on the
+/// token and returns that result on later calls without another STATUS read.
 class MicroSDExpOp {
  public:
   MicroSDExpOp() = default;
@@ -147,12 +146,13 @@ class MicroSDExpOp {
   void set(uint8_t doneBefore, uint8_t kind) {
     _doneBefore = doneBefore;
     _kind = kind;
-    _reserved[0] = 0;
-    _reserved[1] = 0;
+    _complete = 0;
+    _result = 0;
   }
   uint8_t _doneBefore = 0;  // STATUS opDone captured before the submit
   uint8_t _kind = MICROSDEXP_OP_NONE;
-  uint8_t _reserved[2] = {0, 0};
+  uint8_t _complete = 0;    // latched: completion result is valid
+  int8_t _result = 0;       // latched MicroSDExpOpStatus value
 };
 
 /// Result of one pollOp() STATUS read.
@@ -528,25 +528,26 @@ class I2CmicroSD {
   MicroSDExpFile *activeFile();
 #if !I2CMICROSD_NO_ASYNC
   // ---- Non-blocking API (never sleeps; call from loop) --------------------
-  // Each begin*() submits one command and returns immediately; pollOp() does
-  // a single STATUS read. Only one async operation may be pending at a time.
+  // Each begin*() submits one command and returns immediately; pollOp() reads
+  // STATUS while busy and returns the latched result once it completes. Only
+  // one async operation may be pending at a time.
   bool beginOpenWrite(const char *path, MicroSDExpOp &op);
   bool beginOpenRead(const char *path, MicroSDExpOp &op);
   bool beginClose(MicroSDExpOp &op);
   bool beginFormat(uint8_t mode, MicroSDExpOp &op);
   bool beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op);
-  /// One STATUS read for the operation `op` names. Never sleeps.
+  /// STATUS poll for the operation `op` names. Never sleeps.
   ///
-  /// @param op token from a begin*() call on this instance
+  /// @param op token from a begin*() call on this instance; the library writes
+  ///        its completion latch
   /// @return Busy while the module still runs the operation, IoError when the
   ///         STATUS read failed, Ok when it finished well, Failed when it
   ///         finished with an error (lastError() then holds the mapped code)
-  /// @pre `op` came from a successful begin*() on this instance and no other
-  ///      async operation was submitted since.
-  /// @note Call it once per completion. The module's opDone counter is one
-  ///       shot, so a second poll of the same token reports Ok or Failed
-  ///       again rather than restarting the operation.
-  MicroSDExpOpStatus pollOp(const MicroSDExpOp &op);
+  /// @pre `op` came from a successful begin*() on this instance.
+  /// @note A finished token keeps returning its Ok or Failed result without a
+  ///       STATUS read, so a later operation's frame cannot answer it. A failed
+  ///       STATUS read leaves the operation pending.
+  MicroSDExpOpStatus pollOp(MicroSDExpOp &op);
   // Move only what the module can accept right now (no waiting).
   size_t writeNow(const uint8_t *buf, size_t len);
   size_t readNow(uint8_t *buf, size_t len);

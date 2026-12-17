@@ -2401,7 +2401,8 @@ static bool submit_open_cmd(struct microsdexp_dev *d, uint8_t cmd, const char *p
 	}
 	op->done_before = db;
 	op->kind = kind;
-	op->reserved[0] = op->reserved[1] = 0;
+	op->complete = 0;
+	op->result = MICROSDEXP_ASYNC_OK;
 	d->async_pending = true;
 	d->append_mode = false;
 	d->read_started = false;
@@ -2462,7 +2463,8 @@ bool microsdexp_begin_close(struct microsdexp_dev *d, struct microsdexp_op *op)
 	}
 	op->done_before = db;
 	op->kind = MICROSDEXP_OP_CLOSE;
-	op->reserved[0] = op->reserved[1] = 0;
+	op->complete = 0;
+	op->result = MICROSDEXP_ASYNC_OK;
 	d->async_pending = true;
 	ok = true;
 	UNLOCK(d);
@@ -2490,7 +2492,8 @@ bool microsdexp_begin_format(struct microsdexp_dev *d, uint8_t mode,
 	}
 	op->done_before = db;
 	op->kind = MICROSDEXP_OP_FORMAT;
-	op->reserved[0] = op->reserved[1] = 0;
+	op->complete = 0;
+	op->result = MICROSDEXP_ASYNC_OK;
 	d->async_pending = true;
 	ok = true;
 	UNLOCK(d);
@@ -2527,24 +2530,32 @@ bool microsdexp_begin_query(struct microsdexp_dev *d, uint8_t cmd, const char *p
 	}
 	op->done_before = db;
 	op->kind = MICROSDEXP_OP_QUERY;
-	op->reserved[0] = op->reserved[1] = 0;
+	op->complete = 0;
+	op->result = MICROSDEXP_ASYNC_OK;
 	d->async_pending = true;
 	ok = true;
 	UNLOCK(d);
 	return ok;
 }
 
-int microsdexp_poll_op(struct microsdexp_dev *d, const struct microsdexp_op *op)
+int microsdexp_poll_op(struct microsdexp_dev *d, struct microsdexp_op *op)
 {
 	LOCK(d);
 	int result;
 	struct microsdexp_status st;
-	if (op == NULL || !m_status(d, &st)) {
+	if (op == NULL) {
+		result = MICROSDEXP_ASYNC_IOERR;
+	} else if (op->complete) {
+		result = op->result;
+	} else if (!m_status(d, &st)) {
 		result = MICROSDEXP_ASYNC_IOERR;
 	} else if (st.op_done == op->done_before) {
 		result = MICROSDEXP_ASYNC_BUSY;
 	} else if (!d->async_pending) {
-		result = (int)st.error;
+		/* No live operation of ours: release the token cleanly. */
+		op->complete = 1;
+		op->result = MICROSDEXP_ASYNC_OK;
+		result = MICROSDEXP_ASYNC_OK;
 	} else {
 		d->async_pending = false;
 		if (st.error != 0 &&
@@ -2578,6 +2589,8 @@ int microsdexp_poll_op(struct microsdexp_dev *d, const struct microsdexp_op *op)
 						      ? MICROSDEXP_OPEN_FAIL
 						      : MICROSDEXP_CARD_ERR));
 		result = (int)st.error;
+		op->complete = 1;
+		op->result = (int8_t)result;
 	}
 	UNLOCK(d);
 	return result;

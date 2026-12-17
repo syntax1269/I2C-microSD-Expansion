@@ -503,6 +503,8 @@ sleep.
    The token a ``begin*()`` call fills. Only the library writes it: a sketch
    declares one (outside ``loop()``), passes it by reference and reads
    :cpp:func:`MicroSDExpOp::kind`. It is not a handle to forge or retarget.
+   A finished token is latched: ``pollOp()`` stores the result on the token and
+   later polls return it without another STATUS read.
 
 .. cpp:function:: MicroSDExpOpKind MicroSDExpOp::kind() const
 
@@ -511,10 +513,14 @@ sleep.
    ``MICROSDEXP_OP_FORMAT``, ``MICROSDEXP_OP_QUERY`` or ``MICROSDEXP_OP_NONE``.
    Informational only; ``pollOp()`` acts on the token itself.
 
-.. cpp:function:: MicroSDExpOpStatus I2CmicroSD::pollOp(const MicroSDExpOp &op)
+.. cpp:function:: MicroSDExpOpStatus I2CmicroSD::pollOp(MicroSDExpOp &op)
 
-   One STATUS read for the operation the token names; it never sleeps. The
-   result type keeps the two categories apart:
+   Poll the operation the token names; it never sleeps. While the operation
+   runs, each call does one STATUS read. A finished token is latched: later
+   polls return the same result and read no further STATUS frame, so a later
+   operation's frame cannot answer an earlier token. A failed STATUS read
+   answers ``IoError`` and leaves the operation pending. The result type keeps
+   the two categories apart:
 
    * ``MicroSDExpOpStatus::Busy`` (-1) - still running, poll again later.
    * ``MicroSDExpOpStatus::IoError`` (-2) - the STATUS read failed (the module
@@ -530,9 +536,8 @@ sleep.
    and ``MICROSDEXP_ASYNC_FAILED`` alias these enumerators, so earlier sketches
    still compile.
 
-   The module's completion counter is one shot: poll each token once per
-   completion. A second poll of the same token reports ``Ok`` or ``Failed``
-   again; it does not repeat the operation.
+   A finished token keeps its ``Ok`` or ``Failed`` result across later calls.
+   Polling it again never repeats or restarts the operation.
 
    A read open is only ``Ok`` when its first ``READ`` prime reached the module.
    A NACKed prime sends ``CLOSE_FLUSH`` and reports ``IoError``, so a later

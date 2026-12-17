@@ -2443,12 +2443,17 @@ bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op) {
   return true;
 }
 
-MicroSDExpOpStatus I2CmicroSD::pollOp(const MicroSDExpOp &op) {
+MicroSDExpOpStatus I2CmicroSD::pollOp(MicroSDExpOp &op) {
+  if (op._complete) {
+    return (MicroSDExpOpStatus)op._result;
+  }
   StatusFrame st;
   if (!readStatus(st)) return MicroSDExpOpStatus::IoError;
   if (st.opDone == op._doneBefore) return MicroSDExpOpStatus::Busy;
-  if (!_asyncPending) {  // completion already applied by an earlier poll
-    return (st.error == 0) ? MicroSDExpOpStatus::Ok : MicroSDExpOpStatus::Failed;
+  if (!_asyncPending) {  // no live operation of ours: release the token cleanly
+    op._complete = 1;
+    op._result = (int8_t)MicroSDExpOpStatus::Ok;
+    return MicroSDExpOpStatus::Ok;
   }
   _asyncPending = false;
   if (st.error != 0 &&
@@ -2495,7 +2500,11 @@ MicroSDExpOpStatus I2CmicroSD::pollOp(const MicroSDExpOp &op) {
     _lastError = (st.error == MICROSDEXP_ERR_OPEN) ? MICROSDEXP_OPEN_FAIL
                                                    : MICROSDEXP_CARD_ERR;
   }
-  return (st.error == 0) ? MicroSDExpOpStatus::Ok : MicroSDExpOpStatus::Failed;
+  MicroSDExpOpStatus result = (st.error == 0) ? MicroSDExpOpStatus::Ok
+                                              : MicroSDExpOpStatus::Failed;
+  op._complete = 1;
+  op._result = (int8_t)result;
+  return result;
 }
 
 size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len) {

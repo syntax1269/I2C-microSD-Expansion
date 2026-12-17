@@ -5,6 +5,16 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.67] - 2026-12-17
+
+### Fixed
+
+- **A finished async token is latched.** `pollOp()` stores the completion result
+  on the `MicroSDExpOp` token and returns it on later polls without reading a
+  STATUS frame, so a later operation's frame cannot answer an earlier token. A
+  failed STATUS read still leaves the operation pending. `pollOp()` takes the
+  token by non-const reference because the library writes the latch.
+
 ## [0.1.66] - 2026-12-17
 
 ### Added

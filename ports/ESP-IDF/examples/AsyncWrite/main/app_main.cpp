@@ -6,7 +6,7 @@
 // poll API lets you keep running while the module works:
 //
 //   beginOpenWrite(path, op)   submit one command, return immediately
-//   pollOp(op)                 one STATUS read: BUSY, OK, or an error
+//   pollOp(op)                 STATUS read while busy; latched once complete
 //   writeNow(buf, len)         move only what fits right now (0 = try later)
 //   committedBytes()           how many bytes are really on the card
 //   beginClose(op) / pollOp    flush and close
@@ -57,10 +57,10 @@ static bool open_module() {
 // Wait for one submitted operation to finish.
 // Returns MICROSDEXP_ASYNC_OK, or the negative/module error code. A timeout is
 // reported separately so the caller can tell "slow card" from "bus failure".
-static int wait_op(const MicroSDExpOp &op, const char *what) {
+static int wait_op(MicroSDExpOp &op, const char *what) {
   const TickType_t start = xTaskGetTickCount();
   while (true) {
-    int result = microSDexp.pollOp(op);  // exactly one STATUS read
+    int result = microSDexp.pollOp(op);  // one STATUS read while busy
     if (result != MICROSDEXP_ASYNC_BUSY) {
       if (result != MICROSDEXP_ASYNC_OK) {
         ESP_LOGE(TAG, "%s failed (%d)", what, result);

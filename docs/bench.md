@@ -43,12 +43,12 @@ The record covers all seven host libraries at these versions:
 
 | Library | Version |
 |---|---|
-| Arduino | 0.1.66 |
+| Arduino | 0.1.67 |
 | CircuitPython | 1.0.24 |
 | Qwiic Python | 1.0.25 |
 | MicroPython | 1.0.12 |
-| ESP-IDF | 0.1.8 |
-| Zephyr | 1.0.8 |
+| ESP-IDF | 0.1.9 |
+| Zephyr | 1.0.9 |
 | ESPHome | 0.1.5 |
 
 Every version in this table was checked on the ESP32 harness on
@@ -119,12 +119,12 @@ moves when the write commits (12), not before close (8).
 
 | Library | Version | File-position example | Raw-mode guard |
 |---|---|---|---|
-| Arduino | 0.1.66 | PASS | PASS |
+| Arduino | 0.1.67 | PASS | PASS |
 | CircuitPython | 1.0.24 | PASS | PASS |
 | Qwiic Python | 1.0.25 | PASS | PASS |
 | MicroPython | 1.0.12 | PASS | PASS |
-| ESP-IDF | 0.1.8 | PASS | PASS |
-| Zephyr | 1.0.8 | PASS | PASS |
+| ESP-IDF | 0.1.9 | PASS | PASS |
+| Zephyr | 1.0.9 | PASS | PASS |
 | ESPHome | 0.1.5 | PASS | PASS |
 
 The raw-mode guard test put the module in raw mode (`BLOCK_MODE 1`,

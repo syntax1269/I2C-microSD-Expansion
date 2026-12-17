@@ -3,8 +3,9 @@
  *
  * What it shows
  *   The submit/poll API: begin*() submits one command and returns a token,
- *   poll_op() does a single STATUS read, and write_now()/read_now() move only
- *   the bytes the module can take right now.
+ *   poll_op() reads STATUS while busy and returns the latched result once
+ *   complete, and write_now()/read_now() move only the bytes the module can
+ *   take right now.
  *
  * Why it matters
  *   The synchronous API blocks your thread until the module finishes. In a
@@ -35,9 +36,9 @@ static struct microsdexp_dev sd;
 /*
  * Wait for one submitted operation to finish, without blocking the driver.
  *
- * poll_op() performs exactly one STATUS read, so this helper is the only place
- * that sleeps. A real application would do useful work here instead of
- * k_msleep(); the loop bound is the timeout.
+ * poll_op() performs at most one STATUS read per call, so this helper is the
+ * only place that sleeps. A real application would do useful work here instead
+ * of k_msleep(); the loop bound is the timeout.
  */
 static bool waitop(struct microsdexp_op *op)
 {

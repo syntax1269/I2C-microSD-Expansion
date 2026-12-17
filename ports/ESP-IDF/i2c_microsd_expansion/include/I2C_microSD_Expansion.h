@@ -97,10 +97,13 @@ struct MicroSDExpFile {
 
 // ---- Non-blocking API types ----------------------------------------------
 // A token returned by a begin*() call; pass it to pollOp() from loop().
+// A finished token is latched: pollOp() records the result and returns it on
+// later calls without reading another STATUS frame.
 struct MicroSDExpOp {
   uint8_t doneBefore;   // opDone captured before the command was submitted
   uint8_t kind;         // one of MICROSDEXP_OP_* (informational)
-  uint8_t reserved[2];
+  uint8_t complete;     // 1 once result is latched
+  int8_t  result;       // latched module error code, 0 = MICROSDEXP_ASYNC_OK
 };
 
 typedef enum {
@@ -367,14 +370,24 @@ class I2CmicroSD {
   MicroSDExpFile *activeFile();
 #if !I2CMICROSD_NO_ASYNC
   // ---- Non-blocking API (never sleeps; call from loop) --------------------
-  // Each begin*() submits one command and returns immediately; pollOp() does
-  // a single STATUS read. Only one async operation may be pending at a time.
+  // Each begin*() submits one command and returns immediately; pollOp() reads
+  // STATUS while busy and returns the latched result once it completes. Only
+  // one async operation may be pending at a time.
   bool beginOpenWrite(const char *path, MicroSDExpOp &op);
   bool beginOpenRead(const char *path, MicroSDExpOp &op);
   bool beginClose(MicroSDExpOp &op);
   bool beginFormat(uint8_t mode, MicroSDExpOp &op);
   bool beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op);
-  int  pollOp(const MicroSDExpOp &op);
+  /// STATUS poll for the operation `op` names. Never sleeps.
+  ///
+  /// @param op token from a begin*() on this instance; the library writes its
+  ///        completion latch
+  /// @return BUSY (-1) while running, OK (0) or a module error code once
+  ///         finished, IOERR (-2) when the STATUS read failed (the operation
+  ///         stays pending)
+  /// @note A finished token keeps returning its latched result without another
+  ///       STATUS read, so a later operation's frame cannot answer it.
+  int  pollOp(MicroSDExpOp &op);
   // Move only what the module can accept right now (no waiting).
   size_t writeNow(const uint8_t *buf, size_t len);
   size_t readNow(uint8_t *buf, size_t len);

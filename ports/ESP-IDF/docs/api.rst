@@ -502,7 +502,8 @@ Non-blocking API
 .. cpp:struct:: MicroSDExpOp
 
    Token returned by a ``begin*()`` call and passed to ``pollOp()``. Treat it as
-   opaque.
+   opaque. A finished token is latched: ``pollOp()`` records the result on the
+   token and later polls return it without another STATUS read.
 
 .. cpp:function:: bool I2CmicroSD::beginOpenWrite(const char *path, MicroSDExpOp &op)
 .. cpp:function:: bool I2CmicroSD::beginOpenRead(const char *path, MicroSDExpOp &op)
@@ -515,14 +516,17 @@ Non-blocking API
    :cpp:func:`I2CmicroSD::format`: ``0`` auto, ``1`` force FAT, ``2`` force
    exFAT; other values are rejected locally.
 
-.. cpp:function:: int I2CmicroSD::pollOp(const MicroSDExpOp &op)
+.. cpp:function:: int I2CmicroSD::pollOp(MicroSDExpOp &op)
 
-   Perform exactly one STATUS read. Returns ``MICROSDEXP_ASYNC_BUSY`` (-1) while
-   the operation is in flight, ``MICROSDEXP_ASYNC_OK`` (0) when it completed, a
+   Poll the operation the token names; it never sleeps. While the operation runs,
+   each call performs exactly one STATUS read. Returns ``MICROSDEXP_ASYNC_BUSY``
+   (-1) while it is in flight, ``MICROSDEXP_ASYNC_OK`` (0) when it completed, a
    module error code (1..6), or ``MICROSDEXP_ASYNC_IOERR`` (-2) when the STATUS
-   read itself failed. A finished read open answers ``MICROSDEXP_ASYNC_IOERR``
-   too when its first ``READ`` prime is NACKed: the file is closed and
-   ``lastError()`` stays ``NO_FILE``.
+   read itself failed; a failed read leaves the operation pending. A finished
+   token is latched: later polls return the same result without another STATUS
+   read, so a later operation's frame cannot answer an earlier token. A finished
+   read open answers ``MICROSDEXP_ASYNC_IOERR`` too when its first ``READ`` prime
+   is NACKed: the file is closed and ``lastError()`` stays ``NO_FILE``.
 
 .. cpp:function:: size_t I2CmicroSD::writeNow(const uint8_t *buf, size_t len)
 .. cpp:function:: size_t I2CmicroSD::readNow(uint8_t *buf, size_t len)

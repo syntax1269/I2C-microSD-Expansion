@@ -155,10 +155,14 @@ struct microsdexp_file {
 	struct microsdexp_dev *dev;
 };
 
+/* A finished token is latched: poll_op() records the result and returns it on
+ * later calls without reading another STATUS frame.
+ */
 struct microsdexp_op {
 	uint8_t done_before;
 	uint8_t kind;
-	uint8_t reserved[2];
+	uint8_t complete; /* 1 once result is latched */
+	int8_t result;    /* latched module error code, 0 = OK */
 };
 
 enum microsdexp_op_kind {
@@ -371,7 +375,11 @@ bool microsdexp_begin_format(struct microsdexp_dev *dev, uint8_t mode,
 			     struct microsdexp_op *op);
 bool microsdexp_begin_query(struct microsdexp_dev *dev, uint8_t cmd, const char *path,
 			    struct microsdexp_op *op);
-int microsdexp_poll_op(struct microsdexp_dev *dev, const struct microsdexp_op *op);
+/* Poll a token. While the operation runs this reads STATUS; a finished token
+ * returns its latched result without another bus read. A failed STATUS read
+ * returns MICROSDEXP_ASYNC_IOERR and leaves the operation pending.
+ */
+int microsdexp_poll_op(struct microsdexp_dev *dev, struct microsdexp_op *op);
 size_t microsdexp_write_now(struct microsdexp_dev *dev, const uint8_t *buf, size_t len);
 size_t microsdexp_read_now(struct microsdexp_dev *dev, uint8_t *buf, size_t len);
 #endif

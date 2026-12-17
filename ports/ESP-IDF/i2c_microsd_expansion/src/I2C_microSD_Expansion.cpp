@@ -2318,7 +2318,8 @@ bool I2CmicroSD::submitOpenCmd(uint8_t cmd, const char *path,
 
   op.doneBefore = db;
   op.kind = kind;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.complete = 0;
+  op.result = MICROSDEXP_ASYNC_OK;
   _asyncPending = true;
   _appendMode = false;
   _readStarted = false;
@@ -2358,7 +2359,8 @@ bool I2CmicroSD::beginClose(MicroSDExpOp &op) {
   if (err != 0) { _lastError = normalizeWire(err); return false; }
   op.doneBefore = db;
   op.kind = MICROSDEXP_OP_CLOSE;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.complete = 0;
+  op.result = MICROSDEXP_ASYNC_OK;
   _asyncPending = true;
   return true;
 }
@@ -2376,7 +2378,8 @@ bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
   if (err != 0) { _lastError = normalizeWire(err); return false; }
   op.doneBefore = db;
   op.kind = MICROSDEXP_OP_FORMAT;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.complete = 0;
+  op.result = MICROSDEXP_ASYNC_OK;
   _asyncPending = true;
   return true;
 }
@@ -2390,16 +2393,22 @@ bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op) {
   if (sendCmd(cmd, nullptr, 0, true) != 0) return false;
   op.doneBefore = db;
   op.kind = MICROSDEXP_OP_QUERY;
-  op.reserved[0] = op.reserved[1] = 0;
+  op.complete = 0;
+  op.result = MICROSDEXP_ASYNC_OK;
   _asyncPending = true;
   return true;
 }
 
-int I2CmicroSD::pollOp(const MicroSDExpOp &op) {
+int I2CmicroSD::pollOp(MicroSDExpOp &op) {
+  if (op.complete) return (int)op.result;
   StatusFrame st;
   if (!readStatus(st)) return MICROSDEXP_ASYNC_IOERR;
   if (st.opDone == op.doneBefore) return MICROSDEXP_ASYNC_BUSY;
-  if (!_asyncPending) return (int)st.error;  // completion already applied
+  if (!_asyncPending) {  // no live operation of ours: release the token cleanly
+    op.complete = 1;
+    op.result = (int8_t)MICROSDEXP_ASYNC_OK;
+    return MICROSDEXP_ASYNC_OK;
+  }
   _asyncPending = false;
   if (st.error != 0 &&
       (op.kind == MICROSDEXP_OP_OPEN_WRITE || op.kind == MICROSDEXP_OP_OPEN_READ)) {
@@ -2434,6 +2443,8 @@ int I2CmicroSD::pollOp(const MicroSDExpOp &op) {
     _lastError = (st.error == MICROSDEXP_ERR_OPEN) ? MICROSDEXP_OPEN_FAIL
                                                    : MICROSDEXP_CARD_ERR;
   }
+  op.complete = 1;
+  op.result = (int8_t)st.error;
   return (int)st.error;
 }
 

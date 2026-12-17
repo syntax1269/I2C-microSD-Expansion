@@ -752,8 +752,10 @@ group. If you cannot afford to block, use the Arduino non-blocking API below.
 
 For applications that cannot block — timeout-driven loops, RTOS tasks, sensor
 sampling — the library offers submit/poll primitives. They never sleep: each
-`begin*()` submits one command, and `pollOp()` performs a single STATUS read.
-Only one async operation may be pending at a time.
+`begin*()` submits one command, and while the operation is pending each
+`pollOp()` call performs a single STATUS read. A finished token is latched, so
+later polls return its result without touching the bus. Only one async
+operation may be pending at a time.
 
 ```cpp
 I2CmicroSD microSDexp;
@@ -788,8 +790,9 @@ alias the same values.
 
 `MicroSDExpOp` is a token the library fills: declare it once, pass it by
 reference, and read `op.kind()` if you want to know which operation it names.
-The module's completion counter is one shot, so poll each token once per
-completion.
+A finished token is latched: polling it again returns the same `Ok` or `Failed`
+result and reads no further STATUS frame, so a later operation's frame cannot
+answer an earlier token. A failed STATUS read leaves the operation pending.
 
 `writeNow()` / `readNow()` return the bytes actually moved in this call — zero
 means "would block", not failure. Use `committedBytes()` to know when pushed

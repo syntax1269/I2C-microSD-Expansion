@@ -414,13 +414,16 @@ struct microsdexp_op op;
 
 microsdexp_begin_open_write(&sd, "/async.txt", &op);
 while (microsdexp_poll_op(&sd, &op) == MICROSDEXP_ASYNC_BUSY) {
-	k_msleep(5);   /* one STATUS read per poll */
+	k_msleep(5);   /* STATUS read while busy; latched once complete */
 }
 ```
 
-`microsdexp_write_now()` and `microsdexp_read_now()` move only the bytes that
-fit right now — zero means "try again later", not failure. Only one async
-operation may be pending at a time.
+A finished token is latched: polling it again returns the same result without a
+STATUS read, so a later operation's frame cannot answer an earlier token. A
+failed STATUS read returns `MICROSDEXP_ASYNC_IOERR` and leaves the operation
+pending. `microsdexp_write_now()` and `microsdexp_read_now()` move only the
+bytes that fit right now — zero means "try again later", not failure. Only one
+async operation may be pending at a time.
 
 ---
 
