@@ -39,7 +39,11 @@ MicroPython, CircuitPython and Qwiic Python libraries expose three file-access
 layers:
 
 - **Direct file API** — open, write, sync/close and read calls, plus directory
-  and query helpers.
+  and query helpers. `SEEK` (`0x3C`), `TELL` (`0x3D`), `OPEN_RDWR` (`0x3E`) and
+  `FILE_SIZE64` (`0x3F`) move and report the file cursor, reopen an existing
+  file read/write without truncating it, and return 64-bit file sizes;
+  capability bits A2 (`SEEK`, also gates `OPEN_RDWR`/`FILE_SIZE64`) and A3
+  (`TELL`) report support.
 - **VFS-style facade** — `I2CmicroSDVfs` presents VFS-style methods and
   context-manager file handles over the same driver. On MicroPython it can be
   mounted with `vfs.mount()`; on CircuitPython and Qwiic Python the methods are
@@ -60,7 +64,8 @@ layers:
 
 The public host API covers:
 
-- file creation, reading, writing, appending and removal;
+- file creation, reading, writing, appending, removal, seeking/telling and
+  64-bit file size;
 - directory creation, listing and traversal;
 - card metadata and free-space queries;
 - card formatting across FAT16, FAT32 and exFAT;

@@ -43,6 +43,10 @@ expansion pins and the LED-strip bit-banging.
   forces FAT; mode `2` forces exFAT.
 - Buffered transfers with flow control, so a large write is chunked and
   acknowledged rather than guessed at.
+- File positioning: seek and tell within an open file, reopen an existing file
+  read/write without truncating it (`OPEN_RDWR`), and read 64-bit file sizes
+  (`FILE_SIZE64`). Capability bits A2 (`SEEK`) and A3 (`TELL`) report support;
+  hosts fall back to close and reopen when the bits are clear.
 - Three host-side access layers in the MicroPython, CircuitPython and Qwiic
   Python libraries: the direct file API, a VFS-style facade (`I2CmicroSDVfs`),
   and raw 512-byte sector access (`I2CSDBlockDev`) when the module advertises

@@ -138,10 +138,10 @@ column marks what this MicroPython port can actually call.
 |---|---|---|---|
 | 0 | `RENAME` | `0x3A` | no |
 | 1 | `ATOMIC_REPLACE` | `0x3B` | no |
-| 2 | `SEEK` | `0x3C` | no |
-| 3 | `TELL` | `0x3D` | no |
-| 4 | `PKT_CRC_MODE` | `0x3E` | no |
-| 5 | `PKT_CRC_RESULT` | `0x3F` | no |
+| 2 | `SEEK` | `0x3C` | **yes** — `seek()`; also gates `OPEN_RDWR` (`0x3E`, `open_read_write()`) and `FILE_SIZE64` (`0x3F`, `file_size64()`) |
+| 3 | `TELL` | `0x3D` | **yes** — `tell()` |
+| 4 | `PKT_CRC_MODE` | `0x57` (provisional) | no |
+| 5 | `PKT_CRC_RESULT` | `0x58` (provisional) | no |
 | 6 | `TRUNCATE` | `0x40` | no |
 | 7 | `STAT` | `0x41` | no |
 | 8 | `COPY` | `0x42` | bit query only |

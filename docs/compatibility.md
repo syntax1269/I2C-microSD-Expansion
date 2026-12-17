@@ -52,6 +52,16 @@ leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses th
 same table by `expansion_pin_count` as a fallback. Host libraries validate pin
 modes against these masks before sending a command.
 
+## File positioning
+
+Firmware that sets capability bit A2 (`SEEK`) supports `SEEK` (`0x3C`),
+`OPEN_RDWR` (`0x3E`) and `FILE_SIZE64` (`0x3F`); bit A3 (`TELL`) reports `TELL`
+(`0x3D`). Hosts check these bits before using the positioning API and fall back
+to close and reopen when they are clear. `SEEK` and `TELL` move and report the
+cursor of the open file, `OPEN_RDWR` opens an existing file read/write without
+truncating it, and `FILE_SIZE64` returns the 64-bit file size. The capability
+frame layout and protocol revision are unchanged (revision 2).
+
 ## Raw block mode
 
 The module reports the active storage mode in `CAPABILITIES` byte 21: `0` = file
