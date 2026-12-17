@@ -352,7 +352,9 @@ rather than assuming a fixed pin table.
    ``is_dir``, ``size`` and a 64-byte ``name``.
 
 ``struct microsdexp_op``
-   ``done_before``, ``kind`` and reserved bytes; treat it as opaque.
+   ``done_before``, ``kind``, ``complete`` and ``result``; treat it as opaque.
+   A finished token latches ``result`` and returns it without another STATUS
+   read.
 
 Error codes
 -----------

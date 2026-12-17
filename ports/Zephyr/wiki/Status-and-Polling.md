@@ -27,9 +27,10 @@ change. `microsdexp_wait_for_committed(target, ...)` waits until
 
 ## Async tokens
 
-`struct microsdexp_op` holds the captured counter, a kind tag and reserved
-bytes; treat it as opaque. `microsdexp_poll_op()` performs exactly one STATUS
-read, so the caller controls the pacing. See [[File-Operations]].
+`struct microsdexp_op` holds the captured counter, a kind tag, the completion
+latch and the latched result; treat it as opaque. `microsdexp_poll_op()` reads
+STATUS while the operation runs and returns the latched result without another
+read once complete, so the caller controls the pacing. See [[File-Operations]].
 
 ## Card presence
 

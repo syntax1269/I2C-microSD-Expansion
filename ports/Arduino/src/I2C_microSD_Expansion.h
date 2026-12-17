@@ -155,11 +155,13 @@ class MicroSDExpOp {
   int8_t _result = 0;       // latched MicroSDExpOpStatus value
 };
 
-/// Result of one pollOp() STATUS read.
+/// Result of a pollOp() call.
 ///
-/// The values are disjoint: BUSY and IOERR report the poll itself, one of OK
-/// or FAILED reports the operation. A module error code is never returned
-/// here; after FAILED, lastError() carries the mapped code.
+/// While the operation runs, a poll does one STATUS read; once it finishes,
+/// the result is latched on the token and later polls return it without another
+/// STATUS read. The values are disjoint: BUSY and IOERR report the poll itself,
+/// one of OK or FAILED reports the operation. A module error code is never
+/// returned here; after FAILED, lastError() carries the mapped code.
 enum class MicroSDExpOpStatus : int8_t {
   Busy = -1,    ///< Not finished; call pollOp() again on a later pass.
   IoError = -2, ///< The STATUS read failed; the module did not answer.

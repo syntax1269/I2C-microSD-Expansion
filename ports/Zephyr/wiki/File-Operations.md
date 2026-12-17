@@ -78,11 +78,13 @@ entries; a result equal to `out_cap` may be truncated rather than exact.
 ## Non-blocking (CONFIG_MICROSDEXP_ASYNC)
 
 `microsdexp_begin_open_write` / `_open_read` / `_close` / `_format` / `_query`
-return an opaque token; `microsdexp_poll_op` performs one STATUS read and
-returns `MICROSDEXP_ASYNC_BUSY`, `MICROSDEXP_ASYNC_OK` or
-`MICROSDEXP_ASYNC_IOERR`. `microsdexp_write_now` / `microsdexp_read_now` never
-sleep; zero means "try again later". Only one async operation may be pending at
-a time. See `samples/async`.
+return an opaque token; `microsdexp_poll_op` reads STATUS while the operation
+runs and returns `MICROSDEXP_ASYNC_BUSY`, `MICROSDEXP_ASYNC_OK`,
+`MICROSDEXP_ASYNC_IOERR` or a module error code. A failed STATUS read leaves the
+operation pending; a finished token is latched, so later polls return the same
+result without reading STATUS.
+`microsdexp_write_now` / `microsdexp_read_now` never sleep; zero means "try again
+later". Only one async operation may be pending at a time. See `samples/async`.
 
 ## Formatting
 

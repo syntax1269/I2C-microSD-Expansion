@@ -1,8 +1,9 @@
 # async — submit, poll, and never sleep inside a transfer
 
 The non-blocking API in one loop: submit an open, move bytes only when the
-module has room, close to commit, then read the file back. `poll_op()` performs
-exactly one STATUS read, so the application decides the pacing.
+module has room, close to commit, then read the file back. `poll_op()` reads
+STATUS while the operation runs and returns the latched result once complete,
+so the application decides the pacing.
 
 Reach for this pattern when the calling thread has other work — sampling a
 sensor, servicing a protocol, refreshing a display — and cannot afford to block
@@ -23,7 +24,7 @@ explicitly in this sample's `prj.conf`.
 
 - the number of bytes committed by the async write;
 - the text read back;
-- no long blocking pauses: each poll is one bus transaction.
+- no long blocking pauses: each poll is at most one bus transaction.
 
 ## Next
 

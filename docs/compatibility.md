@@ -3,14 +3,15 @@
 All seven host libraries implement the same wire protocol, revision 2: the same
 command set definition, STATUS frame, error codes, path rules and timeout
 scaling. They differ in host language, package layout, API naming and feature
-tier. The CircuitPython, MicroPython and Qwiic Python libraries expose three
-access layers — the direct file API, a VFS-style facade and raw block sectors —
-while the Arduino, ESP-IDF, Zephyr and ESPHome libraries expose the direct file
-API and refuse file calls locally while the module is in raw block mode. Six
-libraries expose the non-blocking submit/poll API (Arduino, ESP-IDF, Zephyr,
-CircuitPython, MicroPython and Qwiic Python); ESPHome is synchronous only. A
-finished async token is latched, so a repeat poll returns the same result
-without a STATUS read.
+tier:
+
+| Feature tier | Libraries |
+|---|---|
+| Direct file API, directory and query operations, expansion-pin functions and capability discovery | All seven |
+| VFS-style facade (`I2CmicroSDVfs`) | CircuitPython, MicroPython, Qwiic Python |
+| Raw block access (`set_block_mode()`, raw sector calls, `I2CSDBlockDev`) | CircuitPython, MicroPython, Qwiic Python |
+| Non-blocking submit/poll API | Arduino, ESP-IDF, Zephyr, CircuitPython, MicroPython, Qwiic Python |
+| Latched async completion token | All six non-blocking libraries |
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
@@ -32,9 +33,9 @@ without a STATUS read.
 | Bus speeds | 100 kHz, 400 kHz, 1 MHz |
 | Logic | 3.3 V, 5 V tolerant bus |
 
-The module and every library use the same protocol: command set definition,
-STATUS frame, error codes, path rules and timeout scaling. A library exposes the
-subset its feature tier provides. See the
+The module and every library share the same protocol definition: command set,
+STATUS frame, error codes, path rules and timeout scaling. Each library exposes
+the feature tier listed above. See the
 [protocol reference](Protocol-Reference.md).
 
 ## Filesystems
@@ -168,12 +169,9 @@ requirement for a command that the baseline protocol already defines.
 The protocol is shared; the host API names and feature tiers are native to each
 ecosystem. For example, Python libraries use Python naming, the Arduino library
 follows Arduino C++ conventions, and ESP-IDF, Zephyr and ESPHome follow their
-framework conventions. All seven expose the direct file API, directory and query
-operations, expansion-pin functions and capability discovery. Only the
-CircuitPython, MicroPython and Qwiic Python libraries add the VFS-style facade
-and raw block access; the other four have no raw-sector calls and guard
-file-tier calls locally in raw mode. The non-blocking submit/poll API is present
-in six libraries, not ESPHome, and a finished token is latched on all six.
+framework conventions. The feature-tier table above lists which surfaces each
+library exposes; the guard and ownership rules for raw mode are described under
+Raw block mode.
 
 ## Versioning
 

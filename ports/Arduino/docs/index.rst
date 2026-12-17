@@ -128,8 +128,9 @@ Non-blocking API
 For sketches that cannot block, the submit/poll primitives never sleep:
 ``beginOpenWrite()``, ``beginOpenRead()``, ``beginClose()``, ``beginFormat()``
 and ``beginQuery()`` submit a command and fill a :cpp:class:`MicroSDExpOp`
-token; ``pollOp()`` does one STATUS read and returns a
-``MicroSDExpOpStatus``: ``Busy``, ``IoError``, ``Ok`` or ``Failed``.
+token; ``pollOp()`` reads STATUS while the operation runs and returns a
+``MicroSDExpOpStatus``: ``Busy``, ``IoError``, ``Ok`` or ``Failed``. A finished
+token is latched, so later polls return its result without another STATUS read.
 After ``Failed``, ``lastError()`` names the error.
 ``writeNow()``/``readNow()`` move only the bytes that fit right now (zero means
 "try again later"), and ``committedBytes()`` reports the commit counter.
