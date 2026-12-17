@@ -4,6 +4,38 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.4 - 2026-12-17
+
+### Added
+
+- **Offset-based file access.** `open_write(path)`, `open_read(path)` and
+  `open_read_write(path)` open a handle; `read(buffer, capacity, &read_len)`,
+  `write(data, len)` and `close()` transfer and close it. One file is open at a
+  time, like the one-shot calls, and an open handle is closed before a one-shot
+  call runs.
+- `seek(offset, origin)` positions the open file. Only origin `0` (start) is
+  accepted; a non-zero origin fails locally with `ERR_INVALID`, a closed handle
+  fails with `ERR_NO_FILE`, and the module's error is returned for a refused
+  seek (append handle, seek past EOF on a write handle, active read stream).
+- `tell(&cursor)` reads the 64-bit cursor from the module and `position()`
+  returns the cached cursor, refreshed with `TELL` when the cache is invalid or
+  after 5 s of idle time.
+- `file_size64(path, &size)` queries the 64-bit size with `FILE_SIZE64`
+  (`0x3F`); a missing file reports `0`. `file_size()` remains as the deprecated
+  32-bit query.
+- Commands `SEEK (0x3C)`, `TELL (0x3D)`, `OPEN_RDWR (0x3E)` and
+  `FILE_SIZE64 (0x3F)` and the `SeekOrigin` enum. `OPEN_RDWR` opens without
+  truncating and restores the saved cursor when the path matches the previous
+  file. These need firmware v19.12 or newer (capability bitmap A bits 2 and 3).
+
+### Changed
+
+- **Reads start on the first `read()`.** `open_read()` and `open_read_write()`
+  no longer request the first block; `read()` primes the stream, so
+  `open_read()` -> `seek()` -> `read()` works. A failed prime closes the file
+  and clears the handle state. `write()` on a read-only or already-streaming
+  handle fails locally with `ERR_INVALID`.
+
 ## 0.1.3 - 2026-12-15
 
 ### Added

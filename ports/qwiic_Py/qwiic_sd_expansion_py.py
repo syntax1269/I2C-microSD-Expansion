@@ -74,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.24"
+__version__ = "1.0.25"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -204,6 +204,10 @@ MICROSDEXP_CMD_BITBANG_EXECUTE = 0x2D
 MICROSDEXP_CMD_BITBANG_CLEAR = 0x2E
 MICROSDEXP_CMD_REBOOT = 0x2F  # write: reboot module
 MICROSDEXP_CMD_CARD_PRESENT = 0x39  # read: 1 byte, 1 = card inserted
+MICROSDEXP_CMD_SEEK = 0x3C  # write: 8 B LE offset + 1 B origin (0 = start); STOP enqueues
+MICROSDEXP_CMD_TELL = 0x3D  # read: 8 B LE cursor snapshot
+MICROSDEXP_CMD_OPEN_RDWR = 0x3E  # write: filename bytes; STOP enqueues OPEN (read/write, no truncate)
+MICROSDEXP_CMD_FILE_SIZE64 = 0x3F  # write: path + STOP; read: 8 B LE size
 MICROSDEXP_CMD_CAPABILITIES = 0x45  # read: 32-byte capability frame
 
 # ---- Raw block mode (firmware v19.11+) ----
@@ -217,6 +221,12 @@ MICROSDEXP_CAP_RAW_READ = 1 << 20
 MICROSDEXP_CAP_RAW_WRITE = 1 << 21
 MICROSDEXP_CAP_BLOCK_MODE = 1 << 23
 MICROSDEXP_CAPB_BLOCK_MODE_PERSIST = 1 << 4
+# Bitmap A bits 2/3 (firmware v19.12+): bit 2 gates SEEK, OPEN_RDWR and
+# FILE_SIZE64; bit 3 gates TELL. Use supports()/supports_a() for them.
+MICROSDEXP_CAP_SEEK = 1 << 2
+MICROSDEXP_CAP_TELL = 1 << 3
+#: SEEK origin byte: 0 = start of file (the only origin defined).
+MICROSDEXP_SEEK_ORIGIN_START = 0
 
 # ---- Module expansion pin IDs (bit-bang and pin control) ----
 MICROSDEXP_PIN_PA0 = 0
@@ -317,6 +327,9 @@ _OP_DONE_STATES = (
 
 # LFN path cap (the module enforces the FAT semantics).
 PATH_MAX = 260
+
+# The cached file cursor is refreshed with TELL when it is older than this.
+CURSOR_IDLE_REFRESH_S = 5.0
 
 
 def _auto_write_chunk():
@@ -627,6 +640,15 @@ def _le16(b, off):
 def _le32(b, off):
     return b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24)
 
+
+def _le64(b, off):
+    return (_le32(b, off) | (_le32(b, off + 4) << 32))
+
+
+def _u64_bytes(value):
+    """8-byte little-endian encoding of an unsigned 64-bit integer."""
+    return bytes((value >> (8 * i)) & 0xFF for i in range(8))
+
 def _diag_bytes(n):
     """Format a byte count for the module's diagnostics report."""
     return "%.1f MiB / %.2f GiB" % (n / 1048576.0, n / 1073741824.0)
@@ -730,10 +752,16 @@ class QwiicSDExpansion(object):
         self._async_pending = False
         self._append_mode = False
         self._read_started = False
+        self._read_only = False
+        self._can_read = False
         self._base_written = 0
         self._written = 0
         self._last_active = time.monotonic()
         self._append_path = ""
+        # Advisory cursor cache; the module's TELL answer is authoritative.
+        self._cursor = 0
+        self._cursor_valid = False
+        self._cursor_at = 0.0
         self._sector_count_cache = None
         # Last mode applied per expansion pin (None = "none yet"), so a
         # redundant set_pin_mode(pin, same) is a library-side no-op: no bus
@@ -775,6 +803,8 @@ class QwiicSDExpansion(object):
         self._file_open = False
         self._append_mode = False
         self._read_started = False
+        self._read_only = False
+        self._can_read = False
         self._written = 0
         self._base_written = 0
         self._append_path = ""
@@ -1318,11 +1348,11 @@ class QwiicSDExpansion(object):
         while (time.monotonic() - t0) < limit:
             st = self.read_status()
             if st is not None:
+                if st.result >= target:
+                    return True
                 if st.state == MICROSDEXP_ST_ERROR:
                     self._last_error = MicroSDExpError.CARD_ERR
                     return False
-                if st.result >= target:
-                    return True
             time.sleep(self._poll_ms / 1000.0)
         self._last_error = MicroSDExpError.TIMEOUT
         return False
@@ -1405,6 +1435,24 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.WRONG_MODE
             return False
         return True
+
+    def _firmware_error(self, err):
+        """Map a STATUS.error code to the normalized MicroSDExpError value."""
+        if err == 0:
+            return MicroSDExpError.OK
+        if err == MICROSDEXP_ERR_NO_FILE:
+            return MicroSDExpError.NO_FILE
+        if err == MICROSDEXP_ERR_OPEN:
+            return MicroSDExpError.OPEN_FAIL
+        if err == MICROSDEXP_ERR_CARD:
+            return MicroSDExpError.CARD_ERR
+        if err == MICROSDEXP_ERR_QUEUE:
+            return MicroSDExpError.QUEUE_FULL
+        if err == MICROSDEXP_ERR_INVALID:
+            return MicroSDExpError.INVALID
+        if err == MICROSDEXP_ERR_OVERFLOW:
+            return MicroSDExpError.OVERFLOW
+        return MicroSDExpError.CARD_ERR
 
     def _legacy_op(self, cmd, path, want_result=False):
         """
@@ -1513,6 +1561,47 @@ class QwiicSDExpansion(object):
     def file_size(self, path):
         """Size in bytes, 0 if not found or on error — check last_ok."""
         return self.file_size_checked(path)[1]
+
+    def file_size64_checked(self, path):
+        """Return (ok, size_bytes) from the 64-bit FILE_SIZE64 query (0x3F).
+
+        Unlike `file_size_checked` this reports the full 64-bit size, so it
+        is the authoritative size query above 4 GiB. A missing file returns
+        (True, 0), the same convention as `0x05`.
+        """
+        if not self._guard_file_mode():
+            return (False, 0)
+        if not self.valid_path(path):
+            return (False, 0)
+        try:
+            raw = path.encode("utf-8") + b"\x00"
+        except (UnicodeEncodeError, AttributeError):
+            self._last_error = MicroSDExpError.INVALID
+            return (False, 0)
+        if len(raw) > PATH_MAX:
+            self._last_error = MicroSDExpError.INVALID
+            return (False, 0)
+        done_before = self._op_done_before()
+        if done_before is None:
+            return (False, 0)
+        if not self._write(bytes([MICROSDEXP_CMD_FILE_SIZE64]) + raw):
+            return (False, 0)
+        err = self.wait_for_op_complete(done_before)
+        if err != 0:
+            self._last_error = (MicroSDExpError.TIMEOUT if err < 0
+                                else self._firmware_error(err))
+            return (False, 0)
+        buf = self._read(MICROSDEXP_CMD_FILE_SIZE64, 8)
+        if buf is None or len(buf) < 8:
+            if buf is not None:
+                self._last_error = MicroSDExpError.INVALID
+            return (False, 0)
+        self._last_error = MicroSDExpError.OK
+        return (True, _le64(buf, 0))
+
+    def file_size64(self, path):
+        """64-bit size in bytes, 0 on error — check last_ok."""
+        return self.file_size64_checked(path)[1]
 
     def is_directory_checked(self, path):
         """Return (ok, is_directory). ``ok`` is False on error."""
@@ -1830,6 +1919,8 @@ class QwiicSDExpansion(object):
         self._async_pending = True
         self._append_mode = False
         self._read_started = False
+        self._read_only = kind == OP_OPEN_READ
+        self._can_read = kind == OP_OPEN_READ
         self._written = 0
         self._file_open = kind in (OP_OPEN_WRITE, OP_OPEN_READ)
         self._last_error = MicroSDExpError.OK
@@ -1944,17 +2035,16 @@ class QwiicSDExpansion(object):
             self._reset_file_state()
         elif op.kind == OP_OPEN_WRITE:
             self._base_written = st.result
+            self._cursor = 0
+            self._cursor_valid = True
+            self._cursor_at = time.monotonic()
         elif op.kind == OP_OPEN_READ:
+            # The read stream is primed lazily by the first read()/read_now()
+            # call, so seek() may be called right after the open completes.
             self._base_written = st.result
-            if not self._write(bytes([MICROSDEXP_CMD_READ])):
-                # A NACKed prime is not a primed stream. Release the module's
-                # one open file and report the failure -- never ASYNC_OK.
-                self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH]))
-                self._reset_file_state()
-                self._last_error = MicroSDExpError.NO_FILE
-                op.result = ASYNC_IOERR
-                return ASYNC_IOERR
-            self._read_started = True
+            self._cursor = 0
+            self._cursor_valid = True
+            self._cursor_at = time.monotonic()
         elif op.kind == OP_CLOSE:
             self._reset_file_state()
         if st.error == 0:
@@ -1966,14 +2056,34 @@ class QwiicSDExpansion(object):
         op.result = st.error
         return st.error
 
+    def _advance_cursor(self, count):
+        """Advance the advisory cursor after ``count`` bytes were written."""
+        if count <= 0:
+            return
+        if self._cursor_valid:
+            self._cursor += count
+        self._cursor_at = time.monotonic()
+
+    def _prime_read(self):
+        """Send the first READ request for a lazily opened read stream."""
+        if not self._write(bytes([MICROSDEXP_CMD_READ])):
+            # A NACKed prime is not a primed stream: release the module's one
+            # open file, drop the host state and report NO_FILE.
+            self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH]))
+            self._reset_file_state()
+            self._last_error = MicroSDExpError.NO_FILE
+            return False
+        self._read_started = True
+        return True
+
     def write_now(self, data):
         """Push at most one chunk if RX has room now. Returns bytes accepted."""
         if not data or not self._file_open or self._async_pending:
             if not self._file_open:
                 self._last_error = MicroSDExpError.NO_FILE
             return 0
-        if self._read_started:
-            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+        if self._read_only or self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is read-only
             return 0
         if self._append_mode:
             self._last_error = MicroSDExpError.INVALID
@@ -1992,6 +2102,7 @@ class QwiicSDExpansion(object):
         if not self._write(bytes([MICROSDEXP_CMD_WRITE]) + chunk):
             return 0
         self._written += len(chunk)
+        self._advance_cursor(len(chunk))
         self._last_error = MicroSDExpError.OK
         return len(chunk)
 
@@ -2000,8 +2111,14 @@ class QwiicSDExpansion(object):
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             self._last_error = MicroSDExpError.INVALID
             return b""
-        if n == 0 or not self._file_open or not self._read_started or self._async_pending:
+        if n == 0 or not self._file_open or self._async_pending:
             return b""
+        if self._append_mode or not self._can_read:
+            self._last_error = MicroSDExpError.INVALID
+            return b""
+        if not self._read_started:
+            if not self._prime_read():
+                return b""
         st = self.read_status()
         if st is None:
             self._last_error = MicroSDExpError.NO_MODULE
@@ -2021,6 +2138,7 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.CARD_ERR
             self._reset_file_state()
             return b""
+        self._cursor_valid = False
         self._last_error = MicroSDExpError.OK
         return bytes(chunk[:want])
 
@@ -2228,6 +2346,17 @@ class QwiicSDExpansion(object):
                 self._base_written = st2.result if st2 is not None else 0
                 self._file_open = True
                 self._read_started = False
+                self._read_only = cmd == MICROSDEXP_CMD_OPEN_READ
+                self._can_read = cmd in (MICROSDEXP_CMD_OPEN_READ,
+                                         MICROSDEXP_CMD_OPEN_RDWR)
+                if cmd == MICROSDEXP_CMD_OPEN_RDWR:
+                    # The module resumes the same-path cursor; its position
+                    # is unknown to the host until a TELL query.
+                    self._cursor_valid = False
+                else:
+                    self._cursor = 0
+                    self._cursor_valid = True
+                    self._cursor_at = time.monotonic()
                 self._written = 0
                 self._last_error = MicroSDExpError.OK
                 return True
@@ -2249,29 +2378,132 @@ class QwiicSDExpansion(object):
 
     def open_read(self, path):
         """
-        Open a file for reading and prime the TX stream.
+        Open a file for reading.
+
+        The read stream is primed lazily by the first ``read()`` or
+        ``read_now()`` call, so ``seek()`` can be called between opening and
+        reading. A NACKed prime is reported as ``NO_FILE`` and releases the
+        handle.
 
         :param path: File path on the card
         :type path: str
         :return: `True` on success
         :rtype: bool
         """
-        if not self._open_via_cmd(MICROSDEXP_CMD_OPEN_READ, path):
+        return self._open_via_cmd(MICROSDEXP_CMD_OPEN_READ, path)
+
+    def open_read_write(self, path):
+        """
+        Open (or create) a file for reading and writing without truncating.
+
+        A missing file is created. If ``path`` names the previously open file
+        the module restores its preserved cursor, clamped to the file size;
+        a different path starts at offset 0. The read stream is primed lazily
+        by the first read call.
+
+        :param path: File path on the card
+        :type path: str
+        :return: `True` on success
+        :rtype: bool
+        """
+        return self._open_via_cmd(MICROSDEXP_CMD_OPEN_RDWR, path)
+
+    #---------------------------------------------------------------------------
+    # File positioning (firmware v19.12+, protocol rev 2)
+
+    def seek(self, offset, origin=MICROSDEXP_SEEK_ORIGIN_START):
+        """
+        Move the open file's cursor to ``offset``.
+
+        Only ``origin`` 0 (start of file) is defined. Read and read/write
+        handles may seek up to the file size; read handles may also seek past
+        end of file (the next read reports EOF). Write handles refuse a seek
+        past end of file. While a read stream is active the module refuses
+        with ``INVALID``; a successful seek clears the host stream state so a
+        later read primes a fresh stream.
+
+        :param offset: Absolute byte offset (unsigned 64-bit)
+        :type offset: int
+        :param origin: 0 = start of file (the only defined origin)
+        :type origin: int
+        :return: `True` on success
+        :rtype: bool
+        """
+        if (not isinstance(offset, int) or isinstance(offset, bool)
+                or offset < 0 or offset > 0xFFFFFFFFFFFFFFFF):
+            self._last_error = MicroSDExpError.INVALID
             return False
-        # Prime the read stream (the C++ openRead does this STOP). A prime the
-        # module NACKs must not leave a stream that looks started: report the
-        # failure, release the module's one open file, and keep NO_FILE.
-        if not self._write(bytes([MICROSDEXP_CMD_READ])):
-            self._write(bytes([MICROSDEXP_CMD_CLOSE_FLUSH]))
-            self._reset_file_state()
+        if (not isinstance(origin, int) or isinstance(origin, bool)
+                or origin != MICROSDEXP_SEEK_ORIGIN_START):
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if not self._guard_file_mode():
+            return False
+        if self._async_pending or self._append_mode:
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if not self._file_open:
             self._last_error = MicroSDExpError.NO_FILE
             return False
-        self._read_started = True
-        st = self.read_status()
-        if st is not None:
-            self._base_written = st.result
+        done_before = self._op_done_before()
+        if done_before is None:
+            return False
+        if not self._write(bytes([MICROSDEXP_CMD_SEEK]) + _u64_bytes(offset)
+                           + bytes([origin])):
+            return False
+        err = self.wait_for_op_complete(done_before)
+        if err != 0:
+            self._last_error = (MicroSDExpError.TIMEOUT if err < 0
+                                else self._firmware_error(err))
+            return False
+        self._read_started = False
+        self._cursor = offset
+        self._cursor_valid = True
+        self._cursor_at = time.monotonic()
         self._last_error = MicroSDExpError.OK
         return True
+
+    def tell(self):
+        """
+        Query the module's active-file cursor (8 B little-endian).
+
+        Always reads the module; valid with no file open (the last preserved
+        cursor is returned). Updates the cursor cache on success.
+
+        :return: The cursor offset, or None on error
+        :rtype: int
+        """
+        if not self._guard_file_mode():
+            return None
+        buf = self._read(MICROSDEXP_CMD_TELL, 8)
+        if buf is None or len(buf) < 8:
+            if buf is not None:
+                self._last_error = MicroSDExpError.INVALID
+            return None
+        self._cursor = _le64(buf, 0)
+        self._cursor_valid = True
+        self._cursor_at = time.monotonic()
+        self._last_error = MicroSDExpError.OK
+        return self._cursor
+
+    def position(self):
+        """Return the advisory cursor offset, refreshing it with TELL.
+
+        Returns the cached cursor while it is valid and was updated within
+        the last 5 seconds. An invalid or stale cache is refreshed with a
+        TELL query; when that query fails the last cached value (0 if none)
+        is returned and ``last_error`` holds the failure.
+
+        :return: The cached or freshly queried cursor offset
+        :rtype: int
+        """
+        now = time.monotonic()
+        if self._cursor_valid and (now - self._cursor_at) <= CURSOR_IDLE_REFRESH_S:
+            return self._cursor
+        value = self.tell()
+        if value is not None:
+            return value
+        return self._cursor if self._cursor_valid else 0
 
     def write(self, data):
         """
@@ -2292,8 +2524,8 @@ class QwiicSDExpansion(object):
         if not self._file_open:
             self._last_error = MicroSDExpError.NO_FILE
             return 0
-        if self._read_started:
-            self._last_error = MicroSDExpError.INVALID  # read handle is write-only
+        if self._read_only or self._read_started:
+            self._last_error = MicroSDExpError.INVALID  # read handle is read-only
             return 0
         if self._append_mode:
             off = 0
@@ -2302,15 +2534,18 @@ class QwiicSDExpansion(object):
                 chunk = buf[off : off + self._write_chunk]
                 if not self._append_chunk(chunk):
                     self._written += off
+                    self._advance_cursor(off)
                     return off
                 off += len(chunk)
             self._written += off
+            self._advance_cursor(off)
             self._last_error = MicroSDExpError.OK
             return off
 
         buf = data if isinstance(data, (bytes, bytearray)) else bytes(bytearray(data))
         sent = self._push_write_block(buf, 0, len(buf))
         self._written += sent
+        self._advance_cursor(sent)
         self._last_active = time.monotonic()
         if sent == len(buf):
             self._last_error = MicroSDExpError.OK
@@ -2403,9 +2638,15 @@ class QwiicSDExpansion(object):
         if not self._file_open:
             self._last_error = MicroSDExpError.NO_FILE
             return b""
-        if self._append_mode:
+        if self._append_mode or not self._can_read:
             self._last_error = MicroSDExpError.INVALID
             return b""
+        if not self._read_started:
+            if not self._prime_read():
+                return b""
+        # Read prefetch moves the module cursor ahead of the drained bytes;
+        # the cache is no longer trustworthy until TELL or SEEK refreshes it.
+        self._cursor_valid = False
         if self._raw_read is not None:
             return self._read_raw_fast(n)
         out = bytearray()
@@ -2451,7 +2692,6 @@ class QwiicSDExpansion(object):
         # partial read must never look like the end of the file.
         if len(out) == n or done:
             self._last_error = MicroSDExpError.OK
-        self._written = len(out)
         return bytes(out)
 
     def _read_raw_fast(self, n):
@@ -2545,7 +2785,6 @@ class QwiicSDExpansion(object):
                             out = bytes(rxmv[:want])
                         self._last_active = time.monotonic()
                         self._last_error = MicroSDExpError.OK
-                        self._written = total
                         return out
                     if want == len(rxbuf):
                         out = bytearray(rxbuf)
@@ -2569,7 +2808,6 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.OK
         if total > 0:
             self._last_active = time.monotonic()
-        self._written = total
         return out
 
     def sync(self):
@@ -2582,7 +2820,8 @@ class QwiicSDExpansion(object):
         if self._async_pending:
             self._last_error = MicroSDExpError.INVALID
             return False
-        if not self._file_open or self._append_mode or self._read_started:
+        if (not self._file_open or self._append_mode or self._read_only
+                or self._read_started):
             return True
         target = self._base_written + self._written
         ok = self.wait_for_committed(target)
@@ -3052,10 +3291,11 @@ class QwiicSDExpansion(object):
         """
         self._caps_ok = False
         self._caps_attempted = False
-        ok = self._write(bytes([MICROSDEXP_CMD_REBOOT]))
+        ok =         self._write(bytes([MICROSDEXP_CMD_REBOOT]))
         # A reset drops every in-flight op and closes whatever file the module
         # had open, so the host file state is released with it.
         self._reset_file_state()
+        self._cursor_valid = False
         self._sector_count_cache = None
         self._last_error = MicroSDExpError.OK if ok else MicroSDExpError.NO_MODULE
         return ok
@@ -3309,6 +3549,9 @@ class QwiicSDExpansion(object):
         if err != 0:
             self._last_error = MicroSDExpError.TIMEOUT if err == -1 else MicroSDExpError.CARD_ERR
             return False
+        self._cursor = 0
+        self._cursor_valid = True
+        self._cursor_at = time.monotonic()
         self._last_error = MicroSDExpError.OK
         return True
 

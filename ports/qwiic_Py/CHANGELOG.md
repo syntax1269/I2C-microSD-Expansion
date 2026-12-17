@@ -2,6 +2,42 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.25] - 2026-12-17
+
+### Added
+
+- **File positioning and 64-bit sizes (firmware v19.12+).** New protocol
+  constants `MICROSDEXP_CMD_SEEK` (`0x3C`), `MICROSDEXP_CMD_TELL` (`0x3D`),
+  `MICROSDEXP_CMD_OPEN_RDWR` (`0x3E`), `MICROSDEXP_CMD_FILE_SIZE64` (`0x3F`),
+  `MICROSDEXP_SEEK_ORIGIN_START`, `MICROSDEXP_CAP_SEEK` (bitmap A bit 2) and
+  `MICROSDEXP_CAP_TELL` (bitmap A bit 3).
+- **`seek(offset, origin=0)`** moves the open file's cursor. Only origin `0`
+  (start of file) is defined; other origins, negative or out-of-range offsets
+  are refused with `INVALID` before any bus traffic, and a closed handle is
+  refused with `NO_FILE`. Read handles may seek past EOF (the next read
+  reports EOF); write and read/write handles refuse a seek past EOF. An
+  append handle or an active read stream is refused with `INVALID`.
+- **`tell()`** queries the module's 64-bit cursor with `TELL` and returns an
+  integer (or `None` on error). **`position()`** returns the cached cursor
+  and refreshes it with `TELL` when the cache is invalid or older than 5 s.
+- **`open_read_write(path)`** opens (or creates) a file for reading and
+  writing without truncating. The same path resumes the preserved cursor,
+  clamped to the file size; a different path starts at offset 0.
+- **`file_size64_checked(path)` / `file_size64(path)`** return the full
+  64-bit size through `FILE_SIZE64`; a missing file returns `0` with
+  `ok=True`, the same convention as `0x05`. `file_size_checked()` and
+  `file_size()` stay available as the deprecated 32-bit query.
+
+### Changed
+
+- **Lazy read priming.** `open_read()` no longer sends `READ` immediately;
+  the first `read()` or `read_now()` primes the stream. This lets
+  `open_read()` → `seek()` → `read()` work and matches the other ports. A
+  NACKed prime still releases the handle and reports `NO_FILE`. The async
+  `begin_open_read()`/`poll_op()` path is lazy in the same way.
+- All new file operations are refused with `WRONG_MODE` while the cached
+  capability frame reports raw block mode.
+
 ## [1.0.24] - 2026-12-16
 
 ### Added

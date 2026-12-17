@@ -5,6 +5,40 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.65] - 2026-12-17
+
+### Added
+
+- **File positioning: `seek()`, `tell()`, `position()` and `openReadWrite()`.**
+  `seek(offset, origin)` moves the open file's cursor to a 64-bit byte offset
+  from the start (`MICROSDEXP_SEEK_ORIGIN_START`, the only origin; anything
+  else is rejected with `MICROSDEXP_INVALID` before bus traffic). A read
+  handle may seek past EOF (the next `read()` returns 0 bytes); a write or
+  read/write handle may seek at most to the file size. Append handles, active
+  read streams and closed handles are refused. `tell(uint64_t*)` reads the
+  module's authoritative 64-bit cursor; `position()` returns the cached cursor
+  and refreshes it with `TELL` when the cache is invalid or older than 5 s.
+  `openReadWrite(path)` opens `CMD_OPEN_RDWR` (`0x3E`) without truncating and
+  resumes the module's preserved cursor when the path matches the previous
+  file (clamped to the file size); a missing file is created and a different
+  path starts at offset 0. Requires firmware with capability A bits 2
+  (`SEEK`) and 3 (`TELL`), such as v19.12+; when the cached capability frame
+  lacks them the calls fail with `MICROSDEXP_UNSUPPORTED`.
+- **`fileSize64(path)` and `fileSize64(path, uint64_t*)`.** 64-bit file size
+  through `CMD_FILE_SIZE64` (`0x3F`): path plus STOP enqueues the query, then
+  8 bytes little-endian are read. Authoritative for files at or above 4 GiB; a
+  missing file reports 0 with a successful return. `fileSize()` stays as the
+  deprecated 32-bit query.
+
+### Changed
+
+- **`openRead()` primes the read stream lazily.** Opening no longer sends
+  `READ`; the first `read()` (or `readNow()` in the non-blocking API) primes
+  it, so `openRead()` -> `seek()` -> `read()` works. A failed prime closes the
+  module's file and reports `MICROSDEXP_NO_FILE`, as before. `write()` on a
+  read-only handle stays refused. The same lazy priming applies to
+  `openReadWrite()`.
+
 ## [0.1.64] - 2026-12-15
 
 ### Added

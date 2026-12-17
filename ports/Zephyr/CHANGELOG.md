@@ -4,6 +4,25 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.7
+
+- **SEEK / TELL / OPEN_RDWR / FILE_SIZE64 (firmware v19.12+).**
+  `microsdexp_open_read_write()` opens a read/write handle without truncating
+  (creating a missing file) and resumes the saved cursor when it reopens the
+  same path. `microsdexp_seek()` moves the cursor from the start of the file
+  with 64-bit offsets, `microsdexp_tell()` reads the 8-byte cursor from the
+  module and `microsdexp_position()` returns a cached cursor that refreshes
+  with `TELL` after a 5 s idle gap. `microsdexp_file_size64()` returns the
+  full 64-bit size; `microsdexp_file_size()` (0x05) stays as a deprecated
+  32-bit query. The new calls fail locally with `MICROSDEXP_UNSUPPORTED` when
+  the cached capability frame does not advertise bitmap A bit 2 (`SEEK`) or
+  bit 3 (`TELL`). In raw storage mode the module NACKs the new commands like
+  the other file commands.
+- **Lazy read priming.** `microsdexp_open_read()` and `begin_open_read()` /
+  `poll_op()` no longer send `READ` at open time; the first `microsdexp_read()`
+  or `microsdexp_read_now()` primes the stream. This lets `open_read()` ->
+  `seek()` -> `read()` work and keeps read-only handles refusing writes.
+
 ## v1.0.6
 
 - `FORMAT` accepts mode `2` to force exFAT in both `microsdexp_format()` and

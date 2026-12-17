@@ -1316,15 +1316,20 @@ class TestReadCompletion(unittest.TestCase):
             dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR)
 
     def test_open_read_prime_nack_is_not_success(self):
+        """open_read is lazy; a NACKed prime on the first read reports NO_FILE."""
         dev, bus = make_device()
         self.assertTrue(dev.begin())
         self.assertTrue(dev.open_write("PRIME.TXT"))
         self.assertEqual(dev.write(b"hello"), 5)
         self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("PRIME.TXT"))
+        self.assertEqual(bus.microSDexp.read_primes, 0)
         bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
-        self.assertFalse(dev.open_read("PRIME.TXT"))
+        self.assertEqual(dev.read(4), b"")
         self.assertEqual(
             dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
+        self.assertFalse(dev.file_open)
+        self.assertFalse(dev._read_started)
 
 
 class TestPinCacheOrder(unittest.TestCase):
@@ -1431,7 +1436,7 @@ class TestAsyncStateConsistency(unittest.TestCase):
         self.assertFalse(dev._async_pending)  # the wrap completed the op, once
 
     def test_async_open_read_prime_nack_is_not_success(self):
-        """A NACKed prime in poll_op leaves no stream and reports a failure."""
+        """Async open_read is lazy; a NACKed prime on the first read fails."""
         from qwiic_sd_expansion_py import AsyncOp
 
         dev, bus = make_device()
@@ -1442,10 +1447,14 @@ class TestAsyncStateConsistency(unittest.TestCase):
 
         op = AsyncOp()
         self.assertTrue(dev.begin_open_read("APRIME.TXT", op))
-        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
-        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_IOERR)
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
         self.assertTrue(op.complete)
-        self.assertEqual(op.result, qwiic_sd_expansion_py.ASYNC_IOERR)
+        self.assertEqual(op.result, qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertTrue(dev.file_open)
+        self.assertFalse(dev._read_started)
+        self.assertEqual(bus.microSDexp.read_primes, 0)
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
+        self.assertEqual(dev.read(4), b"")
         self.assertFalse(dev.file_open)
         self.assertFalse(dev._read_started)
         self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
@@ -1657,6 +1666,291 @@ class TestAsyncStateConsistency(unittest.TestCase):
         )
         self.assertEqual(dev.file_size_checked("L.TXT"), (False, 0))
         self.assertEqual(dev.exists_checked("L.TXT"), (False, False))
+
+
+class TestSeekTell(unittest.TestCase):
+    """SEEK/TELL/OPEN_RDWR/FILE_SIZE64 and lazy read priming (firmware v19.12+)."""
+
+    def test_capability_bits_advertised(self):
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        caps = dev.capabilities()
+        self.assertIsNotNone(caps)
+        self.assertEqual(caps.features_a & 0x0C, 0x0C)
+        self.assertTrue(dev.supports(qwiic_sd_expansion_py.MICROSDEXP_CAP_SEEK))
+        self.assertTrue(dev.supports(qwiic_sd_expansion_py.MICROSDEXP_CAP_TELL))
+        self.assertTrue(dev.supports_a(qwiic_sd_expansion_py.MICROSDEXP_CAP_SEEK))
+        self.assertTrue(dev.supports_a(qwiic_sd_expansion_py.MICROSDEXP_CAP_TELL))
+
+    def test_seek_tell_read_back(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("SK.TXT", "0123456789ABCDEF"))
+        self.assertTrue(dev.open_read("SK.TXT"))
+        self.assertEqual(bus.microSDexp.read_primes, 0)  # lazy open
+        self.assertTrue(dev.seek(4))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertEqual(dev.tell(), 4)
+        self.assertEqual(dev.read(4), b"4567")
+        self.assertEqual(dev.tell(), 8)
+        self.assertEqual(dev.read(12), b"89ABCDEF")
+        self.assertTrue(dev.seek(0))  # stream reached EOF: seek is allowed
+        self.assertEqual(dev.read(16), b"0123456789ABCDEF")
+        self.assertTrue(dev.close())
+
+    def test_seek_then_read_primes_once(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("LZ.TXT", "0123456789"))
+        self.assertTrue(dev.open_read("LZ.TXT"))
+        self.assertEqual(bus.microSDexp.read_primes, 0)
+        self.assertTrue(dev.seek(4))
+        self.assertEqual(bus.microSDexp.read_primes, 0)
+        self.assertEqual(dev.read(3), b"456")
+        self.assertEqual(bus.microSDexp.read_primes, 1)
+        self.assertEqual(dev.read(3), b"789")
+        self.assertEqual(bus.microSDexp.read_primes, 1)
+        self.assertTrue(dev.close())
+
+    def test_seek_past_eof_on_read_handle(self):
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("PE.TXT", "DATA"))
+        self.assertTrue(dev.open_read("PE.TXT"))
+        self.assertTrue(dev.seek(5000))
+        self.assertEqual(dev.tell(), 5000)
+        self.assertEqual(dev.read(8), b"")
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertTrue(dev.close())
+        # Cursor is preserved across close and TELL works with no file open.
+        self.assertEqual(dev.tell(), 5000)
+        self.assertTrue(dev.open_read("PE.TXT"))
+        self.assertEqual(dev.tell(), 0)
+        self.assertTrue(dev.close())
+
+    def test_seek_refusals(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+
+        # No open file.
+        self.assertFalse(dev.seek(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
+
+        self.assertTrue(dev.write_text("RF.TXT", "abcdef"))
+        self.assertTrue(dev.open_read("RF.TXT"))
+        before = bus.microSDexp.transactions
+        for bad in (-1, True, 1.5, "1", None, 1 << 64):
+            self.assertFalse(dev.seek(bad), bad)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID, bad)
+        for bad_origin in (1, -1, 2, True, "0", None):
+            self.assertFalse(dev.seek(0, bad_origin), bad_origin)
+            self.assertEqual(
+                dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID,
+                bad_origin)
+        self.assertEqual(bus.microSDexp.transactions, before)
+
+        # Active read stream (partially drained) refuses.
+        self.assertEqual(dev.read(2), b"ab")
+        self.assertFalse(dev.seek(4))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.close())
+        # Seeking to exactly EOF (no stream started) is allowed.
+        self.assertTrue(dev.open_read("RF.TXT"))
+        self.assertTrue(dev.seek(6))
+        self.assertTrue(dev.close())
+
+        # Append handle refuses locally with no bus traffic.
+        self.assertTrue(dev.open_append("AP.TXT"))
+        before = bus.microSDexp.transactions
+        self.assertFalse(dev.seek(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertTrue(dev.close())
+
+        # Write handle: EOF allowed, past EOF refused.
+        self.assertTrue(dev.open_write("WF.TXT"))
+        self.assertEqual(dev.write(b"abc"), 3)
+        self.assertFalse(dev.seek(4))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.seek(3))
+        self.assertEqual(dev.write(b"d"), 1)
+        self.assertTrue(dev.close())
+        self.assertEqual(bus.microSDexp.file_bytes("WF.TXT"), b"abcd")
+
+        # RDWR handle: past EOF refused too.
+        self.assertTrue(dev.open_read_write("WF.TXT"))
+        self.assertFalse(dev.seek(5))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.close())
+
+    def test_read_only_handle_refuses_write(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("RO.TXT", "hello"))
+        self.assertTrue(dev.open_read("RO.TXT"))
+        self.assertEqual(dev.write(b"x"), 0)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertEqual(dev.read(2), b"he")
+        self.assertEqual(dev.write(b"x"), 0)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RO.TXT"), b"hello")
+
+    def test_open_read_write_resume_clamp_and_other_path(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        bus.microSDexp.seed_file("RW.BIN", b"ABCDEFGHIJKLMNOP")
+        self.assertTrue(dev.open_read_write("RW.BIN"))
+        self.assertEqual(dev.tell(), 0)
+        self.assertTrue(dev.seek(10))
+        self.assertEqual(dev.write(b"xyz"), 3)
+        self.assertTrue(dev.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RW.BIN"), b"ABCDEFGHIJxyzNOP")
+
+        # Same path resumes at the preserved cursor; no truncation.
+        self.assertTrue(dev.open_read_write("RW.BIN"))
+        self.assertEqual(dev.position(), 13)
+        self.assertEqual(dev.read(3), b"NOP")
+        self.assertTrue(dev.close())
+        self.assertEqual(bus.microSDexp.file_bytes("RW.BIN"), b"ABCDEFGHIJxyzNOP")
+
+        # A saved cursor past the current EOF clamps to the file size.
+        self.assertTrue(dev.open_read("RW.BIN"))
+        self.assertTrue(dev.seek(5000))
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read_write("RW.BIN"))
+        self.assertEqual(dev.tell(), 16)
+        self.assertTrue(dev.close())
+
+        # A different path starts at 0; a missing path is created.
+        self.assertTrue(dev.open_read_write("NEW.BIN"))
+        self.assertEqual(dev.tell(), 0)
+        self.assertEqual(dev.write(b"hi"), 2)
+        self.assertTrue(dev.close())
+        self.assertEqual(bus.microSDexp.file_bytes("NEW.BIN"), b"hi")
+        self.assertEqual(bus.microSDexp.file_bytes("RW.BIN"), b"ABCDEFGHIJxyzNOP")
+        self.assertTrue(dev.open_read_write("MADE.BIN"))
+        self.assertEqual(dev.tell(), 0)
+        self.assertTrue(dev.close())
+        self.assertIn("MADE.BIN", bus.microSDexp._files)
+
+    def test_rdwr_read_then_reseek_after_eof(self):
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("RR.BIN", "0123456789"))
+        self.assertTrue(dev.open_read_write("RR.BIN"))
+        self.assertEqual(dev.tell(), 10)  # same path resumes at the saved cursor
+        self.assertTrue(dev.seek(0))
+        self.assertEqual(dev.read(10), b"0123456789")
+        self.assertTrue(dev.seek(0))  # stream reached EOF: seek is allowed
+        self.assertEqual(dev.read(4), b"0123")
+        self.assertTrue(dev.close())
+
+    def test_position_cache_and_idle_refresh(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("POS.TXT", "0123456789"))
+        self.assertTrue(dev.open_read("POS.TXT"))
+        self.assertTrue(dev.seek(7))
+        before = bus.microSDexp.transactions
+        self.assertEqual(dev.position(), 7)  # fresh cache: no bus traffic
+        self.assertEqual(bus.microSDexp.transactions, before)
+        # After a read the cache is invalid, so position() queries TELL.
+        self.assertEqual(dev.read(2), b"78")
+        self.assertEqual(dev.position(), 9)
+        self.assertGreater(bus.microSDexp.transactions, before)
+        # A stale cache (> 5 s) is refreshed with TELL.
+        bus.microSDexp._cursor = 3
+        dev._cursor_at -= (qwiic_sd_expansion_py.CURSOR_IDLE_REFRESH_S + 1.0)
+        self.assertEqual(dev.position(), 3)
+        # Within the window it is served from the cache again.
+        bus.microSDexp._cursor = 5
+        before = bus.microSDexp.transactions
+        self.assertEqual(dev.position(), 3)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertTrue(dev.close())
+
+    def test_tell_64bit_and_short_frame(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("BIG.TXT", "abc"))
+        self.assertTrue(dev.open_read("BIG.TXT"))
+        big = (1 << 40) + 7
+        self.assertTrue(dev.seek(big))
+        self.assertEqual(dev.tell(), big)
+        bus.microSDexp._tell_read_len = 3
+        self.assertIsNone(dev.tell())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.close())
+
+    def test_file_size64(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("S64.TXT", "hello"))
+        self.assertEqual(dev.file_size64_checked("S64.TXT"), (True, 5))
+        self.assertEqual(dev.file_size64("S64.TXT"), 5)
+        self.assertTrue(dev.last_ok)
+        # Missing file returns 0 with ok=True (the 0x05 convention).
+        self.assertEqual(dev.file_size64_checked("NOPE.BIN"), (True, 0))
+        self.assertEqual(dev.file_size64("NOPE.BIN"), 0)
+        # 64-bit size above 4 GiB is decoded without truncation.
+        bus.microSDexp._size64_override = (1 << 33) + 12345
+        self.assertEqual(dev.file_size64("S64.TXT"), (1 << 33) + 12345)
+        # A short answer is a failure, not a size.
+        bus.microSDexp._size64_read_len = 4
+        self.assertEqual(dev.file_size64_checked("S64.TXT"), (False, 0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertEqual(dev.file_size64_checked("BAD\x00NAME"), (False, 0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        # The deprecated 32-bit query still works alongside 0x3F.
+        self.assertEqual(dev.file_size("S64.TXT"), 5)
+        self.assertTrue(dev.last_ok)
+
+    def test_lazy_read_now_primes(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("RN.TXT", "0123456789"))
+        self.assertTrue(dev.open_read("RN.TXT"))
+        self.assertEqual(bus.microSDexp.read_primes, 0)
+        self.assertEqual(dev.read_now(4), b"0123")
+        self.assertEqual(bus.microSDexp.read_primes, 1)
+        self.assertEqual(dev.position(), 4)
+        self.assertEqual(dev.read(4), b"4567")
+        self.assertEqual(bus.microSDexp.read_primes, 1)
+        self.assertTrue(dev.close())
+        # A NACKed lazy prime in read_now fails like the old open_read prime.
+        self.assertTrue(dev.open_read("RN.TXT"))
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_READ]
+        self.assertEqual(dev.read_now(4), b"")
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.NO_FILE)
+        self.assertFalse(dev.file_open)
+        self.assertFalse(dev._read_started)
+
+    def test_positioning_in_raw_mode_refused(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        bus.microSDexp.storage_mode = 1
+        dev._caps_ok = False
+        caps = dev.capabilities()
+        self.assertIsNotNone(caps)
+        self.assertEqual(caps.current_storage_mode, 1)
+        before = bus.microSDexp.transactions
+        self.assertFalse(dev.open_read_write("X.BIN"))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertFalse(dev.seek(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertIsNone(dev.tell())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertEqual(dev.file_size64_checked("X.BIN"), (False, 0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertEqual(dev.position(), 0)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        bus.microSDexp.storage_mode = 0
+        dev._caps_ok = False
+        self.assertTrue(dev.open_read_write("X.BIN"))
+        self.assertTrue(dev.close())
 
 
 class TestRawBlockDev(unittest.TestCase):

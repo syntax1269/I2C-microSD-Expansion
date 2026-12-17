@@ -85,12 +85,33 @@ File API
 
 .. cpp:function:: bool I2CmicroSD::openWrite(const char *path)
 .. cpp:function:: bool I2CmicroSD::openRead(const char *path)
+.. cpp:function:: bool I2CmicroSD::openReadWrite(const char *path)
 .. cpp:function:: bool I2CmicroSD::openAppend(const char *path)
 
-   Create/truncate, open for reading, or open for append. Append mode commits
-   each 64 B chunk as an independent APPEND operation on the module and needs
-   no close. A call that spans several chunks is not transactional: a failure
-   returns ``false`` with the earlier chunks already committed.
+   Create/truncate, open for reading, open read/write without truncating, or
+   open for append. ``openReadWrite`` resumes the module's preserved cursor
+   when the path matches the previous file (clamped to the file size) and needs
+   firmware with the ``SEEK`` capability bit. ``openRead`` and ``openReadWrite``
+   prime the read stream on the first ``read()``, so ``seek()`` may run right
+   after the open. Append mode commits each 64 B chunk as an independent APPEND
+   operation on the module and needs no close. A call that spans several chunks
+   is not transactional: a failure returns ``false`` with the earlier chunks
+   already committed.
+
+.. cpp:function:: bool I2CmicroSD::seek(uint64_t offset, uint8_t origin = MICROSDEXP_SEEK_ORIGIN_START)
+
+   Move the open file's cursor to ``offset`` bytes from the start. Only origin
+   ``0`` is defined; other origins fail with ``MICROSDEXP_INVALID`` before bus
+   traffic. A read handle may seek past EOF (the next ``read()`` returns 0
+   bytes); a write or read/write handle may seek at most to the file size.
+
+.. cpp:function:: bool I2CmicroSD::tell(uint64_t *cursor)
+.. cpp:function:: uint64_t I2CmicroSD::position()
+
+   ``tell`` reads the module's 64-bit cursor (``CMD_TELL``) and updates the
+   cache; ``position`` returns the cached value and refreshes it with ``TELL``
+   when the cache is invalid or older than 5 s. The cursor advances by bytes
+   written and by read prefetch, so ``TELL`` is authoritative after reads.
 
 .. cpp:function:: size_t I2CmicroSD::write(const uint8_t *buf, size_t len)
 .. cpp:function:: size_t I2CmicroSD::read(uint8_t *buf, size_t len)
@@ -151,7 +172,13 @@ Directories and queries
 
 .. cpp:function:: bool I2CmicroSD::exists(const char *path)
 .. cpp:function:: uint32_t I2CmicroSD::fileSize(const char *path)
+.. cpp:function:: bool I2CmicroSD::fileSize64(const char *path, uint64_t *out)
+.. cpp:function:: uint64_t I2CmicroSD::fileSize64(const char *path)
 .. cpp:function:: bool I2CmicroSD::isDirectory(const char *path)
+
+   ``fileSize64`` reads the 64-bit size through ``CMD_FILE_SIZE64`` (``0x3F``),
+   authoritative for files at or above 4 GiB; a missing file reports 0 with a
+   successful return. ``fileSize`` stays as the deprecated 32-bit query.
 
 .. cpp:function:: uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap)
 

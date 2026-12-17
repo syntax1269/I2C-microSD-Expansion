@@ -160,6 +160,19 @@ with microSDexp.open("data.log", "r") as f:
 microSDexp.open_write("x.bin")
 microSDexp.open_read("x.bin")
 microSDexp.open_append("log.csv")
+
+# Offset I/O: open_read() primes on the first read(), so seek() works first
+microSDexp.open_read("data.log")
+microSDexp.seek(128)                              # origin 0 = start only
+print(microSDexp.tell(), microSDexp.position())
+chunk = microSDexp.read(32)
+microSDexp.close()
+
+# Resume without truncating (same path restores the cursor)
+microSDexp.open_read_write("data.log")
+microSDexp.seek(microSDexp.file_size64("data.log"))
+microSDexp.write(b"more")
+microSDexp.close()
 ```
 
 `write()` flow-paces automatically; `read()` returns `b""` at EOF. The file object

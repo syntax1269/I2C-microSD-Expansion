@@ -96,7 +96,7 @@ read; "W" means it is followed by a payload write.
 | `0x02` | `WRITE_FILE` | W | Payload; create/overwrite, write, close in one op |
 | `0x03` | `READ_FILE` | R | Opens the stored path and streams bytes via TX buffers |
 | `0x04` | `APPEND_FILE` | W | Payload; append, write, close in one op |
-| `0x05` | `FILE_SIZE` | R | Size (4 B LE) latched in `STATUS.result` |
+| `0x05` | `FILE_SIZE` | R | Size (4 B LE) latched in `STATUS.result` — deprecated; `0x3F` is authoritative |
 | `0x06` | `FILE_EXISTS` | R | `1` = exists, `0` = not found, in `STATUS.result` |
 | `0x07` | `IS_DIRECTORY` | R | `1` = directory, `0` = file, in `STATUS.result` |
 | `0x08` | `LIST_DIR` | R | Entry stream (see §6) |
@@ -165,6 +165,10 @@ that frame instead of assuming a pin's modes from its logical ID.
 | `0x29` | `CARD_INFO` | R | 24-byte card/volume snapshot (see §5) |
 | `0x2F` | `REBOOT` | W | No payload; reboot the module |
 | `0x39` | `CARD_PRESENT` | R | 1 byte: `1` while a card is inserted, `0` otherwise |
+| `0x3C` | `SEEK` | W | 9 B: `offset` (8 B LE) + `origin` (1 B, `0` = start); STOP enqueues seek |
+| `0x3D` | `TELL` | R | 8 B LE cursor position |
+| `0x3E` | `OPEN_RDWR` | W | Filename bytes; open read/write without truncating, resume same-path cursor |
+| `0x3F` | `FILE_SIZE64` | W / R | Filename bytes; STOP enqueues query, then read 8 B LE size |
 
 `FORMAT` modes:
 
@@ -243,6 +247,78 @@ unmounted and synced, or when no host filesystem was mounted. Do not switch to
 file mode while a host filesystem is mounted. Read capability byte 21
 (`storage_mode`) before choosing file or raw calls, and re-read it after a mode
 switch.
+
+### File positioning, resume-open and 64-bit size (firmware v19.12+)
+
+These commands add offset-based I/O to the asynchronous file API. `SEEK` and
+`TELL` act on the module's active file; there is no handle byte. The four
+commands are additive to protocol revision 2 and are advertised by bitmap A:
+bit 2 (`SEEK`) gates `SEEK`, `OPEN_RDWR` and `FILE_SIZE64`; bit 3 (`TELL`)
+gates `TELL`. Older firmware NACKs the command bytes.
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x3C` | `SEEK` | W | 9 B: `offset` (8 B LE) + `origin` (1 B, must be `0` = start) |
+| `0x3D` | `TELL` | R | 8 B LE cursor position |
+| `0x3E` | `OPEN_RDWR` | W | Filename bytes; STOP enqueues open read/write without truncating |
+| `0x3F` | `FILE_SIZE64` | W / R | Filename bytes; STOP enqueues query, then read 8 B LE size |
+
+**SEEK (`0x3C`).** Write the 9-byte payload and STOP; remember
+`STATUS.opDone` first. Wait for `opDone` to advance and check the completion
+state like any other operation.
+
+| Condition | Result |
+|---|---|
+| No file open | `ERR_NO_FILE` (`1`) |
+| Origin not `0`, or a payload that is not 9 bytes | `ERR_INVALID` (`5`) |
+| Seek on an append handle | `ERR_INVALID` (`5`) |
+| Seek while a read stream is active (read not drained to EOF) or TX data is staged | `ERR_INVALID` (`5`) |
+| Seek past EOF on a write or read/write handle | `ERR_INVALID` (`5`); `offset == file size` is allowed |
+| Seek past EOF on a read handle | permitted; the next read reports EOF with 0 bytes |
+| Success | Cursor becomes `offset`; the next read or write starts there |
+
+Only origin `0` (`START`) is defined. The origin byte stays in the frame,
+reserved zero, so other origins can be added without a layout change.
+`OPEN_WRITE` truncates, so a write handle cannot resume an existing file — use
+`OPEN_RDWR` for resume.
+
+**TELL (`0x3D`).** Read 8 bytes little-endian; the answer is the active file's
+cursor, or the last cursor when no file is open. The cursor advances by bytes
+written and by bytes prefetched into the TX buffers for reads, so it can be
+ahead of the bytes the host has already drained. The module serves TELL from a
+worker-published RAM snapshot; no card access is needed.
+
+**OPEN_RDWR (`0x3E`).** Same path-and-STOP flow as `OPEN_WRITE` and `OPEN_READ`,
+but opens read/write without truncating (a missing file is created). If the
+path matches the previously open file, the preserved cursor is restored and
+clamped to the current file size; a different path starts at offset 0. The
+opened file accepts both `WRITE` (`0x22`) and `READ` (`0x23`).
+
+**FILE_SIZE64 (`0x3F`).** Write the NUL-terminated path and STOP, wait for
+`opDone` to advance, then read 8 bytes little-endian. It can size any file,
+open or not, and returns `0` for a missing file (the same convention as
+`0x05`). `0x05` `FILE_SIZE` remains available as a deprecated 32-bit query
+through `STATUS.result`; `0x3F` is authoritative and the only size query that
+reports files at or above 4 GiB.
+
+**Cursor lifetime.** One cursor belongs to the module's active file: set to 0
+by `OPEN_WRITE`, `OPEN_READ`, `OPEN_RDWR` on a new path and `FORMAT`; restored
+(clamped to file size) by `OPEN_RDWR` on the same path; preserved by
+`CLOSE_FLUSH` and idle auto-close; advanced by writes and read prefetch; set
+to the seek target by `SEEK`.
+
+**Host libraries and lazy reads.** `open_read()` does not send `READ` until the
+first read call, so `open_read()` → `seek()` → `read()` works.
+`open_read_write()` (`0x3E`) opens a read/write handle without truncating and
+behaves the same way, allowing reads and writes on one handle. `seek()` accepts
+origin `0` only, rejects a closed handle locally with `ERR_NO_FILE` and other
+invalid arguments with `ERR_INVALID`, and returns the module's error for a
+refused seek. Host libraries cache the last known cursor and refresh it with
+`TELL` when the cache is invalid or after an idle gap of 5 s; `tell()` always
+queries the module.
+
+In raw block mode all four commands are NACKed at the command byte, like the
+other file commands.
 
 ### Bit-bang engine
 
@@ -513,8 +589,8 @@ Bitmap A, the commands the firmware implements:
 |---|---|
 | 0 | `RENAME` |
 | 1 | `ATOMIC_REPLACE` |
-| 2 | `SEEK` |
-| 3 | `TELL` |
+| 2 | `SEEK` (`0x3C`) — also gates `OPEN_RDWR` (`0x3E`) and `FILE_SIZE64` (`0x3F`) |
+| 3 | `TELL` (`0x3D`) |
 | 4 | `CRC16` |
 | 20 | `RAW_READ_SECTOR` (`0x50`) |
 | 21 | `RAW_WRITE_SECTOR` (`0x51`) |

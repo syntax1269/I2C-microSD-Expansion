@@ -2,6 +2,34 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.12] - 2026-12-17
+
+### Added
+
+- **File positioning: `SEEK` (`0x3C`), `TELL` (`0x3D`), `OPEN_RDWR` (`0x3E`)
+  and `FILE_SIZE64` (`0x3F`).** `seek(offset, origin=0)` moves the active
+  file cursor to an absolute offset (origin `0` = start only); `tell()`
+  reads the 64-bit cursor from the module and `position()` returns the
+  cached cursor, refreshed with `TELL` when it is unknown or after a 5 s
+  idle gap. `open_read_write(path)` opens a read/write handle without
+  truncating, resuming the preserved cursor when the path matches the last
+  open file (clamped to the file size) and starting at 0 for a new path.
+  `file_size64_checked(path)` and `file_size64(path)` return the 64-bit
+  size from any file, open or not, for FAT and exFAT volumes; `FILE_SIZE`
+  (`0x05`) stays as the deprecated 32-bit query. The calls are gated on
+  capability bitmap A bit 2 (`SEEK`) and bit 3 (`TELL`) and refused with
+  `UNSUPPORTED` when the frame does not advertise them. In raw block mode
+  they fail with `WRONG_MODE` before any bus traffic. New constants:
+  `CMD_SEEK`, `CMD_TELL`, `CMD_OPEN_RDWR`, `CMD_FILE_SIZE64`,
+  `SEEK_ORIGIN_START`, `CAP_FEAT_SEEK`, `CAP_FEAT_TELL`. `MicroSDExpFile`
+  adds `seek()`, `tell()` and `position()`.
+
+### Changed
+
+- **Read streams prime on the first `read()`.** `open_read()` no longer
+  sends `READ`, so `open_read()` → `seek()` → `read()` works. A write on a
+  read-only handle is refused with `INVALID` before the first read as well.
+
 ## [1.0.11] - 2026-12-16
 
 ### Added

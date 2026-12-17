@@ -188,7 +188,12 @@ class I2CmicroSD {
 
   // ---- Async file core ----
   bool openWrite(const char *path);   // create/truncate and open for write
-  bool openRead(const char *path);    // open for read
+  bool openRead(const char *path);    // open for read (stream primes on first read)
+  // OPEN_RDWR (0x3E): open read/write without truncating; creates a missing
+  // file. Opening the same path as the previously closed file resumes the
+  // module's saved cursor (clamped to the file size); a different path starts
+  // at 0. Both read() and write() are allowed on the handle.
+  bool openReadWrite(const char *path);
   // Append mode commits each 64 B chunk as its own operation; a multi-chunk
   // call is not transactional and can leave a committed prefix on failure.
   bool openAppend(const char *path);
@@ -196,6 +201,35 @@ class I2CmicroSD {
   size_t read(uint8_t *buf, size_t len);
   bool sync();                        // wait until all writes are committed to card
   bool close();                       // close the open file
+
+  // ---- Positioning and 64-bit size (firmware v19.12+) ----
+  // SEEK (0x3C): move the cursor to `offset` from the start of the active
+  // file. Only origin 0 is defined; any other origin value fails locally with
+  // MICROSDEXP_INVALID. A closed handle fails locally with MICROSDEXP_NO_FILE
+  // and an append handle with MICROSDEXP_INVALID. The module refuses a seek
+  // while a read stream has unread data or has not reached EOF, a seek past
+  // EOF on a write or read/write handle (`offset == file size` is allowed),
+  // and a seek past EOF on a read handle is permitted (the next read reports
+  // EOF with 0 bytes). On success the cursor cache is set to `offset` and any
+  // active read stream is forgotten so the next read primes a fresh stream.
+  bool seek(uint64_t offset, uint8_t origin = MICROSDEXP_SEEK_ORIGIN_START);
+  // TELL (0x3D): read the module's 8-byte little-endian cursor. Always
+  // queries the module. Valid with no file open (returns the last cursor).
+  // `cursor` must be non-null. Returns false on a failed or short reply with
+  // lastError() set.
+  bool tell(uint64_t *cursor);
+  // Cached cursor: no bus traffic while the cache is fresh (<= 5 s). After an
+  // idle gap of more than 5 s, or when the cache is invalid, it refreshes with
+  // TELL and returns the cached value if the query fails. Returns 0 when the
+  // cursor is unknown. The module is authoritative; after a read the cache is
+  // invalid because read prefetch advances the module cursor.
+  uint64_t position();
+  // FILE_SIZE64 (0x3F): 64-bit file size for FAT and exFAT; 0 for a missing
+  // file (same convention as fileSize(0x05)). The checked variant returns
+  // true only when the query completed and leaves *out at 0 on failure.
+  // fileSize(0x05) stays available as a deprecated 32-bit query.
+  uint64_t fileSize64(const char *path);
+  bool fileSize64(const char *path, uint64_t *out);
 
   // One-shot helpers: open, write, commit and close in a single call. The
   // text forms take a NUL-terminated string (no length argument needed).
@@ -393,7 +427,12 @@ class I2CmicroSD {
   MicroSDExpFile _activeFile;
 #endif
   bool _appendMode;
-  bool _readStarted;
+  bool _readStarted;      // read stream primed (CMD_READ sent)
+  bool _readOnly;         // handle opened by openRead(): writes are refused
+  bool _readWrite;        // handle opened by openReadWrite(): reads allowed
+  bool _cursorValid;      // cached cursor below is usable
+  uint64_t _cursor;
+  uint32_t _cursorMs;     // msNow() at the last cursor update
   bool _wireBegun;
   uint8_t _wireErrLast;
   i2c_master_bus_handle_t _bus;   // NULL unless begin() created the bus

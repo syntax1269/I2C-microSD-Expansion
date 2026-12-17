@@ -13,6 +13,7 @@ requirements below. The tests are language-native; the requirements are shared.
 | STATUS | Decode state, `result`, `error`, `txAvail` and `rxFree`; poll until `COMPLETE` or `ERROR` |
 | Streaming | Drain `READ_FILE` / `LIST_DIR` while `TX_READY`; stop at `COMPLETE` or `ERROR` |
 | Chunking | Respect the negotiated chunk size; a multi-chunk append is a committed prefix, not a transaction |
+| Positioning | `SEEK (0x3C)` with origin `0` only, 64-bit `TELL (0x3D)`, resume `OPEN_RDWR (0x3E)` without truncating and 64-bit `FILE_SIZE64 (0x3F)`; lazy read priming so `open_read()` → `seek()` → `read()` works; reject a closed handle with `NO_FILE` and a non-zero origin locally with `INVALID`; cache the cursor and refresh it with `TELL` after a 5 s idle gap |
 | Paths | `/` separator with optional leading `/`; trailing `/` = directory; 259-byte cap checked before I2C; 8.3 names compare case-insensitively, long names as stored; no host-side folding or alias generation |
 | Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
@@ -40,6 +41,11 @@ The host-side suites use a mock module. For a change that touches storage,
 metadata or recovery, run these checks on a real module and card:
 
 - 64 KB write/read round trip with CRC verification.
+- Seek/tell round trip: write a file, reopen, seek to a known offset, read
+  back and confirm `TELL` matches; resume with `OPEN_RDWR` and confirm no
+  truncation; verify `FILE_SIZE64` matches `FILE_SIZE` and the refusals
+  (append handle, seek past EOF on a write handle, non-zero origin, active
+  read stream).
 - Append across several chunks, including a deliberately interrupted transfer;
   the committed prefix stays readable.
 - Directory create/remove and file rename/remove, with `LIST_DIR` and

@@ -35,6 +35,7 @@ constexpr uint32_t kCommitTimeoutMs = 30000;
 constexpr uint32_t kFormatTimeoutMs = 300000;
 constexpr uint32_t kPollDelayMs = 2;
 constexpr uint32_t kClockSyncIntervalMs = 3600000;
+constexpr uint32_t kCursorRefreshMs = 5000;
 constexpr uint8_t kFailureLimit = 3;
 constexpr uint8_t kAddressSettleTries = 20;
 constexpr uint32_t kAddressSettleDelayMs = 20;
@@ -85,6 +86,20 @@ uint16_t read_le16(const uint8_t *p) {
 uint32_t read_le32(const uint8_t *p) {
   return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
          (static_cast<uint32_t>(p[3]) << 24);
+}
+
+uint64_t read_le64(const uint8_t *p) {
+  uint64_t value = 0;
+  for (uint8_t i = 0; i < 8; i++) {
+    value |= static_cast<uint64_t>(p[i]) << (8 * i);
+  }
+  return value;
+}
+
+void write_le64(uint8_t *p, uint64_t value) {
+  for (uint8_t i = 0; i < 8; i++) {
+    p[i] = static_cast<uint8_t>((value >> (8 * i)) & 0xFF);
+  }
 }
 
 const char *fat_type_name(uint8_t fat_type) {
@@ -500,7 +515,12 @@ bool I2CMicroSDExpansion::submit_command_(uint8_t command, uint32_t timeout_ms) 
   return this->submit_(this->tx_, 1, timeout_ms);
 }
 
-bool I2CMicroSDExpansion::open_(uint8_t command, const char *path) {
+bool I2CMicroSDExpansion::path_frame_(uint8_t command, const char *path, size_t *out_len) {
+  if (path == nullptr) {
+    ESP_LOGW(TAG, "Empty path");
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   const size_t len = strlen(path);
   if (len == 0) {
     ESP_LOGW(TAG, "Empty path");
@@ -523,13 +543,22 @@ bool I2CMicroSDExpansion::open_(uint8_t command, const char *path) {
   this->tx_[0] = command;
   memcpy(this->tx_ + 1, path, len);
   this->tx_[len + 1] = 0;
+  *out_len = len + 2;
+  return true;
+}
+
+bool I2CMicroSDExpansion::open_(uint8_t command, const char *path) {
+  size_t len = 0;
+  if (!this->path_frame_(command, path, &len)) {
+    return false;
+  }
   if (command == CMD_FILENAME) {
     // FILENAME only stores the path for the query that follows. It starts no
     // operation, so no completion counter ever advances for it: waiting for
     // one would hold every file query until its timeout.
-    return this->send_ack_(this->tx_, len + 2);
+    return this->send_ack_(this->tx_, len);
   }
-  return this->submit_(this->tx_, len + 2, kOpTimeoutMs);
+  return this->submit_(this->tx_, len, kOpTimeoutMs);
 }
 
 bool I2CMicroSDExpansion::legacy_query_(uint8_t command, const char *path, uint32_t *result) {
@@ -584,7 +613,7 @@ bool I2CMicroSDExpansion::write_block_(const uint8_t *data, size_t len) {
 }
 
 bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size_t len) {
-  if (!this->ready_()) {
+  if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
   // The module's committed-byte counter is cumulative, so its value before the
@@ -633,7 +662,7 @@ bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size
 }
 
 bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
-  if (!this->ready_()) {
+  if (!this->ready_() || !this->close_open_handle_()) {
     return false;
   }
   size_t chunk = this->caps_.max_rx_block;
@@ -666,7 +695,7 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
   if (!this->ready_()) {
     return false;
   }
-  if (read_len == nullptr) {
+  if (read_len == nullptr || !this->close_open_handle_()) {
     return false;
   }
   *read_len = 0;
@@ -795,6 +824,287 @@ bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
     return false;
   }
   return this->legacy_query_(CMD_FILE_SIZE, path, size);
+}
+
+bool I2CMicroSDExpansion::file_size64(const char *path, uint64_t *size) {
+  if (size == nullptr || !this->ready_()) {
+    return false;
+  }
+  size_t len = 0;
+  if (!this->path_frame_(CMD_FILE_SIZE64, path, &len)) {
+    return false;
+  }
+  if (!this->submit_(this->tx_, len, kOpTimeoutMs)) {
+    return false;
+  }
+  uint8_t buffer[8];
+  if (!this->read_raw_(CMD_FILE_SIZE64, buffer, sizeof(buffer))) {
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  *size = read_le64(buffer);
+  return true;
+}
+
+void I2CMicroSDExpansion::clear_file_state_() {
+  this->file_open_ = false;
+  this->read_only_ = false;
+  this->read_started_ = false;
+}
+
+bool I2CMicroSDExpansion::close_open_handle_() {
+  if (!this->file_open_) {
+    return true;
+  }
+  return this->close();
+}
+
+bool I2CMicroSDExpansion::open_write(const char *path) {
+  if (!this->ready_() || !this->close_open_handle_()) {
+    return false;
+  }
+  if (!this->open_(CMD_OPEN_WRITE, path)) {
+    return false;
+  }
+  this->file_open_ = true;
+  this->read_only_ = false;
+  this->read_started_ = false;
+  this->cursor_ = 0;
+  this->cursor_valid_ = true;
+  this->cursor_ms_ = millis();
+  return true;
+}
+
+bool I2CMicroSDExpansion::open_read(const char *path) {
+  if (!this->ready_() || !this->close_open_handle_()) {
+    return false;
+  }
+  if (!this->open_(CMD_OPEN_READ, path)) {
+    return false;
+  }
+  this->file_open_ = true;
+  this->read_only_ = true;
+  this->read_started_ = false;
+  this->cursor_ = 0;
+  this->cursor_valid_ = true;
+  this->cursor_ms_ = millis();
+  return true;
+}
+
+bool I2CMicroSDExpansion::open_read_write(const char *path) {
+  if (!this->ready_() || !this->close_open_handle_()) {
+    return false;
+  }
+  if (!this->open_(CMD_OPEN_RDWR, path)) {
+    return false;
+  }
+  this->file_open_ = true;
+  this->read_only_ = false;
+  this->read_started_ = false;
+  // OPEN_RDWR resumes the saved cursor for the same path and starts at 0 for
+  // another path; query TELL before trusting position().
+  this->cursor_ = 0;
+  this->cursor_valid_ = false;
+  this->cursor_ms_ = millis();
+  return true;
+}
+
+bool I2CMicroSDExpansion::read(uint8_t *buffer, size_t capacity, size_t *read_len) {
+  if (!this->ready_() || read_len == nullptr || (buffer == nullptr && capacity > 0)) {
+    return false;
+  }
+  *read_len = 0;
+  if (!this->file_open_) {
+    this->last_error_ = ERR_NO_FILE;
+    return false;
+  }
+  if (capacity == 0) {
+    return true;
+  }
+  if (!this->read_started_) {
+    // The stream is primed on the first read, not at open, so a seek between
+    // open_read() and read() is accepted by the module.
+    this->tx_[0] = CMD_READ;
+    if (!this->send_ack_(this->tx_, 1)) {
+      const uint8_t prime_error = this->last_error_ != ERR_NONE ? this->last_error_ : static_cast<uint8_t>(ERR_CARD);
+      this->tx_[0] = CMD_CLOSE_FLUSH;
+      this->submit_(this->tx_, 1, kCommitTimeoutMs);
+      this->last_error_ = prime_error;
+      this->clear_file_state_();
+      return false;
+    }
+    this->read_started_ = true;
+    this->cursor_valid_ = false;
+  }
+  const uint32_t start = millis();
+  size_t offset = 0;
+  bool complete = false;
+  while (millis() - start < kReadTimeoutMs) {
+    StatusFrame frame;
+    if (!this->read_status_(&frame)) {
+      this->last_error_ = ERR_CARD;
+      *read_len = offset;
+      return false;
+    }
+    if (frame.state == ST_ERROR) {
+      this->last_error_ = frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD);
+      *read_len = offset;
+      return false;
+    }
+    if (frame.tx_avail == 0) {
+      if (frame.state == ST_COMPLETE) {
+        complete = true;
+        break;
+      }
+      delay(kPollDelayMs);
+      continue;
+    }
+    if (offset >= capacity) {
+      break;
+    }
+    size_t available = frame.tx_avail;
+    if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
+      available = this->caps_.max_tx_block;
+    }
+    if (available > capacity - offset) {
+      available = capacity - offset;
+    }
+    if (!this->read_raw_(CMD_READ, buffer + offset, available)) {
+      this->last_error_ = ERR_CARD;
+      *read_len = offset;
+      return false;
+    }
+    offset += available;
+    if (offset >= capacity) {
+      break;
+    }
+  }
+  *read_len = offset;
+  this->cursor_valid_ = false;
+  this->cursor_ms_ = millis();
+  if (offset >= capacity) {
+    return true;
+  }
+  if (!complete) {
+    ESP_LOGW(TAG, "Read stopped at the timeout after %u bytes (budget %u ms)",
+             static_cast<unsigned>(offset), static_cast<unsigned>(kReadTimeoutMs));
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  return true;
+}
+
+bool I2CMicroSDExpansion::write(const uint8_t *data, size_t len) {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->file_open_) {
+    this->last_error_ = ERR_NO_FILE;
+    return false;
+  }
+  if (this->read_only_ || this->read_started_) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (len == 0) {
+    return true;
+  }
+  if (data == nullptr) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  size_t chunk = this->caps_.max_rx_block;
+  if (chunk == 0 || chunk > kMaxBlockBytes) {
+    chunk = kMaxBlockBytes;
+  }
+  size_t offset = 0;
+  while (offset < len) {
+    size_t block = len - offset;
+    if (block > chunk) {
+      block = chunk;
+    }
+    this->tx_[0] = CMD_WRITE;
+    memcpy(this->tx_ + 1, data + offset, block);
+    if (!this->write_block_(this->tx_, block + 1)) {
+      return false;
+    }
+    offset += block;
+  }
+  if (this->cursor_valid_) {
+    this->cursor_ += static_cast<uint64_t>(len);
+  }
+  this->cursor_ms_ = millis();
+  return true;
+}
+
+bool I2CMicroSDExpansion::seek(uint64_t offset, uint8_t origin) {
+  if (origin != SEEK_ORIGIN_START) {
+    ESP_LOGW(TAG, "Unsupported seek origin %u", static_cast<unsigned>(origin));
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->file_open_) {
+    this->last_error_ = ERR_NO_FILE;
+    return false;
+  }
+  this->tx_[0] = CMD_SEEK;
+  write_le64(this->tx_ + 1, offset);
+  this->tx_[9] = origin;
+  if (!this->submit_(this->tx_, 10, kOpTimeoutMs)) {
+    return false;
+  }
+  this->read_started_ = false;
+  this->cursor_ = offset;
+  this->cursor_valid_ = true;
+  this->cursor_ms_ = millis();
+  return true;
+}
+
+bool I2CMicroSDExpansion::tell(uint64_t *cursor) {
+  if (cursor == nullptr || !this->ready_()) {
+    return false;
+  }
+  uint8_t buffer[8];
+  if (!this->read_raw_(CMD_TELL, buffer, sizeof(buffer))) {
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  this->cursor_ = read_le64(buffer);
+  this->cursor_valid_ = true;
+  this->cursor_ms_ = millis();
+  this->last_error_ = ERR_NONE;
+  *cursor = this->cursor_;
+  return true;
+}
+
+uint64_t I2CMicroSDExpansion::position() {
+  if (!this->found_ || this->bus_ == nullptr) {
+    return this->cursor_;
+  }
+  if (!this->cursor_valid_ || (millis() - this->cursor_ms_) > kCursorRefreshMs) {
+    uint64_t cursor = this->cursor_;
+    if (this->tell(&cursor)) {
+      return cursor;
+    }
+  }
+  return this->cursor_;
+}
+
+bool I2CMicroSDExpansion::close() {
+  if (!this->ready_()) {
+    return false;
+  }
+  if (!this->file_open_) {
+    return true;
+  }
+  this->tx_[0] = CMD_CLOSE_FLUSH;
+  const bool ok = this->submit_(this->tx_, 1, kCommitTimeoutMs);
+  this->clear_file_state_();
+  this->cursor_ms_ = millis();
+  return ok;
 }
 
 // ---------------------------------------------------------------------------

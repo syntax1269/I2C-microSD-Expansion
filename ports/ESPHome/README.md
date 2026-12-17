@@ -205,7 +205,10 @@ interval:
 | `append_file(path, data, len)` | Append in blocks. Each block is one append-and-close on the module, so a short append is already durable. |
 | `read_file(path, buffer, capacity, &read_len)` | Open, stream into your buffer until the card's end of file, close. |
 | `file_exists(path, &exists)` | Checked query: `false` means the query failed, `*exists` is the answer. |
-| `file_size(path, &size)` | Checked query for the byte size. |
+| `file_size(path, &size)` | Checked query for the byte size (32-bit, deprecated; use `file_size64`). |
+| `file_size64(path, &size)` | Checked 64-bit size query (`FILE_SIZE64`, firmware v19.12+). |
+| `open_write(path)` · `open_read(path)` · `open_read_write(path)` · `read(...)` · `write(...)` · `close()` | Offset-based file handle. `open_read` starts the stream on the first `read()`, and `open_read_write` opens without truncating. |
+| `seek(offset, origin)` · `tell(&cursor)` · `position()` | Position the open file (`origin` `0` only), query the 64-bit cursor, or read the cached cursor (refreshed after 5 s idle). |
 | `remove_file(path)` · `make_dir(path)` · `remove_dir(path)` | Directory and file housekeeping. |
 | `set_clock(...)` · `read_clock(...)` · `sync_clock_from_time()` | FAT timestamps. |
 | `reboot()` · `save_config()` · `format_card(mode)` | Module housekeeping. `format_card()` is destructive and uses a 300 s budget. Mode `0` auto (FAT16/FAT32 up to 32 GiB, exFAT above), `1` force FAT, `2` force exFAT. |

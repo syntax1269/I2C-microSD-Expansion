@@ -94,6 +94,9 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_CAPB_EXFAT          (1UL << 24)
 #define MICROSDEXP_CAPB_NEO_LOOP       (1UL << 26)  /* bit-bang profile 0x03 */
 
+// SEEK (0x3C) origin values. Only START (0) is defined.
+#define MICROSDEXP_SEEK_ORIGIN_START 0
+
 // Module expansion pin IDs.
 #define MICROSDEXP_PIN_PA0 0
 #define MICROSDEXP_PIN_PA1 1
@@ -185,6 +188,11 @@ struct microsdexp_dev {
 	bool file_open;
 	bool append_mode;
 	bool read_started;
+	bool read_only;      // handle opened by microsdexp_open_read(): writes are refused
+	bool read_write;     // handle opened by microsdexp_open_read_write(): reads allowed
+	bool cursor_valid;
+	uint64_t cursor;
+	uint32_t cursor_ms;
 	bool async_pending;
 	bool caps_ok;
 	struct microsdexp_caps caps;
@@ -254,12 +262,41 @@ bool microsdexp_wait_for_committed(struct microsdexp_dev *dev, uint32_t target,
 
 // ---- Synchronous file API -------------------------------------------------
 bool microsdexp_open_write(struct microsdexp_dev *dev, const char *path);
+// Open for reading. The stream primes on the first microsdexp_read(), so
+// microsdexp_seek() may be called between open and read.
 bool microsdexp_open_read(struct microsdexp_dev *dev, const char *path);
 bool microsdexp_open_append(struct microsdexp_dev *dev, const char *path);
+// OPEN_RDWR (0x3E): open read/write without truncating; creates a missing
+// file. Reopening the same path resumes the module cursor clamped to the file
+// size; a different path starts at offset 0. Reads and writes are both allowed.
+bool microsdexp_open_read_write(struct microsdexp_dev *dev, const char *path);
 size_t microsdexp_write(struct microsdexp_dev *dev, const uint8_t *buf, size_t len);
 size_t microsdexp_read(struct microsdexp_dev *dev, uint8_t *buf, size_t len);
 bool microsdexp_sync(struct microsdexp_dev *dev);
 bool microsdexp_close(struct microsdexp_dev *dev);
+
+// ---- Positioning and 64-bit size (firmware v19.12+) ----------------------
+// Seek (0x3C): move the cursor to `offset` from the start of the active
+// file. Only origin 0 is defined; other values fail locally with
+// MICROSDEXP_INVALID. A closed handle fails locally with MICROSDEXP_NO_FILE
+// and an append handle with MICROSDEXP_INVALID. The module refuses a seek
+// while a read stream has unread data or has not reached EOF, and a seek past
+// EOF on a write or read/write handle (`offset == file size` is allowed); a
+// read handle may seek past EOF and the next read then returns 0 bytes.
+// On success the cursor cache becomes `offset` and the next read primes a
+// fresh stream. Requires capability bitmap A bit 2 (MICROSDEXP_CAP_SEEK).
+bool microsdexp_seek(struct microsdexp_dev *dev, uint64_t offset, uint8_t origin);
+// Tell (0x3D): read the module's 8-byte little-endian cursor into *cursor.
+// Always touches the bus; valid with no file open (returns the last cursor).
+// Returns false on a failed or short reply with last_error() set. Requires
+// capability bitmap A bit 3 (MICROSDEXP_CAP_TELL).
+bool microsdexp_tell(struct microsdexp_dev *dev, uint64_t *cursor);
+// Cached cursor: no bus traffic while the cache is fresh (<= 5 s); after an
+// idle gap of more than 5 s, or when the cache is invalid, it refreshes with
+// TELL and returns the cached value if the query fails. Returns 0 when the
+// cursor is unknown. The module is authoritative; a read invalidates the
+// cache because prefetch advances the module cursor.
+uint64_t microsdexp_position(struct microsdexp_dev *dev);
 bool microsdexp_write_text(struct microsdexp_dev *dev, const char *path, const char *text);
 bool microsdexp_write_file(struct microsdexp_dev *dev, const char *path,
 			   const uint8_t *data, size_t len);
@@ -284,6 +321,10 @@ bool microsdexp_remove(struct microsdexp_dev *dev, const char *path);
 bool microsdexp_exists(struct microsdexp_dev *dev, const char *path, bool *out);
 bool microsdexp_is_directory(struct microsdexp_dev *dev, const char *path, bool *out);
 bool microsdexp_file_size(struct microsdexp_dev *dev, const char *path, uint32_t *out);
+// FILE_SIZE64 (0x3F): 64-bit size for FAT and exFAT; 0 for a missing file.
+// Returns true only when the query completed; leaves *out at 0 otherwise.
+// Requires capability bitmap A bit 2 (MICROSDEXP_CAP_SEEK).
+bool microsdexp_file_size64(struct microsdexp_dev *dev, const char *path, uint64_t *out);
 uint8_t microsdexp_list_dir(struct microsdexp_dev *dev, const char *path,
 			    struct microsdexp_dir_entry *out, uint8_t out_cap);
 

@@ -53,9 +53,18 @@ class MockMicroSDExp(object):
         self._dirs = {"/"}
         self._filename = ""
         self._open_path = None
-        self._open_mode = None  # "w" | "r" | "readfile" | "list"
+        self._open_mode = None  # "w" | "r" | "rw" | "readfile" | "list"
         self._write_pos = 0
         self._read_pos = 0
+        # Preserved cursor (across CLOSE_FLUSH), like firmware v19.12+.
+        self._cursor = 0
+        self._cursor_path = None
+        self._read_active = False
+        self._size64 = 0
+        self._size64_override = None
+        self.read_primes = 0
+        self._tell_read_len = None
+        self._size64_read_len = None
         self._op_done = 0
         self._state = protocol.MICROSDEXP_ST_IDLE
         self._pending_result = 0
@@ -139,7 +148,7 @@ class MockMicroSDExp(object):
         out = bytearray(32)
         out[0] = 2
         out[1:4] = bytes((1, 0, 0))
-        out[4:8] = (0x09000900).to_bytes(4, "little")
+        out[4:8] = (0x0900090C).to_bytes(4, "little")  # SEEK/TELL bits set
         out[8:12] = (0x00000580).to_bytes(4, "little")
         out[12:14] = (259).to_bytes(2, "little")
         out[14:16] = (128).to_bytes(2, "little")
@@ -165,12 +174,12 @@ class MockMicroSDExp(object):
 
     def _status_bytes(self):
         tx_avail = 0
-        if self._open_mode in ("r", "readfile") and self._open_path is not None:
+        if self._open_mode in ("r", "readfile", "rw") and self._open_path is not None:
             data = self._files.get(self._open_path, bytearray())
             tx_avail = min(128, max(0, len(data) - self._read_pos))
         elif self._open_mode == "list":
             tx_avail = min(128, max(0, len(self._list_payload) - self._list_pos))
-        rx_free = 128 if self._open_mode == "w" else 0
+        rx_free = 128 if self._open_mode in ("w", "rw") else 0
         out = bytearray(12)
         out[0] = 2  # rev
         out[1] = self._state
@@ -270,6 +279,10 @@ class MockMicroSDExp(object):
             self._open_path = path
             self._open_mode = "w"
             self._write_pos = 0
+            self._read_pos = 0
+            self._cursor = 0
+            self._cursor_path = path
+            self._read_active = False
             self._state = protocol.MICROSDEXP_ST_BUSY_SD
             self._bump(0)
             return
@@ -283,29 +296,112 @@ class MockMicroSDExp(object):
             self._open_path = n
             self._open_mode = "r"
             self._read_pos = 0
+            self._write_pos = 0
+            self._cursor = 0
+            self._cursor_path = n
+            self._read_active = False
             self._state = protocol.MICROSDEXP_ST_TX_READY
+            self._bump(0)
+            return
+        if cmd == protocol.MICROSDEXP_CMD_OPEN_RDWR:
+            p = self._norm(data.split(b"\x00")[0].decode("utf-8", "replace"))
+            if p not in self._files:
+                self._files[p] = bytearray()
+            f = self._files[p]
+            if p == self._cursor_path:
+                cursor = min(self._cursor, len(f))
+            else:
+                cursor = 0
+            self._open_path = p
+            self._open_mode = "rw"
+            self._cursor = cursor
+            self._cursor_path = p
+            self._write_pos = cursor
+            self._read_pos = cursor
+            self._read_active = False
+            self._state = protocol.MICROSDEXP_ST_BUSY_SD
             self._bump(0)
             return
         if cmd == protocol.MICROSDEXP_CMD_WRITE:
             if self.nack_writes:
                 self.nack_writes -= 1
                 raise OSError(3, "NACK: RX blocks busy")
-            if self._open_mode != "w" or self._open_path is None:
+            if self._open_mode not in ("w", "rw") or self._open_path is None:
                 raise OSError(3, "NACK data")
             f = self._files[self._open_path]
-            f.extend(data)
-            self._write_pos += len(data)
+            pos = min(self._write_pos, len(f))
+            end = pos + len(data)
+            if end > len(f):
+                f.extend(b"\x00" * (end - len(f)))
+            f[pos:end] = data
+            self._write_pos = end
+            self._read_pos = end
+            self._cursor = end
             # The module commits as it drains; surface progress via
             # STATUS.result so sync() (wait_for_committed) can complete.
-            self._pending_result = len(f)
-            self._committed = self._pending_result
+            self._committed += len(data)
+            self._pending_result = self._committed
             return
         if cmd == protocol.MICROSDEXP_CMD_READ:
-            return  # STOP variant used to prime the read
+            self.read_primes += 1
+            if self._state == protocol.MICROSDEXP_ST_ERROR:
+                return
+            if (self._open_mode in ("r", "readfile", "rw")
+                    and self._open_path is not None):
+                f = self._files.get(self._open_path, bytearray())
+                if self._read_pos >= len(f):
+                    self._read_active = False
+                    self._state = protocol.MICROSDEXP_ST_COMPLETE
+                else:
+                    self._read_active = True
+                    self._state = protocol.MICROSDEXP_ST_TX_READY
+            return
+        if cmd == protocol.MICROSDEXP_CMD_SEEK:
+            if len(data) != 9:
+                self._state = protocol.MICROSDEXP_ST_ERROR
+                self._bump()
+                self._error = protocol.MICROSDEXP_ERR_INVALID
+                return
+            offset = int.from_bytes(data[:8], "little")
+            origin = data[8]
+            err = 0
+            if origin != 0:
+                err = protocol.MICROSDEXP_ERR_INVALID
+            elif self._open_mode not in ("w", "r", "rw"):
+                err = protocol.MICROSDEXP_ERR_NO_FILE
+            elif self._read_active:
+                err = protocol.MICROSDEXP_ERR_INVALID
+            else:
+                f = self._files.get(self._open_path, bytearray())
+                if self._open_mode != "r" and offset > len(f):
+                    err = protocol.MICROSDEXP_ERR_INVALID
+            if err:
+                self._state = protocol.MICROSDEXP_ST_ERROR
+                self._bump()
+                self._error = err
+                return
+            self._cursor = offset
+            self._write_pos = offset
+            self._read_pos = offset
+            self._state = protocol.MICROSDEXP_ST_COMPLETE
+            self._bump()
+            return
+        if cmd == protocol.MICROSDEXP_CMD_FILE_SIZE64:
+            p = (self._norm(data.split(b"\x00")[0].decode("utf-8", "replace"))
+                 if data else "")
+            if self._size64_override is not None:
+                self._size64 = self._size64_override
+                self._size64_override = None
+            else:
+                self._size64 = len(self._files.get(p, b"")) if p else 0
+            self._state = protocol.MICROSDEXP_ST_COMPLETE
+            self._bump()
+            return
         if cmd == protocol.MICROSDEXP_CMD_CLOSE_FLUSH:
             if self._open_mode == "w" and self._open_path is not None:
                 self._pending_result = len(self._files[self._open_path])
                 self._committed = self._pending_result
+            self._read_active = False
             self._open_path = None
             self._open_mode = None
             self._state = protocol.MICROSDEXP_ST_IDLE
@@ -375,6 +471,9 @@ class MockMicroSDExp(object):
                 raise OSError(3, "NACK format mode")
             self._format_modes.append(mode)
             self._files = {}
+            self._cursor = 0
+            self._cursor_path = None
+            self._read_active = False
             self._bump(0)
             return
         if cmd == protocol.MICROSDEXP_CMD_CLOCK_SET:
@@ -477,6 +576,14 @@ class MockMicroSDExp(object):
                 + (2097152).to_bytes(4, "little")
                 + (5000000).to_bytes(4, "little")
             )
+        elif cmd == protocol.MICROSDEXP_CMD_TELL:
+            data = self._cursor.to_bytes(8, "little")
+            if self._tell_read_len is not None:
+                data = data[: self._tell_read_len]
+        elif cmd == protocol.MICROSDEXP_CMD_FILE_SIZE64:
+            data = self._size64.to_bytes(8, "little")
+            if self._size64_read_len is not None:
+                data = data[: self._size64_read_len]
         elif cmd == protocol.MICROSDEXP_CMD_READ:
             if self._open_mode == "list":
                 data = self._list_payload[self._list_pos : self._list_pos + want]
@@ -484,12 +591,14 @@ class MockMicroSDExp(object):
                 if self._list_pos >= len(self._list_payload):
                     self._open_mode = None
                     self._state = protocol.MICROSDEXP_ST_COMPLETE
-            elif self._open_mode in ("r", "readfile") and self._open_path is not None:
+            elif self._open_mode in ("r", "readfile", "rw") and self._open_path is not None:
                 f = self._files[self._open_path]
-                take = min(want, len(f) - self._read_pos)
+                take = max(0, min(want, len(f) - self._read_pos))
                 data = bytes(f[self._read_pos : self._read_pos + take])
                 self._read_pos += len(data)
+                self._cursor = self._read_pos
                 if self._read_pos >= len(f):
+                    self._read_active = False
                     self._state = protocol.MICROSDEXP_ST_COMPLETE
             else:
                 data = b""

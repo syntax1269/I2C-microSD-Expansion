@@ -55,8 +55,20 @@ rate; there is no per-module bus speed.
 ### Files
 
 `open(path, mode)` → `MicroSDExpFile` (context manager) or `None`, with `"r"`
-/ `"w"` / `"a"`; `open_read` / `open_write` / `open_append`; `write(data)`,
-`read(n)`, `sync()`, `close()`.
+/ `"w"` / `"a"`; `open_read` / `open_write` / `open_read_write` /
+`open_append`; `write(data)`, `read(n)`, `sync()`, `close()`. `open_read()` and
+`open_read_write()` prime the read stream lazily on the first `read()` or
+`read_now()`, so `seek()` can be called before reading.
+
+### File positioning and 64-bit sizes (firmware v19.12+)
+
+| Method | Behaviour |
+|---|---|
+| `seek(offset, origin=0)` | Move the open file's cursor; origin `0` (start) only. Read handles may seek past EOF; write and read/write handles refuse a seek past EOF; append handles and active read streams are refused with `INVALID` |
+| `tell()` | Query the module's 64-bit cursor (`TELL`, `0x3D`); returns an integer or `None` |
+| `position()` | Cached cursor; refreshed with `TELL` when invalid or older than 5 s |
+| `open_read_write(path)` | Open or create without truncating (`OPEN_RDWR`, `0x3E`); the same path resumes the preserved cursor clamped to the file size, a different path starts at 0 |
+| `file_size64_checked(path)` / `file_size64(path)` | 64-bit size through `FILE_SIZE64` (`0x3F`); a missing file returns `0` with `ok=True`. `file_size_checked()` / `file_size()` remain the deprecated 32-bit query |
 
 ### Directories and paths
 

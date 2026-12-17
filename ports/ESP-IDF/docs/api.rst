@@ -159,13 +159,19 @@ File API
 
 .. cpp:function:: bool I2CmicroSD::openWrite(const char *path)
 .. cpp:function:: bool I2CmicroSD::openRead(const char *path)
+.. cpp:function:: bool I2CmicroSD::openReadWrite(const char *path)
 .. cpp:function:: bool I2CmicroSD::openAppend(const char *path)
 
-   Create/truncate and open for writing; open for reading; open for appending.
-   Only one file may be open per instance. Append mode commits each 64 B chunk
-   as an independent APPEND operation and needs no close. A call spanning
-   several chunks is not transactional: a failure returns ``false`` with the
-   earlier chunks already committed.
+   Create/truncate and open for writing; open for reading; open read/write
+   without truncating (creating a missing file); open for appending. Only one
+   file may be open per instance. Append mode commits each 64 B chunk as an
+   independent APPEND operation and needs no close. A call spanning several
+   chunks is not transactional: a failure returns ``false`` with the earlier
+   chunks already committed. ``openRead()`` and ``openReadWrite()`` do not
+   send ``READ`` until the first read call, so ``seek()`` can be called between
+   open and read. A read handle may only be read; a read/write handle accepts
+   both, and ``openReadWrite()`` restores the saved cursor when it reopens the
+   same path (clamped to the file size).
 
 .. cpp:function:: size_t I2CmicroSD::write(const uint8_t *buf, size_t len)
 .. cpp:function:: size_t I2CmicroSD::read(uint8_t *buf, size_t len)
@@ -190,6 +196,39 @@ File API
 
    Whether a file is open, and the handle owned by this instance. The C-style
    ``openFile()`` helpers fill that handle.
+
+Positioning and 64-bit size
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Requires firmware v19.12 or newer (capability bitmap A bits 2 and 3).
+
+.. cpp:function:: bool I2CmicroSD::seek(uint64_t offset, uint8_t origin = 0)
+
+   Move the cursor to ``offset`` from the start of the active file. Only
+   origin ``0`` is defined; other values fail locally with
+   ``MICROSDEXP_INVALID``. A closed handle fails locally with
+   ``MICROSDEXP_NO_FILE`` and an append handle with ``MICROSDEXP_INVALID``.
+   The module refuses a seek while a read stream is active and a seek past EOF
+   on a write or read/write handle; a read handle may seek past EOF and the
+   next read then returns 0 bytes.
+
+.. cpp:function:: bool I2CmicroSD::tell(uint64_t *cursor)
+
+   Read the module's cursor (8 bytes, little-endian). Always queries the bus;
+   valid with no file open (returns the last cursor).
+
+.. cpp:function:: uint64_t I2CmicroSD::position()
+
+   Cached cursor. Returns it without bus traffic while the cache is fresh
+   (at most 5 s old); otherwise refreshes with ``tell()``. Returns 0 if the
+   cursor is unknown.
+
+.. cpp:function:: uint64_t I2CmicroSD::fileSize64(const char *path)
+.. cpp:function:: bool I2CmicroSD::fileSize64(const char *path, uint64_t *out)
+
+   64-bit size query (``FILE_SIZE64``, 0x3F); 0 when the file is missing. The
+   checked form returns ``true`` only when the module answered.
+   ``fileSize()`` (0x05) remains as a deprecated 32-bit query.
 
 One-shot helpers
 ~~~~~~~~~~~~~~~~
@@ -249,6 +288,7 @@ Directories and queries
 
 .. cpp:function:: bool I2CmicroSD::exists(const char *path, bool *out)
 .. cpp:function:: bool I2CmicroSD::fileSize(const char *path, uint32_t *out)
+.. cpp:function:: bool I2CmicroSD::fileSize64(const char *path, uint64_t *out)
 .. cpp:function:: bool I2CmicroSD::isDirectory(const char *path, bool *out)
 
    Checked forms: return ``true`` only when the module answered, and write the

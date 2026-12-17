@@ -70,6 +70,10 @@
 #define MICROSDEXP_CMD_READ         0x23  // write: request block; read: drain TX buffer
 #define MICROSDEXP_CMD_CLOSE_FLUSH  0x24  // write: STOP enqueues CLOSE (flush + close)
 #define MICROSDEXP_CMD_OPEN_READ    0x25  // write: filename bytes; STOP enqueues OPEN (read-only)
+#define MICROSDEXP_CMD_SEEK         0x3C  // write: 8 B LE offset + 1 B origin (0 = start); STOP enqueues seek
+#define MICROSDEXP_CMD_TELL         0x3D  // read: 8-byte LE cursor snapshot
+#define MICROSDEXP_CMD_OPEN_RDWR    0x3E  // write: filename bytes; STOP enqueues OPEN (read/write, no truncate, resume cursor)
+#define MICROSDEXP_CMD_FILE_SIZE64  0x3F  // write: filename bytes + STOP -> query; read 8 B LE size
 #define MICROSDEXP_CMD_FORMAT       0x28  // write: 1 B mode (0=auto, 1=force FAT, 2=force exFAT); STOP enqueues format
 #define MICROSDEXP_CMD_CARD_INFO    0x29  // read: 24-byte card/volume snapshot (le always)
 #define MICROSDEXP_CMD_BITBANG_SET_MODE  0x2B  // write: 1 B pin ID
@@ -79,6 +83,10 @@
 #define MICROSDEXP_CMD_REBOOT       0x2F  // write: reboot module
 #define MICROSDEXP_CMD_CARD_PRESENT 0x39  // read: 1 byte, 1 = card inserted
 #define MICROSDEXP_CMD_CAPABILITIES 0x45  // read: 32-byte capability frame
+
+// SEEK origin byte: offset is absolute from the start of the file. Only this
+// value is defined; any other origin fails with MICROSDEXP_ERR_INVALID.
+#define MICROSDEXP_SEEK_ORIGIN_START 0
 
 // Module expansion pin IDs (as used by the bit-bang and pin-control commands).
 #define MICROSDEXP_PIN_PA0  0

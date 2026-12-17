@@ -51,6 +51,10 @@
 #define CMD_BITBANG_CLEAR    0x2E
 #define CMD_REBOOT           0x2F
 #define CMD_CARD_PRESENT     0x39
+#define CMD_SEEK             0x3C  // write: 8 B LE offset + 1 B origin (0 = start); STOP enqueues
+#define CMD_TELL             0x3D  // read: 8 B LE cursor position
+#define CMD_OPEN_RDWR        0x3E  // write: filename bytes; STOP enqueues OPEN (read/write, no truncate)
+#define CMD_FILE_SIZE64      0x3F  // write: filename bytes; STOP enqueues query, then read 8 B LE
 #define CMD_CAPABILITIES     0x45
 
 #define CMD_PA0_SET_MODE 0x32

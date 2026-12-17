@@ -12,7 +12,8 @@ yours.
 | `append_file(path, data, len)` | `bool` | Append in blocks; each block is one append-and-close on the module |
 | `read_file(path, buffer, capacity, &read_len)` | `bool` | Open, stream until end of file, close; `read_len` is the byte count written into `buffer`. A smaller `capacity` stops the read early and still closes the file |
 | `file_exists(path, &exists)` | `bool` | `false` means the query failed, not "the file is missing" |
-| `file_size(path, &size)` | `bool` | Byte size in `size` |
+| `file_size(path, &size)` | `bool` | Byte size in `size` (32-bit, deprecated; use `file_size64`) |
+| `file_size64(path, &size)` | `bool` | 64-bit byte size in `size`; `0` for a missing file |
 | `remove_file(path)` | `bool` | Delete a file |
 | `make_dir(path)` | `bool` | Create one directory level |
 | `remove_dir(path)` | `bool` | Remove an empty directory |
@@ -22,6 +23,44 @@ one longer than the module's reported `max_path` (259 bytes on current
 firmware) before any bus traffic. The module matches 8.3 names
 case-insensitively and long names as stored, so reuse the spelling that created
 the entry.
+
+## File handles and seeking
+
+Firmware v19.12+ adds offset-based file access (`SEEK 0x3C`, `TELL 0x3D`,
+`OPEN_RDWR 0x3E`, `FILE_SIZE64 0x3F`; capability bitmap A bits 2 and 3). One
+file is open at a time; opening or closing through these calls closes any
+handle that is already open, and a one-shot call (`write_file`, `append_file`,
+`read_file`) closes an open handle first.
+
+| Call | Returns | Notes |
+|---|---|---|
+| `open_write(path)` | `bool` | Create or truncate; cursor 0 |
+| `open_read(path)` | `bool` | Read-only; the first `read()` starts the stream, so `seek()` can run first |
+| `open_read_write(path)` | `bool` | Open without truncating (a missing file is created); the same path restores the saved cursor clamped to the file size, another path starts at 0 |
+| `write(data, len)` | `bool` | Write at the cursor; call `close()` to flush and commit |
+| `read(buffer, capacity, &read_len)` | `bool` | Read up to `capacity` bytes at the cursor; `read_len` is the byte count. A full buffer keeps the stream open for the next call; EOF returns `true` with 0 new bytes |
+| `seek(offset, origin)` | `bool` | Origin `0` only. A closed handle gives `ERR_NO_FILE`; a non-zero origin fails locally with `ERR_INVALID`; refused seeks carry the module's error (`ERR_INVALID` for an append handle, a write past EOF or an active read stream). A read handle may seek past EOF and then reads 0 bytes |
+| `tell(&cursor)` | `bool` | Always queries the module: 64-bit cursor, including bytes prefetched for a read |
+| `position()` | `uint64_t` | Cached cursor; refreshed with `TELL` when invalid or after 5 s idle |
+| `close()` | `bool` | Flush and close; the cursor stays for a same-path `open_read_write()` |
+
+Example:
+
+```yaml
+lambda: |-
+  uint8_t block[64];
+  size_t got = 0;
+  if (id(microsd).open_read("data.bin") && id(microsd).seek(1024)) {
+    if (id(microsd).read(block, sizeof(block), &got)) {
+      // block[0..got) is the data at offset 1024
+    }
+  }
+  id(microsd).close();
+```
+
+The cursor belongs to the module: it advances by bytes written and by read
+prefetch, so `tell()` can be ahead of the bytes already drained. `file_size()`
+remains the deprecated 32-bit query; `file_size64()` reads the full 64-bit size.
 
 ## Housekeeping
 

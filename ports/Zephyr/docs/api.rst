@@ -127,8 +127,12 @@ Status and discovery
 Files
 -----
 
-``microsdexp_open_write(dev, path)`` / ``microsdexp_open_read(dev, path)`` / ``microsdexp_open_append(dev, path)``
+``microsdexp_open_write(dev, path)`` / ``microsdexp_open_read(dev, path)`` / ``microsdexp_open_read_write(dev, path)`` / ``microsdexp_open_append(dev, path)``
    Open the single active file. Append mode commits each chunk as it arrives.
+   ``open_read_write()`` opens read/write without truncating (creating a
+   missing file) and resumes the saved cursor when it reopens the same path.
+   Read handles do not send ``READ`` until the first read call, so
+   ``microsdexp_seek()`` can be called between open and read.
 
 ``microsdexp_write(dev, buf, len)`` / ``microsdexp_read(dev, buf, len)``
    Stream bytes. ``write()`` returns the bytes accepted and flow-paces
@@ -140,6 +144,32 @@ Files
 
 ``microsdexp_close(dev)``
    Sync, then close the file.
+
+Positioning and 64-bit size (firmware v19.12+)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``microsdexp_seek(dev, offset, origin)``
+   Move the cursor to ``offset`` from the start of the active file. Only
+   origin ``MICROSDEXP_SEEK_ORIGIN_START`` (0) is defined; other values fail
+   locally with ``MICROSDEXP_INVALID``. A closed handle fails locally with
+   ``MICROSDEXP_NO_FILE`` and an append handle with ``MICROSDEXP_INVALID``.
+   The module refuses a seek while a read stream is active and a seek past EOF
+   on a write or read/write handle; a read handle may seek past EOF and the
+   next read then returns 0 bytes.
+
+``microsdexp_tell(dev, cursor)``
+   Read the module's 8-byte little-endian cursor into ``cursor``. Always
+   queries the bus; valid with no file open (returns the last cursor).
+
+``microsdexp_position(dev)``
+   Cached cursor. Returns it without bus traffic while the cache is fresh (at
+   most 5 s old); otherwise refreshes with ``microsdexp_tell()``. Returns 0 if
+   the cursor is unknown.
+
+``microsdexp_file_size64(dev, path, out)``
+   64-bit size query (``FILE_SIZE64``, 0x3F); 0 for a missing file. Returns
+   ``true`` only when the query completed. ``microsdexp_file_size()`` (0x05)
+   remains as a deprecated 32-bit query.
 
 ``microsdexp_write_text(dev, path, text)`` / ``microsdexp_write_file(dev, path, data, len)``
    Create or truncate, write, commit and close in one call.
@@ -162,7 +192,7 @@ Directory and queries
 ``microsdexp_mkdir(dev, path)`` / ``microsdexp_rmdir(dev, path)`` / ``microsdexp_remove(dev, path)``
    Create, remove an empty directory, or delete a file.
 
-``microsdexp_exists(dev, path, out)`` / ``microsdexp_is_directory(dev, path, out)`` / ``microsdexp_file_size(dev, path, out)``
+``microsdexp_exists(dev, path, out)`` / ``microsdexp_is_directory(dev, path, out)`` / ``microsdexp_file_size(dev, path, out)`` / ``microsdexp_file_size64(dev, path, out)``
    Checked queries. They return ``true`` only when the command succeeded and
    write the answer through ``out``, so "not found" is distinct from a bus or
    card error.

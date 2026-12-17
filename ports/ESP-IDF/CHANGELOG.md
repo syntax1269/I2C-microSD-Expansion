@@ -4,6 +4,30 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-17
+
+### Added
+
+- **SEEK / TELL / OPEN_RDWR / FILE_SIZE64 (firmware v19.12+).**
+  `openReadWrite()` opens a read/write handle without truncating (creating a
+  missing file) and resumes the saved cursor when it reopens the same path.
+  `seek(offset, origin)` moves the cursor from the start of the file, with
+  64-bit offsets. `tell(&cursor)` reads the 8-byte cursor from the module and
+  `position()` returns a cached cursor that refreshes with `TELL` after a 5 s
+  idle gap. `fileSize64(path)` and `fileSize64(path, &size)` return the full
+  64-bit size; `fileSize()` (0x05) stays as a deprecated 32-bit query. The new
+  calls are refused locally with `MICROSDEXP_UNSUPPORTED` when the cached
+  capability frame does not advertise bitmap A bit 2 (`SEEK`) or bit 3
+  (`TELL`). In raw storage mode the module NACKs the new commands like the
+  other file commands.
+
+### Changed
+
+- **Lazy read priming.** `openRead()` (and `beginOpenRead()` / `pollOp()`) no
+  longer sends `READ` at open time; the first `read()` or `readNow()` primes
+  the stream. This lets `openRead()` -> `seek()` -> `read()` work and keeps
+  read-only handles refusing `write()`.
+
 ## [0.1.6] - 2026-12-15
 
 ### Added

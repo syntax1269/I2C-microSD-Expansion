@@ -273,8 +273,40 @@ class I2CmicroSD {
   /// @post On success fileOpen() is true and a previous handle is replaced.
   bool openWrite(const char *path);
   /// Open an existing `path` for reading. Fails with OPEN_FAIL when it is
-  /// missing; the module does not create it.
+  /// missing; the module does not create it. The read stream is primed by
+  /// the first read(), so seek() can be called between openRead() and read().
   bool openRead(const char *path);
+#if !defined(Tinyi2cStorage)
+  /// Open `path` for reading and writing WITHOUT truncating (creates it when
+  /// missing). A path that matches the previous file resumes the module's
+  /// preserved cursor, clamped to the file size; a different path starts at
+  /// offset 0. Reading is primed lazily by the first read(), and write() is
+  /// accepted on the same handle. Needs firmware with the SEEK/TELL
+  /// capability bits (v19.12+); when the cached capability frame lacks them
+  /// the call fails with MICROSDEXP_UNSUPPORTED before bus traffic.
+  bool openReadWrite(const char *path);
+
+  /// Move the open file's cursor to `offset` bytes from the start.
+  ///
+  /// Only origin 0 (MICROSDEXP_SEEK_ORIGIN_START) is defined; any other origin
+  /// fails with MICROSDEXP_INVALID before bus traffic. A read handle may seek
+  /// past EOF (the next read returns 0 bytes); a write or read/write handle
+  /// may seek at most to the file size. An append handle, an active read
+  /// stream or a closed handle is refused. On success the cursor becomes
+  /// `offset` and position() reflects it.
+  bool seek(uint64_t offset, uint8_t origin = MICROSDEXP_SEEK_ORIGIN_START);
+
+  /// Read the module's 64-bit cursor position into `cursor` (CMD_TELL 0x3D).
+  /// Updates the cache used by position(). Returns false with lastError() set
+  /// on a NULL pointer, unsupported firmware, or a bus/short read.
+  bool tell(uint64_t *cursor);
+
+  /// Last known cursor position in bytes. Uses the cached value while it is
+  /// fresh (5 s); refreshes it with tell() when the cache is invalid (after
+  /// openReadWrite()) or stale. Returns the last known value if a refresh
+  /// fails.
+  uint64_t position();
+#endif
 #if I2CMICROSD_TINY_APPEND
   /// Open `path` for append, creating it when it does not exist.
   /// Append mode commits each chunk as its own operation; a multi-chunk call
@@ -351,6 +383,14 @@ class I2CmicroSD {
   bool exists(const char *path, bool *out);
   uint32_t fileSize(const char *path); // size in bytes, 0 if not found
   bool fileSize(const char *path, uint32_t *out);  // checked variant
+#if !defined(Tinyi2cStorage)
+  /// 64-bit file size through FILE_SIZE64 (0x3F). Authoritative for files at
+  /// or above 4 GiB; a missing file reports 0 with a successful return. `out`
+  /// may be NULL. Returns false with lastError() set on a path/bus/query
+  /// error. fileSize() stays as the deprecated 32-bit query.
+  bool fileSize64(const char *path, uint64_t *out);
+  uint64_t fileSize64(const char *path);  // 0 if not found or on error
+#endif
 
 #if !defined(Tinyi2cStorage) && !defined(I2CSDMODULE_MINIMAL)
   bool isDirectory(const char *path);                 // true if path is a dir
@@ -572,6 +612,11 @@ class I2CmicroSD {
 #endif
 #if !defined(Tinyi2cStorage)
   uint32_t _lastActiveMs;
+  // File-position cache: advisory only, TELL is authoritative. Updated by
+  // seek(), tell(), open and accepted writes; invalidated by reads.
+  uint64_t _cursorPos;
+  bool _cursorValid;
+  uint32_t _cursorAtMs;
   // Last mode applied per expansion pin (0xFF = "none yet"), so a redundant
   // setPinMode(pin, same) is a library-side no-op: no bus transaction, no
   // module EEPROM write. Indexed by MICROSDEXP_PIN_* value.

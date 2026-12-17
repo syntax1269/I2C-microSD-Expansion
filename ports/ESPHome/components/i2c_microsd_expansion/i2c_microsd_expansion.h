@@ -62,7 +62,17 @@ enum Command : uint8_t {
   CMD_PA4_SET_MODE = 0x37,
   CMD_PA4_CONTROL = 0x38,
   CMD_CARD_PRESENT = 0x39,
+  CMD_SEEK = 0x3C,
+  CMD_TELL = 0x3D,
+  CMD_OPEN_RDWR = 0x3E,
+  CMD_FILE_SIZE64 = 0x3F,
   CMD_CAPABILITIES = 0x45,
+};
+
+// Origin byte of SEEK: absolute from the start of the file. Origins other
+// than 0 are reserved and rejected.
+enum SeekOrigin : uint8_t {
+  SEEK_ORIGIN_START = 0,
 };
 
 // STATUS.state values.
@@ -232,6 +242,21 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool remove_dir(const char *path);
   bool file_exists(const char *path, bool *exists);
   bool file_size(const char *path, uint32_t *size);
+  bool file_size64(const char *path, uint64_t *size);
+
+  // Offset-based file handle (firmware v19.12+). One file at a time, like
+  // the one-shot calls above. open_read() does not start the read stream
+  // until the first read(), so open_read() -> seek() -> read() works.
+  bool open_write(const char *path);
+  bool open_read(const char *path);
+  bool open_read_write(const char *path);
+  bool read(uint8_t *buffer, size_t capacity, size_t *read_len);
+  bool write(const uint8_t *data, size_t len);
+  bool seek(uint64_t offset, uint8_t origin = SEEK_ORIGIN_START);
+  bool tell(uint64_t *cursor);
+  /// Last known cursor; refreshes it with TELL after 5 s of idle time.
+  uint64_t position();
+  bool close();
 
   // Housekeeping.
   bool set_clock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second);
@@ -275,7 +300,10 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms);
   bool write_block_(const uint8_t *data, size_t len);
   bool submit_command_(uint8_t command, uint32_t timeout_ms);
+  bool path_frame_(uint8_t command, const char *path, size_t *out_len);
   bool open_(uint8_t command, const char *path);
+  bool close_open_handle_();
+  void clear_file_state_();
   bool legacy_query_(uint8_t command, const char *path, uint32_t *result);
   bool pin_command_(uint8_t pin, bool control, uint8_t value);
   bool ready_() const;
@@ -291,6 +319,12 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool sync_time_{true};
   uint8_t last_error_{ERR_NONE};
   uint8_t failures_{0};
+  bool file_open_{false};
+  bool read_only_{false};
+  bool read_started_{false};
+  bool cursor_valid_{false};
+  uint64_t cursor_{0};
+  uint32_t cursor_ms_{0};
   /// True once the actionable discovery warning has been logged, so a missing
   /// module does not repeat the same paragraph on every poll.
   bool discovery_warned_{false};

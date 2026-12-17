@@ -75,6 +75,11 @@
 #define MICROSDEXP_CMD_BITBANG_CLEAR     0x2E  // write: flush workspace to zeros
 #define MICROSDEXP_CMD_REBOOT       0x2F  // write: reboot module
 #define MICROSDEXP_CMD_CARD_PRESENT 0x39  // read: 1 byte, 1 = card inserted
+#define MICROSDEXP_CMD_SEEK         0x3C  // write: 8 B LE offset + 1 B origin (0 = start); STOP enqueues seek
+#define MICROSDEXP_CMD_TELL         0x3D  // read: 8 B LE cursor position
+#define MICROSDEXP_CMD_OPEN_RDWR    0x3E  // write: filename bytes; STOP enqueues OPEN (read/write, no truncate)
+#define MICROSDEXP_CMD_FILE_SIZE64  0x3F  // write: filename bytes; STOP enqueues query, then read 8 B LE
+#define MICROSDEXP_SEEK_ORIGIN_START 0
 #define MICROSDEXP_CMD_CAPABILITIES 0x45  // read: 32-byte capability frame
 
 // Module expansion pin IDs (as used by the bit-bang and pin-control commands).

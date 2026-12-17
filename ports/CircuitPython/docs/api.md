@@ -45,8 +45,11 @@ only to override hosts whose bus cannot report its frequency.
 | Member | Description |
 |---|---|
 | `open(path, mode)` | `"r"` / `"w"` / `"a"` → `MicroSDExpFile` or `None`; context manager |
-| `open_read` / `open_write` / `open_append(path)` | Explicit openers |
+| `open_read` / `open_write` / `open_append(path)` | Explicit openers; `open_read` primes the stream on the first `read()` |
+| `open_read_write(path)` | Open read/write without truncating (resume); same path restores the cursor clamped to the file size |
 | `write(data)` / `read(n)` | Stream bytes (also on the module for compatibility) |
+| `seek(offset, origin=0)` | Set the cursor (origin `0` = start only); read handles may seek past EOF |
+| `tell()` / `position()` | Query the module cursor / cached cursor (refreshed after 5 s idle) |
 | `sync()` | Wait until written bytes are committed |
 | `close()` | Flush + close + wait for commit |
 
@@ -54,6 +57,9 @@ only to override hosts whose bus cannot report its frequency.
 
 `list_dir(path, max_entries=64)` → list of `DirEntry(is_dir, name, size)`;
 `mkdir`, `rmdir`, `remove`, `exists`, `file_size`, `is_directory`.
+`file_size64_checked(path)` → `(ok, size)` and `file_size64(path)` → size use
+`FILE_SIZE64` (`0x3F`) for 64-bit sizes; `file_size()` (`0x05`) is the
+deprecated 32-bit query.
 
 ### One-shot file helpers
 
