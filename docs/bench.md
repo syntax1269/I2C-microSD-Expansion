@@ -18,7 +18,7 @@ product summary, not a release log.
 | Latest full run | 31 / 31 (17 December 2026, firmware v19.11.00) |
 | Last 12 full-suite runs | 361 / 363 (99.4%) |
 | Latest full-run firmware | v19.11.00 (91 builds in the record) |
-| Peak write / read | 54.8 / 50.7 KB/s |
+| Latest full-run peak write / read | 54.8 / 50.7 KB/s |
 | Host-suite checks | 125, zero failures |
 | Board-matrix cells | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
 
@@ -53,9 +53,10 @@ The record covers all seven host libraries at these versions:
 
 Every version in this table was checked on the ESP32 harness on
 17 December 2026 with its file-position example and its wrong-mode guard test,
-against firmware `v19.12.00`; see the file-position bench below. The wave bench
-of 13 December 2026 covers the 0.1.60+ wave at the versions listed in that
-section.
+against firmware `v19.12.00`; see the file-position bench below. Earlier, six
+ports were benched at their 0.1.60+ wave versions on 13 December 2026:
+Arduino 0.1.62, CircuitPython 1.0.21, Qwiic Python 1.0.22, ESP-IDF 0.1.5,
+MicroPython 1.0.9 and Zephyr 1.0.5. See the wave bench below.
 
 ## Wave bench — the 0.1.60+ wave
 
@@ -73,12 +74,14 @@ each against a module with a FAT16 card:
 | MicroPython | 1.0.9 | ESP32-S3, 1 MHz | `v18.12.81` | 22 checks, 0 failed, 18.6 s |
 | Zephyr | 1.0.5 | ESP32-S3, 100 kHz | `v18.12.81` | health report, `Communication: OK` |
 
-Every run except Zephyr's wrote 64 KiB and read it back byte for byte, with
-CRC32 `D660AF09` and no mismatch, and removed its own file. The Arduino run took 2,794 ms to
-write; the CircuitPython, Qwiic and MicroPython figures are host-side Python
-timings, not a throughput benchmark. Each run also covered the module identity
-and banner, the capability frame, the card and volume read, directory listings
-and the error surface, including a listing straight after a refused open.
+The Arduino, CircuitPython, Qwiic Python and MicroPython runs wrote 64 KiB and
+read it back byte for byte, with CRC32 `D660AF09` and no mismatch, and removed
+their own file. The Arduino run took 2,794 ms to write; the CircuitPython, Qwiic
+and MicroPython figures are host-side Python timings, not a throughput
+benchmark. Those four runs also covered the module identity and banner, the
+capability frame, the card and volume read, directory listings and the error
+surface, including a listing straight after a refused open. The ESP-IDF and
+Zephyr runs are the examples' own shorter health reports, described next.
 
 The ESP-IDF run is the example's own health report: it reports the pins it was
 built for (`SDA=2 SCL=1`), the module banner, the capability frame, a 31-byte
@@ -90,9 +93,8 @@ The Zephyr run is the quickstart sample's own sequence on the same harness: it
 wrote `/zephyr.txt`, appended a second line, read the 30 bytes back, confirmed
 the file exists, and printed the diagnostics report that ends
 `Communication: OK`. The overlay for that board runs the bus at 100 kHz, which
-is the speed the report prints. ESPHome did not change in this wave, so the
-version table above still covers it at 0.1.5, checked with the file-position
-bench below.
+is the speed the report prints. ESPHome did not change in this wave; its current
+0.1.5 release is covered by the file-position bench below.
 
 One line in the Zephyr log comes from the platform, not from this library, and
 the page states it rather than hiding it. At every boot the Zephyr image logs
@@ -108,7 +110,7 @@ as a health run on a 4 MB part whose upper 2 MB Zephyr does not address.
 ## File-position bench — 17 December 2026
 
 All seven host libraries were tested on the ESP32 harness with the
-module at `v19.12.00` and a FAT card. Each port ran its new file-position
+module at `v19.12.00` and a card. Each port ran its new file-position
 example: write a 16-byte file, reopen it read/write, seek to offset 8, write
 4 bytes, close, ask TELL for the cursor, read at offsets 8 and 12, check the
 size and confirm the whole file (`01234567LATECDEF`). The example prints the
@@ -133,12 +135,11 @@ bus traffic. The module was returned to file mode (`BLOCK_MODE 0`) afterwards.
 The ESPHome example was compiled with ESPHome 2026.12.1 against ESP-IDF 6.1.1
 and flashed to the harness.
 
-The bench runner was also updated in v4: `bench_test-v4.py` carries the
-`seek-tell` test, and `generate_bench_report.py` ingests v4 result files. The
+The bench runner now records SEEK and TELL as the `seek-tell` test. The
 17 December `capability-frame` + `seek-tell` run passed 2/2 and the
-`async-256b-roundtrip` run passed 1/1 (`Scripts/bench-test-20261217-124843`
-and `-124852` in the bench archive); the refreshed report lists `seek-tell` at
-1/1 and the v4 runs in its timeline.
+`async-256b-roundtrip` run passed 1/1, both against firmware `v19.12.00`; the
+refreshed bench record lists `seek-tell` at 1/1 and includes these runs in its
+timeline.
 
 ## Evidence index
 
