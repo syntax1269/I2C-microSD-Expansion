@@ -53,9 +53,12 @@ numbers: bitmap A bit N is `1 << N` in `features_a`, and bitmap B bit N is
 `1 << N` in `features_b`. The C++ ports (Arduino, ESP-IDF) expose typed
 `CapABit` and `CapBBit` enumerations with `supportsA()` and `supportsB()`; the
 Zephyr and Python ports expose `supports_a`/`supports_b` helpers with the same
-wire numbering. The legacy `supports()` mask mapping for Arduino, ESP-IDF and
-Zephyr is stated once in the
-[protocol reference](Protocol-Reference.md#capabilities-0x45).
+wire numbering. The legacy `supports()` mask mapping (shared by Arduino,
+ESP-IDF, Zephyr, CircuitPython, MicroPython and Qwiic Python) is stated once in
+the [protocol reference](Protocol-Reference.md#capabilities-0x45). Arduino,
+ESP-IDF and Zephyr keep legacy shifted `MICROSDEXP_CAPB_*` masks for
+`supports()`, while the Python `MICROSDEXP_CAPB_*` constants are wire masks
+for `features_b`.
 
 ## Expansion-pin capabilities
 

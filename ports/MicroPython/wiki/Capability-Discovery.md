@@ -168,23 +168,13 @@ column marks what this MicroPython port can actually call.
 
 ## Bitmap B — algorithms and modes
 
-Bit numbers are wire bit numbers: bit N is `1 << N` in `features_b`. The
-legacy `supports()` helper reaches them with `1 << (16 + N)`; `supports_b()`
-takes the wire mask directly.
-
-| Bit | Name | Meaning | In this port |
-|---|---|---|---|
-| 0 | `PKT_CRC16` | In-flight packet CRC-16/CCITT-FALSE | no |
-| 1 | `FILE_CRC32` | Whole-file CRC-32/ISO-HDLC | no |
-| 2 | `VERIFY_CRC16` | Verified-commit mode 1 | no |
-| 3 | `VERIFY_BYTE_COMPARE` | Verified-commit mode 2 | no |
-| 4 | `BLOCK_MODE_PERSIST` | EEPROM persistence for raw block mode | **yes** — required by `set_block_mode()` |
-| 5 | `BLOCK_ERASE_IOCTL` | Block erase ioctl | no |
-| 6 | `UTF8_NAMES` | Non-ASCII UTF-8 paths accepted | no firmware sets it |
-| 7 | `TWO_OPEN_FILES` | Two simultaneous file handles | no (one handle here) |
-| 8 | `EXFAT` | exFAT filesystem support | transparent — module mounts the card |
-| 10 | `NEO_LOOP` | Bit-bang NeoPixel loop profile | no |
-| others | reserved | — | always 0; ignore, and never infer "unsupported" from one |
+Bitmap B uses the protocol reference's wire bit numbers: bit N is `1 << N` in
+`features_b` (`BLOCK_MODE_PERSIST` = bit 4, `UTF8_NAMES` = bit 6, `EXFAT` =
+bit 8, `NEO_LOOP` = bit 10). Check a bit with `supports_b(1 << N)` or
+`caps.features_b & (1 << N)`; the legacy `supports()` helper reaches bitmap B
+bit N at `1 << (16 + N)`. The
+[Protocol Reference](Protocol-Reference.md#capabilities-0x45) is the single
+owner of the complete bitmap table.
 
 ## Capabilities this port uses
 

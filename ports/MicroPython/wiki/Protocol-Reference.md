@@ -623,16 +623,20 @@ numbers):
 
 Every number in both tables is a **wire bit number**: bit N is `1 << N` in
 that bitmap's 32-bit `features_a` or `features_b` value from the frame. The
-legacy `supports(mask)` helper in the Arduino, ESP-IDF and Zephyr ports applies
-one fixed mapping: `mask < 1 << 16` tests bitmap A at those bit numbers, and
-`mask >= 1 << 16` tests bitmap B at bit `mask >> 16`. Its `MICROSDEXP_CAPB_*`
-constants are therefore bitmap B bit N shifted to `1 << (16 + N)`. That helper
-cannot address bitmap A bits 16..31 because their masks collide with bitmap B
-bits 0..15; use the per-bitmap helpers instead: `supportsA(CapABit)` and
-`supportsB(CapBBit)` in Arduino and ESP-IDF (typed enumerations carrying the
-wire-bit masks), `microsdexp_supports_a()` and `microsdexp_supports_b()` in
-Zephyr, or `supports_a(bit)` and `supports_b(bit)` in the Python ports. Bitmap
-B bits are tested with their wire masks there (`supportsB(CapBBit::EXFAT)` or
+legacy `supports(mask)` helper in the Arduino, ESP-IDF, Zephyr, CircuitPython,
+MicroPython and Qwiic Python ports applies one fixed mapping: `mask < 1 << 16`
+tests bitmap A at those bit numbers, and `mask >= 1 << 16` tests bitmap B at
+bit `mask >> 16`. In the C ports (Arduino, ESP-IDF, Zephyr) the
+`MICROSDEXP_CAPB_*` constants are therefore bitmap B bit N shifted to
+`1 << (16 + N)` for that helper; in the Python ports
+`MICROSDEXP_CAPB_BLOCK_MODE_PERSIST` is the wire mask `1 << 4`, tested
+directly against `features_b`. That helper cannot address bitmap A bits
+16..31 because their masks collide with bitmap B bits 0..15; use the
+per-bitmap helpers instead: `supportsA(CapABit)` and `supportsB(CapBBit)` in
+Arduino and ESP-IDF (typed enumerations carrying the wire-bit masks),
+`microsdexp_supports_a()` and `microsdexp_supports_b()` in Zephyr, or
+`supports_a(bit)` and `supports_b(bit)` in the Python ports. Bitmap B bits are
+tested with their wire masks there (`supportsB(CapBBit::EXFAT)` or
 `supports_b(1 << 8)`).
 
 `BLOCK_MODE_PERSIST` means `BLOCK_MODE` (`0x53`) persists the selected mode in

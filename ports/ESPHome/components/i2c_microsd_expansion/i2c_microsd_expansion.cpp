@@ -1488,7 +1488,7 @@ void I2CMicroSDExpansion::publish_features_() {
     this->features_->publish_state("unknown");
     return;
   }
-  char text[160];
+  char text[256];
   text[0] = '\0';
   for (const auto &bit : kFeatureBits) {
     const uint32_t bitmap = bit.bitmap_b ? this->caps_.features_b : this->caps_.features_a;

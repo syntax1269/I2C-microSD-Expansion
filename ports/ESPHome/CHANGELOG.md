@@ -13,7 +13,8 @@ uses [semantic versioning](https://semver.org/).
   `features_b` value, so bitmap-B features such as two open files, exFAT and
   NEO_LOOP were never reported. Masks now use wire bit numbers inside each
   bitmap, and the feature text also includes `block_mode_persist` and
-  `block_erase_ioctl`. Documentation uses bitmap B bit numbers (`bit 8` for
+  `block_erase_ioctl`. The feature text buffer now holds every possible name
+  without truncation. Documentation uses bitmap B bit numbers (`bit 8` for
   exFAT).
 
 ## 0.1.5 - 2026-12-17
