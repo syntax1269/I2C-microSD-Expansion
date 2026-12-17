@@ -88,12 +88,17 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_CAPA_FILE_CRC32_BEGIN  (1UL << 25)  /* CMD 0x54 */
 #define MICROSDEXP_CAPA_FILE_CRC32_RESULT (1UL << 26)  /* CMD 0x55 */
 #define MICROSDEXP_CAPA_COPY_PROGRESS     (1UL << 27)  /* CMD 0x56 */
-#define MICROSDEXP_CAPB_PKT_CRC16      (1UL << 16)
-#define MICROSDEXP_CAPB_FILE_CRC32     (1UL << 17)
-#define MICROSDEXP_CAPB_UTF8_NAMES     (1UL << 22)  /* reserved: no firmware sets it yet */
-#define MICROSDEXP_CAPB_TWO_OPEN_FILES (1UL << 23)
-#define MICROSDEXP_CAPB_EXFAT          (1UL << 24)
-#define MICROSDEXP_CAPB_NEO_LOOP       (1UL << 26)  /* bit-bang profile 0x03 */
+/* Bitmap B bit N is (1UL << N) in features_b. These legacy CAPB macros add
+ * the 1<<16 offset expected by microsdexp_supports(); pass wire masks below
+ * 1<<16 to microsdexp_supports_b() instead (exFAT is 1UL << 8). */
+#define MICROSDEXP_CAPB_PKT_CRC16          (1UL << 16)  /* B0 */
+#define MICROSDEXP_CAPB_FILE_CRC32         (1UL << 17)  /* B1 */
+#define MICROSDEXP_CAPB_BLOCK_MODE_PERSIST (1UL << 20)  /* B4 */
+#define MICROSDEXP_CAPB_BLOCK_ERASE_IOCTL  (1UL << 21)  /* B5, not advertised */
+#define MICROSDEXP_CAPB_UTF8_NAMES         (1UL << 22)  /* B6, reserved */
+#define MICROSDEXP_CAPB_TWO_OPEN_FILES     (1UL << 23)  /* B7 */
+#define MICROSDEXP_CAPB_EXFAT              (1UL << 24)  /* B8 */
+#define MICROSDEXP_CAPB_NEO_LOOP           (1UL << 26)  /* B10, bit-bang profile 0x03 */
 
 // SEEK (0x3C) origin values. Only START (0) is defined.
 #define MICROSDEXP_SEEK_ORIGIN_START 0

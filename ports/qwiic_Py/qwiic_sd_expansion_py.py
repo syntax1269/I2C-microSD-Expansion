@@ -74,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.25"
+__version__ = "1.0.26"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -917,12 +917,16 @@ class QwiicSDExpansion(object):
         return bool(self._caps.features_a & bit)
 
     def supports_b(self, bit):
-        """True if a bitmap-B bit is set, by its own bit number.
+        """True if a bitmap-B bit is set, by its own wire bit number.
 
         supports_b(1 << 8) is EXFAT and supports_b(1 << 10) is NEO_LOOP - no
         1<<16 offset, which is what supports() applies to reach bitmap B.
+        Masks at or above 1<<16 are rejected (False), so a shifted supports()
+        constant cannot silently test a reserved bitmap-B bit.
         """
         if not self._caps_ok and not self._query_capabilities():
+            return False
+        if bit >= 0x10000:
             return False
         return bool(self._caps.features_b & bit)
 

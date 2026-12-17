@@ -71,7 +71,7 @@ that used to parse the clock out of the identification banner.
 | `2` | Force exFAT |
 
 All modes destroy the card contents. Mode `2` needs firmware with the exFAT
-capability bit (bitmap B bit 24) and a card of at least 512 MiB; older firmware
+capability bit (bitmap B bit 8) and a card of at least 512 MiB; older firmware
 NACKs the mode byte. The component rejects modes above `2` with
 `MICROSDEXP_INVALID` before any bus traffic and sends the accepted mode
 unchanged.

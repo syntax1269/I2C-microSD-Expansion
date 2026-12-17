@@ -346,7 +346,7 @@ class TestFileApi(unittest.TestCase):
     def test_non_ascii_path_roundtrip(self):
         # Protocol 9.1: non-ASCII names are UTF-8 on the wire and are never
         # rejected by the host; the module answers ERR_OPEN until it advertises
-        # bitmap B bit 22 (UTF8_NAMES).
+        # bitmap B bit 6 (UTF8_NAMES).
         microSDexp, bus = make_device()
         name = "di\u00e1-with-acute.txt"
         payload = b"utf-8 name\n"
@@ -1681,6 +1681,17 @@ class TestSeekTell(unittest.TestCase):
         self.assertTrue(dev.supports(qwiic_sd_expansion_py.MICROSDEXP_CAP_TELL))
         self.assertTrue(dev.supports_a(qwiic_sd_expansion_py.MICROSDEXP_CAP_SEEK))
         self.assertTrue(dev.supports_a(qwiic_sd_expansion_py.MICROSDEXP_CAP_TELL))
+
+    def test_supports_b_uses_wire_bits(self):
+        dev, _bus = make_device()
+
+        class _Caps(object):
+            features_b = (1 << 8) | (1 << 24)
+
+        dev._caps = _Caps()
+        dev._caps_ok = True
+        self.assertTrue(dev.supports_b(1 << 8))
+        self.assertFalse(dev.supports_b(1 << 24))
 
     def test_seek_tell_read_back(self):
         dev, bus = make_device()

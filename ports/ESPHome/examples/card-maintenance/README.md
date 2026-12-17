@@ -41,7 +41,7 @@ no supported filesystem, and a format is the usual fix.
 `0` means automatic: the module keeps a filesystem that already works and
 builds FAT16/FAT32 on cards up to 32 GiB or exFAT above 32 GiB when the card is
 empty or unreadable. `1` forces a fresh FAT build. `2` forces exFAT; it needs
-exFAT support in CAPABILITIES bitmap B bit 24 and a card of at least 512 MiB,
+exFAT support in CAPABILITIES bitmap B bit 8 and a card of at least 512 MiB,
 and older firmware rejects it. All three modes erase every file on the card.
 
 **What a format does to the node**

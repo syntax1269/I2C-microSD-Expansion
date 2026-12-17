@@ -73,17 +73,21 @@ for bitmap A bits 16 and above - `MICROSDEXP_CAPA_CARD_PRESENT`,
 `MICROSDEXP_CAPA_FILE_CRC32_BEGIN`, `MICROSDEXP_CAPA_FILE_CRC32_RESULT`,
 `MICROSDEXP_CAPA_COPY_PROGRESS`.
 
-Algorithm and mode bits: `MICROSDEXP_CAPB_PKT_CRC16`,
-`MICROSDEXP_CAPB_FILE_CRC32`, `MICROSDEXP_CAPB_TWO_OPEN_FILES`,
-`MICROSDEXP_CAPB_EXFAT`, `MICROSDEXP_CAPB_NEO_LOOP`.
+Algorithm and mode bits (wire bit numbers): `MICROSDEXP_CAPB_PKT_CRC16`
+(B0), `MICROSDEXP_CAPB_FILE_CRC32` (B1), `MICROSDEXP_CAPB_BLOCK_MODE_PERSIST`
+(B4), `MICROSDEXP_CAPB_BLOCK_ERASE_IOCTL` (B5, not advertised),
+`MICROSDEXP_CAPB_UTF8_NAMES` (B6, reserved), `MICROSDEXP_CAPB_TWO_OPEN_FILES`
+(B7), `MICROSDEXP_CAPB_EXFAT` (B8), `MICROSDEXP_CAPB_NEO_LOOP` (B10).
 
-`CAPABILITIES` bitmap B bit 24 (`MICROSDEXP_CAPB_EXFAT`) also gates `FORMAT`
+`CAPABILITIES` bitmap B bit 8 (`MICROSDEXP_CAPB_EXFAT`) also gates `FORMAT`
 mode `2` (force exFAT). `FORMAT` mode `0` is automatic, mode `1` forces FAT
 and mode `2` forces exFAT; the driver rejects any other mode before bus
 traffic.
 
-`microsdexp_supports()` resolves its argument by magnitude: below `1 << 16` it
-reads bitmap A, at or above it reads bitmap B with the index shifted down by
-16. Bitmap A's bits 24-27 are numerically bitmap B's 8-11, so a plain mask
-cannot express them: use `microsdexp_supports_a()` with the `MICROSDEXP_CAPA_*`
-names for those, and `microsdexp_supports_b()` for bitmap B without the offset.
+Bitmap B bit N is `1 << N` in `features_b`. The `MICROSDEXP_CAPB_*` macros
+carry the legacy `1 << (16 + N)` shift for `microsdexp_supports()`, whose
+argument maps masks below `1 << 16` to bitmap A and masks at or above it to
+bitmap B shifted down by 16. Bitmap A's bits 24-27 are numerically bitmap B's
+8-11, so a plain mask cannot express them: use `microsdexp_supports_a()` with
+the `MICROSDEXP_CAPA_*` names for those, and `microsdexp_supports_b()` with a
+wire mask below `1 << 16` for bitmap B (for example `1UL << 8` for exFAT).

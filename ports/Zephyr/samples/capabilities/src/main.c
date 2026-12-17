@@ -62,17 +62,16 @@ int main(void)
 
 		/*
 		 * Feature bits are grouped in two bitmaps. CAP bits describe
-		 * commands; CAPB bits describe algorithms and modes. The
-		 * driver's supports() helper knows which bitmap to test, so
-		 * always ask through it rather than shifting bits yourself.
+		 * commands; bitmap B bits describe algorithms and modes. Use
+		 * the per-bitmap helpers with wire bit numbers: exFAT is B8
+		 * (1UL << 8), NEO_LOOP is B10 (1UL << 10). CAPB macros are the
+		 * legacy 1<<(16+N) masks for microsdexp_supports().
 		 */
 		LOG_INF("pins=%u scheme=%u cardDetect=%u exFAT=%s neoLoop=%s",
 			caps.expansion_pin_count, caps.pin_name_scheme,
 			caps.card_detect_present,
-			microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT) ? "yes"
-									: "no",
-			microsdexp_supports(&sd, MICROSDEXP_CAPB_NEO_LOOP) ? "yes"
-									  : "no");
+			microsdexp_supports_b(&sd, 1UL << 8) ? "yes" : "no",
+			microsdexp_supports_b(&sd, 1UL << 10) ? "yes" : "no");
 	}
 
 	/*

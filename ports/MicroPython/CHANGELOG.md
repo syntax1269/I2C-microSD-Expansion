@@ -2,6 +2,18 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.14] - 2026-12-17
+
+### Fixed
+
+- **`supports_b()` rejects shifted masks.** Bitmap-B wire masks at or above
+  `1 << 16` now return `False`, so a shifted `supports()` mask cannot silently
+  test a reserved bitmap-B bit.
+- **Capability documentation uses wire bit numbers.** The capability wiki
+  table, API docs, README and `ex2_capabilities.py` now list bitmap B bits
+  0/1/4/5/6/7/8/10 and show `supports_a()` / `supports_b()` instead of shifted
+  `supports()` masks for bitmap B.
+
 ## [1.0.13] - 2026-12-17
 
 ### Fixed

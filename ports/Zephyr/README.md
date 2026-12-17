@@ -285,7 +285,7 @@ if (microsdexp_capabilities(&sd, &caps)) {
 	LOG_INF("pin scheme %u, %u pins", caps.pin_name_scheme,
 		caps.expansion_pin_count);
 }
-if (microsdexp_supports(&sd, MICROSDEXP_CAPB_EXFAT)) {
+if (microsdexp_supports_b(&sd, 1UL << 8)) {
 	LOG_INF("exFAT cards supported");
 }
 ```

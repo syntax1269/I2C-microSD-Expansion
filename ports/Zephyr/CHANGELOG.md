@@ -4,6 +4,16 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.10
+
+- **Bitmap-B vocabulary and constants aligned to the protocol reference.**
+  Add `MICROSDEXP_CAPB_BLOCK_MODE_PERSIST` (B4) and
+  `MICROSDEXP_CAPB_BLOCK_ERASE_IOCTL` (B5) shifted `supports()` masks.
+  Documentation and samples now use wire bit numbers (`bit 8` for exFAT,
+  `bit 10` for NEO_LOOP) and show `microsdexp_supports_b()` with wire masks;
+  the `MICROSDEXP_CAPB_*` macros remain the legacy `1 << (16 + N)` masks for
+  `microsdexp_supports()`.
+
 ## v1.0.9
 
 - **A finished async token is latched.** `microsdexp_poll_op()` stores the

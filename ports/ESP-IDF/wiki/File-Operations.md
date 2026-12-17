@@ -216,7 +216,7 @@ wait_done(prev, timeout_ms=300000)
 
 Mode `0` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB.
 Mode `1` forces FAT and mode `2` forces exFAT; mode `2` needs firmware with
-the exFAT capability bit (bitmap B bit 24) and a card of at least 512 MiB.
+the exFAT capability bit (bitmap B bit 8) and a card of at least 512 MiB.
 Older firmware NACKs an unknown mode byte.
 
 `FORMAT` destroys all data on the card and works in place with no PC formatter.

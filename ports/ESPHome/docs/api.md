@@ -74,7 +74,7 @@ remains the deprecated 32-bit query; `file_size64()` reads the full 64-bit size.
 | `change_address(new_address)` | `bool` | Moves the module to `0x6A`–`0x6F`, follows it there and saves the address. Discovery finds it at the new address on the next boot |
 | `format_card(mode)` | `bool` | **Destructive.** `0` = auto (FAT16/FAT32 up to 32 GiB, exFAT above), `1` = force FAT, `2` = force exFAT. Up to 300 s |
 
-`format_card(2)` requires exFAT support (CAPABILITIES bitmap B bit 24) and a card
+`format_card(2)` requires exFAT support (CAPABILITIES bitmap B bit 8) and a card
 of at least 512 MiB; older firmware rejects it. Every format mode erases the
 card.
 

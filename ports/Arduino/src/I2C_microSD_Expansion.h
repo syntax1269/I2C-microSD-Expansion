@@ -75,10 +75,11 @@ struct Capabilities {
 };
 
 // Bitmap A (wire commands). Reserved bits read 0 and must be ignored.
-// Bits 0..15 are plain masks for supports(). Bits 16..31 are NOT: bitmap A's
-// 24..27 are numerically bitmap B's 8..11, so a plain mask there means bitmap B
-// (1<<24 is EXFAT, 1<<26 is NEO_LOOP). Those four bits are named by CapABit and
-// read with supportsA().
+// supports() is the legacy mask helper: bits 0..15 select bitmap A, and bits
+// 16..31 select bitmap B shifted down by 16. Bitmap A bits 16..31 therefore
+// cannot be passed as plain masks (they collide with bitmap B's low bits);
+// they are named by CapABit and read with supportsA(). New code should use
+// supportsA()/supportsB() and the typed CapABit/CapBBit enumerations.
 enum : uint32_t {
   MICROSDEXP_CAP_RENAME          = (1UL << 0),
   MICROSDEXP_CAP_ATOMIC_REPLACE  = (1UL << 1),
@@ -88,22 +89,41 @@ enum : uint32_t {
 };
 
 // Bitmap A bits 16..31, in wire numbering. The type exists so one of these
-// cannot be handed to supports(), which would answer it from bitmap B.
+// cannot be handed to supports() or supportsB(), which would answer from the
+// wrong bitmap.
 enum class CapABit : uint32_t {
   CARD_PRESENT      = (1UL << 24),  // CMD 0x39
   FILE_CRC32_BEGIN  = (1UL << 25),  // CMD 0x54
   FILE_CRC32_RESULT = (1UL << 26),  // CMD 0x55
   COPY_PROGRESS     = (1UL << 27)   // CMD 0x56
 };
-// Bitmap B (algorithms / modes / features, not commands). The 1<<16 offset
-// tells supports() to test bitmap B instead of bitmap A.
+
+// Bitmap B (algorithms / modes / features, not commands), in wire numbering.
+// Pass these only to supportsB(); the parameter type stops a CapBBit value
+// from reaching supports()/supportsA() and stops a legacy CAPB_* value from
+// reaching supportsB().
+enum class CapBBit : uint32_t {
+  PKT_CRC16          = (1UL << 0),
+  FILE_CRC32         = (1UL << 1),
+  BLOCK_MODE_PERSIST = (1UL << 4),
+  BLOCK_ERASE_IOCTL  = (1UL << 5),  // reserved: not advertised
+  UTF8_NAMES         = (1UL << 6),  // reserved: no firmware sets it yet
+  TWO_OPEN_FILES     = (1UL << 7),
+  EXFAT              = (1UL << 8),
+  NEO_LOOP           = (1UL << 10)  // bit-bang NeoPixel loop profile (0x03)
+};
+
+// Legacy shifted masks for supports(): bitmap B bit N is (1UL << (16 + N)).
+// Kept for existing sketches; use CapBBit with supportsB() in new code.
 enum : uint32_t {
-  MICROSDEXP_CAPB_PKT_CRC16      = (1UL << 16),
-  MICROSDEXP_CAPB_FILE_CRC32     = (1UL << 17),
-  MICROSDEXP_CAPB_UTF8_NAMES     = (1UL << 22),  // reserved: no firmware sets it yet
-  MICROSDEXP_CAPB_TWO_OPEN_FILES = (1UL << 23),
-  MICROSDEXP_CAPB_EXFAT          = (1UL << 24),
-  MICROSDEXP_CAPB_NEO_LOOP       = (1UL << 26)   // bit-bang NeoPixel loop profile (0x03)
+  MICROSDEXP_CAPB_PKT_CRC16          = (1UL << 16),  // B0
+  MICROSDEXP_CAPB_FILE_CRC32         = (1UL << 17),  // B1
+  MICROSDEXP_CAPB_BLOCK_MODE_PERSIST = (1UL << 20),  // B4
+  MICROSDEXP_CAPB_BLOCK_ERASE_IOCTL  = (1UL << 21),  // B5
+  MICROSDEXP_CAPB_UTF8_NAMES         = (1UL << 22),  // B6, reserved
+  MICROSDEXP_CAPB_TWO_OPEN_FILES     = (1UL << 23),  // B7
+  MICROSDEXP_CAPB_EXFAT              = (1UL << 24),  // B8
+  MICROSDEXP_CAPB_NEO_LOOP           = (1UL << 26)   // B10
 };
 #endif  // !Tinyi2cStorage
 
@@ -238,9 +258,9 @@ class I2CmicroSD {
   // Capability frame. Cached by begin(); a NACK from older firmware is
   // non-fatal and reports MICROSDEXP_UNSUPPORTED (not INVALID).
   bool capabilities(Capabilities *out);
-  bool supports(uint32_t featureBit) const;  // bitmap A 0..15, bitmap B 16..31
+  bool supports(uint32_t featureBit) const;  // legacy: A bits 0..15, B as 1<<(16+N)
   bool supportsA(CapABit bit) const;         // bitmap A 16..31 (wire numbering)
-  bool supportsB(uint32_t bitMask) const;    // bitmap B, its own bits (1<<8 = EXFAT)
+  bool supportsB(CapBBit bit) const;         // bitmap B 0..15 (wire numbering)
   // Board pin name and valid-mode mask, resolved from CAPABILITIES bytes 23..29.
   // pinName() writes "PA5"-style text and needs a buffer of at least 4 bytes.
   // When the frame leaves bytes 23..29 zero, the pin-count fallback applies;

@@ -32,10 +32,23 @@ Main class
 
    .. method:: supports(bit)
 
-      ``True`` when a feature bit is set. Values below ``1 << 16`` test bitmap A
-      (commands); larger values test bitmap B (algorithms and modes) with the
-      bit index shifted down by 16. Consequently ``1 << 24`` tests B8, not A24 —
-      use ``caps.features_a & (1 << 24)`` for high bitmap-A bits.
+      Legacy mask helper: ``True`` when a feature bit is set. Values below
+      ``1 << 16`` test bitmap A (commands); larger values test bitmap B
+      (algorithms and modes) with the bit index shifted down by 16.
+      Consequently ``1 << 24`` tests B8, not A24.
+
+   .. method:: supports_a(bit)
+
+      ``True`` when bitmap A bit ``bit`` is set, in wire numbering
+      (``supports_a(1 << 24)`` tests ``CARD_PRESENT``). Use this for bitmap A
+      bits 16..31, which ``supports()`` cannot address.
+
+   .. method:: supports_b(bit)
+
+      ``True`` when bitmap B bit ``bit`` is set, in wire numbering
+      (``supports_b(1 << 8)`` tests ``EXFAT``; ``supports_b(1 << 4)`` tests
+      ``BLOCK_MODE_PERSIST``). Masks at or above ``1 << 16`` return ``False``,
+      so a shifted ``supports()`` mask cannot silently test a reserved bit.
 
    .. method:: version()
 

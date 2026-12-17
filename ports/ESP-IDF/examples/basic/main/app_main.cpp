@@ -76,7 +76,7 @@ extern "C" void app_main(void) {
     ESP_LOGI(TAG, "caps: rev=%d fw=%d.%d.%d rx=%d tx=%d files=%d",
              caps.rev, caps.fwMajor, caps.fwMinor, caps.fwPatch,
              caps.rxBlockBytes, caps.txBlockBytes, caps.maxOpenFiles);
-    // supports() takes the same bit constants and is safe to call on old
+    // supportsB() takes a typed CapBBit bit and is safe to call on old
     // modules (it answers false rather than failing the call).
     // Print the raw bitmaps as well: a formatted list can hide a mismatch
     // between the frame and the firmware it claims to be.
@@ -88,9 +88,9 @@ extern "C" void app_main(void) {
              (unsigned)caps.pinValidModes[2], (unsigned)caps.pinValidModes[3],
              (unsigned)caps.pinValidModes[4], (unsigned)caps.pinValidModes[5]);
     ESP_LOGI(TAG, "exFAT support: %s",
-             microSDexp.supports(MICROSDEXP_CAPB_EXFAT) ? "yes" : "no");
+             microSDexp.supportsB(CapBBit::EXFAT) ? "yes" : "no");
     ESP_LOGI(TAG, "UTF-8 names: %s (reserved, clear on every firmware to date)",
-             microSDexp.supports(MICROSDEXP_CAPB_UTF8_NAMES) ? "yes" : "no");
+             microSDexp.supportsB(CapBBit::UTF8_NAMES) ? "yes" : "no");
   } else if (microSDexp.lastError() == MICROSDEXP_UNSUPPORTED) {
     ESP_LOGW(TAG, "module has no capability frame; core file API still works");
   }

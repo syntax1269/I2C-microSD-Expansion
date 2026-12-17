@@ -238,7 +238,7 @@ with any non-zero mask is authoritative for all six slots.
 
 `format_card(0)` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above
 32 GiB; `format_card(1)` forces FAT and `format_card(2)` forces exFAT. Mode `2`
-needs exFAT support (CAPABILITIES bitmap B bit 24) and a card of at least
+needs exFAT support (CAPABILITIES bitmap B bit 8) and a card of at least
 512 MiB. Every format mode erases the card; older firmware rejects mode `2`.
 
 ## Examples

@@ -39,7 +39,8 @@ rate; there is no per-module bus speed.
 | `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches |
 | `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | Read (returns 512-byte `bytes` or `None`) or write (`True`/`False`) one raw sector; raw mode only |
 | `capabilities()` | Parsed capability frame (CRC-checked), including `pin_name_scheme`, `pin_valid_modes` and `current_storage_mode`, or `None` if unsupported/unreadable |
-| `supports(bit)` | `True` if the module advertises that feature bit |
+| `supports(bit)` | `True` if the module advertises that feature bit: below `1 << 16` tests bitmap A, at or above it tests bitmap B shifted down by 16 |
+| `supports_a(bit)` / `supports_b(bit)` | `True` if the wire-numbered bit in bitmap A / bitmap B is set (`supports_b(1 << 8)` is exFAT; masks at or above `1 << 16` return `False`) |
 | `version()` | Whole 3-line firmware banner (NUL padding stripped, internal newlines kept) |
 | `firmware_banner()` | Full CMD `0x0F` answer |
 | `module_clock_hz()` | Measured CPU Hz (CMD `0x1B`, 4 B LE) |

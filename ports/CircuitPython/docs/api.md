@@ -27,7 +27,7 @@ only to override hosts whose bus cannot report its frequency.
 | `pin_names()` / `pin_name(pin_id)` | Board labels in wire order / one pin label, from the capability frame |
 | `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | Valid-mode mask / validation from the capability frame |
 | `capabilities()` | Cached `Capabilities` frame, or `None` when unavailable |
-| `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | Capability bitmap helpers |
+| `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | Capability bitmap helpers: `supports()` maps masks at or above `1 << 16` to bitmap B; `supports_a()`/`supports_b()` take wire bit numbers (`supports_b(1 << 8)` is exFAT, and masks at or above `1 << 16` return `False`) |
 | `volume_name()` | NUL-terminated volume label (CMD 0x1F); `""` when unset |
 | `temperature_k()` | Die temperature in whole kelvin (2-byte LE); `0xFFFF` on error |
 | `adc_pa5()` | Raw 12-bit ADC word, `0xFFFF` if unavailable |

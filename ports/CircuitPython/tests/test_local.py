@@ -1744,6 +1744,19 @@ def test_file_size64_and_capability_gate():
     print("test_file_size64_and_capability_gate PASS")
 
 
+def test_supports_b_uses_wire_bits():
+    dev = MockI2CDevice()
+    c = I2CmicroSD(dev, scl_hz=400000)
+
+    class _Caps:
+        features_b = (1 << 8) | (1 << 24)
+
+    c._caps = _Caps()
+    c._caps_ok = True
+    assert c.supports_b(1 << 8)
+    assert not c.supports_b(1 << 24)
+
+
 def test_lazy_read_open():
     """open_read is lazy: READ is sent by the first read(), not the open."""
     dev = MockI2CDevice()
@@ -1855,6 +1868,7 @@ if __name__ == "__main__":
     test_vfs_facade()
     test_seek_tell_open_read_write()
     test_file_size64_and_capability_gate()
+    test_supports_b_uses_wire_bits()
     test_lazy_read_open()
     test_raw_mode_guard()
     test_blockdev()

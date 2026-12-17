@@ -247,7 +247,7 @@ Not every module revision implements every command. Ask instead of guessing:
 Capabilities caps;
 if (microSDexp.capabilities(&caps)) {
   ESP_LOGI(TAG, "protocol %d, max open files %d", caps.rev, caps.maxOpenFiles);
-  if (microSDexp.supports(MICROSDEXP_CAPB_EXFAT)) { /* ... */ }
+  if (microSDexp.supportsB(CapBBit::EXFAT)) { /* ... */ }
 }
 ```
 

@@ -135,8 +135,10 @@ power problem, not a card problem. Print `microSDexp.last_error` and run
 2. **An ACK is not a commit.** `write()` returns as soon as the module has the
    bytes in RAM. `sync()` waits until they reach the card; `close()` does both.
 3. **Ask, don't guess.** `capabilities()` returns the module's feature frame;
-   `supports(bit)` tests a feature bit, and `pin_names()` / `pin_supports_mode()`
-   read the per-pin names and valid modes. A module without the command returns
+   `supports_a(bit)` and `supports_b(bit)` test wire-numbered feature bits in
+   bitmap A and bitmap B (`supports(bit)` is the legacy helper), and
+   `pin_names()` / `pin_supports_mode()` read the per-pin names and valid modes.
+   A module without the command returns
    `None` with `last_error == UNSUPPORTED`, and everything else still works.
 4. **Errors are values.** `last_error` is the result of the most recent call;
    `sticky_error` is the first real fault since `clear_error()`. Neither raises.

@@ -24,8 +24,8 @@ WHAT YOU SHOULD SEE
           RENAME           no
           COPY             yes
           CAPABILITIES     yes
-          TWO_OPEN_FILES   no
-          EXFAT            yes
+          TWO_OPEN_FILES     no
+          EXFAT              yes
 
     The exact yes/no answers depend on the module's feature set; that is the
     point of asking instead of assuming. UTF8_NAMES reads "no" on every
@@ -79,16 +79,23 @@ print("pinScheme=%d names=%s" %
 print("pinMasks=" + " ".join("%02X" % mask for mask in caps.pin_valid_modes))
 
 # --- Test named features ----------------------------------------------------
-# Bit numbers below 1<<16 address bitmap A. The same bit numbers you find in
-# the Protocol Reference apply here.
-for name, bit in (("RENAME", 1 << 0), ("COPY", 1 << 8),
-                  ("CAPABILITIES", 1 << 11), ("UTF8_NAMES", 1 << 22),
-                  ("TWO_OPEN_FILES", 1 << 23), ("EXFAT", 1 << 24),
-                  ("NEO_LOOP", 1 << 26)):
-    print("  %-16s %s" % (name, "yes" if microSDexp.supports(bit) else "no"))
+# Bit numbers are wire bit numbers inside each bitmap (bit N is 1 << N).
+# supports_a() tests bitmap A; supports_b() tests bitmap B with the same
+# numbering that the Protocol Reference table uses.
+for name, check, bit in (("RENAME", microSDexp.supports_a, 1 << 0),
+                        ("COPY", microSDexp.supports_a, 1 << 8),
+                        ("CAPABILITIES", microSDexp.supports_a, 1 << 11),
+                        ("CARD_PRESENT", microSDexp.supports_a, 1 << 24),
+                        ("BLOCK_MODE_PERSIST", microSDexp.supports_b, 1 << 4),
+                        ("UTF8_NAMES", microSDexp.supports_b, 1 << 6),
+                        ("TWO_OPEN_FILES", microSDexp.supports_b, 1 << 7),
+                        ("EXFAT", microSDexp.supports_b, 1 << 8),
+                        ("NEO_LOOP", microSDexp.supports_b, 1 << 10)):
+    print("  %-18s %s" % (name, "yes" if check(bit) else "no"))
 
-# --- The one gotcha ---------------------------------------------------------
-# supports(1 << 24) means "bitmap B, bit 8" (exFAT), not "bitmap A, bit 24"
-# (card-present). When you need a high bitmap-A bit, read the integer.
+# --- The legacy one-argument helper -----------------------------------------
+# supports(bit) tests bitmap A below 1<<16 and bitmap B at bit (bit >> 16)
+# above it: supports(1 << 24) means bitmap B bit 8 (exFAT), not bitmap A
+# bit 24. Prefer supports_a() / supports_b() for new code.
 if caps.features_a & (1 << 24):
     print("bitmap A bit 24 (card-present command) is advertised")

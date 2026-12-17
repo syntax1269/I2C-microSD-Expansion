@@ -82,8 +82,19 @@ Status and discovery
    count; see ``wiki/Capability-Discovery.md``.
 
 ``microsdexp_supports(dev, feature_bit)``
-   Test a feature bit. Bitmap-B bits (``MICROSDEXP_CAPB_*``) are routed
-   correctly.
+   Legacy mask helper: below ``1 << 16`` it tests bitmap A at those bit
+   numbers, at or above ``1 << 16`` it tests bitmap B at bit
+   ``feature_bit >> 16``. The ``MICROSDEXP_CAPB_*`` macros carry that
+   ``1 << (16 + N)`` shift and are valid here only. It cannot address bitmap
+   A bits 16..31.
+
+``microsdexp_supports_a(dev, a_bit)``
+``microsdexp_supports_b(dev, b_bit)``
+   Test one bitmap bit by its wire bit number. Bitmap A bits 16..31 are named
+   by ``MICROSDEXP_CAPA_*``; bitmap B bits use their wire masks
+   (``microsdexp_supports_b(&sd, 1UL << 8)`` tests exFAT and ``1UL << 10``
+   tests NEO_LOOP). Bitmap B masks at or above ``1 << 16`` return ``false``,
+   so a shifted ``MICROSDEXP_CAPB_*`` value cannot silently test another bit.
 
 ``microsdexp_card_present(dev)``
    True while a card is inserted. On modules without a hardware detect pin the

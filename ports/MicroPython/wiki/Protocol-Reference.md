@@ -179,7 +179,7 @@ that frame instead of assuming a pin's modes from its logical ID.
 | `2` | Force exFAT |
 
 All three modes destroy every file on the card. Mode `2` needs firmware with
-exFAT support (`CAPABILITIES` bitmap B bit 24) and a card large enough for
+exFAT support (`CAPABILITIES` bitmap B bit 8) and a card large enough for
 exFAT (at least 512 MiB); older firmware NACKs the mode byte. Mode `0` chooses
 exFAT above 32 GiB; use mode `2` to force exFAT on a smaller card. `FORMAT` is
 long-running and uses its own 300 s timeout budget (§8); poll `STATUS` for
@@ -591,7 +591,7 @@ This keeps older firmware usable, including v19.9.50, whose pin table matches
 the six-pin row. When a frame advertises a non-zero mask, the frame is
 authoritative for all six slots, and the fallback is not used.
 
-Bitmap A, the commands the firmware implements:
+Bitmap A, the commands the firmware implements (wire bit numbers):
 
 | Bit | Feature |
 |---|---|
@@ -607,37 +607,51 @@ Bitmap A, the commands the firmware implements:
 | 25 | `CRC32` |
 | 27 | `COPY_PROGRESS` |
 
-Bitmap B, algorithms, modes and features that are not commands:
+Bitmap B, algorithms, modes and features that are not commands (wire bit
+numbers):
 
 | Bit | Feature |
 |---|---|
-| 16 | packet CRC-16 |
-| 17 | file CRC-32 |
-| 20 | `BLOCK_MODE_PERSIST` — EEPROM persistence for raw block mode (bitmap B bit 4) |
-| 21 | `BLOCK_ERASE_IOCTL` — block erase ioctl (bitmap B bit 5; not advertised) |
-| 22 | `UTF8_NAMES` — paths may carry non-ASCII UTF-8 bytes |
-| 23 | two open files |
-| 24 | exFAT |
-| 26 | `NEO_LOOP` — bit-bang NeoPixel loop profile (`0x2B`–`0x2E`, profile `0x03`) |
+| 0 | `PKT_CRC16` — packet CRC-16 |
+| 1 | `FILE_CRC32` — file CRC-32 |
+| 4 | `BLOCK_MODE_PERSIST` — EEPROM persistence for raw block mode |
+| 5 | `BLOCK_ERASE_IOCTL` — block erase ioctl (not advertised) |
+| 6 | `UTF8_NAMES` — paths may carry non-ASCII UTF-8 bytes |
+| 7 | `TWO_OPEN_FILES` — two simultaneous open files |
+| 8 | `EXFAT` — exFAT volume support |
+| 10 | `NEO_LOOP` — bit-bang NeoPixel loop profile (`0x2B`–`0x2E`, profile `0x03`) |
 
-Bitmap B bit numbers in this table are positions in the 32-bit feature word:
-bitmap B starts at 16, so bitmap B bit 4 is word bit 20. `BLOCK_MODE_PERSIST`
-means `BLOCK_MODE` (`0x53`) persists the selected mode in EEPROM; both it and
-the raw command bits (`RAW_READ_SECTOR`, `RAW_WRITE_SECTOR`, `BLOCK_MODE`) must
-be set before a host offers raw block mode.
+Every number in both tables is a **wire bit number**: bit N is `1 << N` in
+that bitmap's 32-bit `features_a` or `features_b` value from the frame. The
+legacy `supports(mask)` helper in the Arduino, ESP-IDF and Zephyr ports applies
+one fixed mapping: `mask < 1 << 16` tests bitmap A at those bit numbers, and
+`mask >= 1 << 16` tests bitmap B at bit `mask >> 16`. Its `MICROSDEXP_CAPB_*`
+constants are therefore bitmap B bit N shifted to `1 << (16 + N)`. That helper
+cannot address bitmap A bits 16..31 because their masks collide with bitmap B
+bits 0..15; use the per-bitmap helpers instead: `supportsA(CapABit)` and
+`supportsB(CapBBit)` in Arduino and ESP-IDF (typed enumerations carrying the
+wire-bit masks), `microsdexp_supports_a()` and `microsdexp_supports_b()` in
+Zephyr, or `supports_a(bit)` and `supports_b(bit)` in the Python ports. Bitmap
+B bits are tested with their wire masks there (`supportsB(CapBBit::EXFAT)` or
+`supports_b(1 << 8)`).
 
-`NEO_LOOP` moved from bit 22 to bit 26 in firmware v18.12.81 and v19.9.2: bit 22 is `UTF8_NAMES` here and in every host header, and no bit
+`BLOCK_MODE_PERSIST` means `BLOCK_MODE` (`0x53`) persists the selected mode in
+EEPROM; both it and the raw command bits (`RAW_READ_SECTOR`,
+`RAW_WRITE_SECTOR`, `BLOCK_MODE`) must be set before a host offers raw block
+mode.
+
+`NEO_LOOP` moved from bitmap B bit 6 to bit 10 in firmware v18.12.81 and
+v19.9.2: bit 6 is `UTF8_NAMES` here and in every host header, and no bit
 carries two meanings. A frame from v18.12.80 or older reports `NEO_LOOP` on
-bit 22, where this table puts `UTF8_NAMES` — a firmware defect fixed in
-v18.12.81, not a host bug. Bit numbers are positions in the 32-bit feature word, which is
-what the header constants use: bitmap B starts at 16.
+bitmap B bit 6, where this table puts `UTF8_NAMES` — a firmware defect fixed in
+v18.12.81, not a host bug.
 
 Reserved bits read `0` and must be ignored, so a host that tests only the bits it
 knows keeps working against newer firmware. A reserved bit can still arrive
-set (v18.12.80 set bit 22), so never infer "unsupported" from a bit you do not
-understand.
+set (v18.12.80 set bitmap B bit 6), so never infer "unsupported" from a bit you
+do not understand.
 
-`UTF8_NAMES` (bitmap B bit 22) reports whether the module's FAT layer accepts
+`UTF8_NAMES` (bitmap B bit 6) reports whether the module's FAT layer accepts
 non-ASCII bytes as UTF-8. No firmware sets it: v18.12.81 and v19.9.2 clear it (frames up to v18.12.80 set it without implementing the
 path), and while it is clear a path containing a byte ≥ 0x80 fails `OPEN`
 with `ERR_OPEN`. Test the bit rather than infer the capability from the
@@ -701,7 +715,7 @@ no case folding, no separator rewriting, no short-name generation.
 | Root | Implicit, and a leading `/` is optional: `DIR/FILE` and `/DIR/FILE` address the same entry. |
 | Directory marker | A trailing `/` means directory: `LOGS` and `LOGS/` address the same directory. |
 | Length | At most the module's reported `max_path` — 259 bytes on current firmware — not counting the NUL. Hosts reject an overlong path before any I²C traffic. |
-| Encoding | Hosts pass bytes through untouched and never transliterate or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 22) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
+| Encoding | Hosts pass bytes through untouched and never transliterate or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 6) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
 | Empty path | Rejected by the host (`OPEN`/`INVALID`) without bus traffic. |
 | Dot segments | `.` and `..` are not resolved by the host and are not part of the contract; build paths from the card root. |
 
@@ -727,7 +741,7 @@ a number that the next file created in that directory can claim. Never cache an
 alias, write it into a config file, or rely on it across power cycles.
 
 A listed name is only as good as the module's name handling. While `UTF8_NAMES`
-(bitmap B bit 22) is clear — every v18 firmware — `LIST_DIR` renders a character
+(bitmap B bit 6) is clear — every v18 firmware — `LIST_DIR` renders a character
 at or above 0x80 as `?`, so a name read back from a listing is not always a name
 that can be opened. Build paths from names the module itself created, or from
 ASCII you chose.

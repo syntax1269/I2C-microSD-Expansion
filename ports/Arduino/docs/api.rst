@@ -281,7 +281,7 @@ Card and module information
    32 GiB and exFAT above 32 GiB, ``1`` forces FAT and ``2`` forces exFAT.
    Other values are rejected locally with ``MICROSDEXP_INVALID`` and no bus
    traffic. Mode ``2`` needs firmware with exFAT support (``CAPABILITIES``
-   bitmap B bit 24) and a card of at least 512 MiB.
+   bitmap B bit 8) and a card of at least 512 MiB.
 
 Expansion pins and bit-bang
 ---------------------------
@@ -460,10 +460,28 @@ caches the answer, so a sketch can adapt instead of failing.
 
 .. cpp:function:: bool I2CmicroSD::supports(uint32_t featureBit) const
 
-   ``true`` when the cached capability frame advertises that feature. Use the
-   ``MICROSDEXP_CAP_*`` bits for commands and the ``MICROSDEXP_CAPB_*`` bits
-   for algorithms and modes; reserved bits read 0 and must be ignored. Always
-   ``false`` before ``begin()`` or when the module did not answer.
+   Legacy mask helper: ``true`` when the cached capability frame advertises
+   that feature. Masks below ``1 << 16`` test bitmap A (``MICROSDEXP_CAP_*``);
+   masks at or above ``1 << 16`` test bitmap B shifted down by 16
+   (``MICROSDEXP_CAPB_*``; bitmap B bit N is ``1UL << (16 + N)``). It cannot
+   address bitmap A bits 16..31 because they collide with bitmap B bits 0..15.
+   Always ``false`` before ``begin()`` or when the module did not answer.
+
+.. cpp:function:: bool I2CmicroSD::supportsA(CapABit bit) const
+.. cpp:function:: bool I2CmicroSD::supportsB(CapBBit bit) const
+
+   Test one bit in one bitmap with its wire bit number. ``CapABit`` names
+   bitmap A bits 16..31 (``CARD_PRESENT``, ``FILE_CRC32_BEGIN``,
+   ``FILE_CRC32_RESULT``, ``COPY_PROGRESS``); ``CapBBit`` names bitmap B bits
+   (``PKT_CRC16``, ``FILE_CRC32``, ``BLOCK_MODE_PERSIST``,
+   ``BLOCK_ERASE_IOCTL``, ``UTF8_NAMES``, ``TWO_OPEN_FILES``, ``EXFAT``,
+   ``NEO_LOOP``). The scoped enumerations make a wrong pairing a compile
+   error: a ``CapBBit`` value cannot reach ``supports()`` or ``supportsA()``,
+   and a shifted ``MICROSDEXP_CAPB_*`` mask cannot reach ``supportsB()``.
+   Wire numbering applies here, so ``supportsB(CapBBit::EXFAT)`` tests bitmap B
+   bit 8 and ``supportsB(CapBBit::BLOCK_MODE_PERSIST)`` tests bit 4. Reserved
+   bits read 0 and must be ignored; always ``false`` before ``begin()`` or when
+   the module did not answer.
 
 .. cpp:function:: bool I2CmicroSD::pinName(uint8_t pin, char *buf, uint8_t buflen)
 

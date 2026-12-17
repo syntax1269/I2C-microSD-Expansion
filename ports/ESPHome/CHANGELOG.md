@@ -4,6 +4,18 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.6 - 2026-12-17
+
+### Fixed
+
+- **`features` text sensor read shifted masks from bitmap B.** The feature
+  table used feature-word positions (`1 << 16` and above) against the raw
+  `features_b` value, so bitmap-B features such as two open files, exFAT and
+  NEO_LOOP were never reported. Masks now use wire bit numbers inside each
+  bitmap, and the feature text also includes `block_mode_persist` and
+  `block_erase_ioctl`. Documentation uses bitmap B bit numbers (`bit 8` for
+  exFAT).
+
 ## 0.1.5 - 2026-12-17
 
 ### Added

@@ -125,10 +125,12 @@ Capability discovery
    ``1F 0F 0F 00 00 00``.
 
    Feature bits are exposed as enumerators such as
-   ``MICROSDEXP_CAP_RENAME``, ``MICROSDEXP_CAP_CRC32`` and
-   ``MICROSDEXP_CAPB_EXFAT``. Bits beginning ``CAP`` are wire commands; ``CAPB``
-   bits describe algorithms and modes and set the high half of the mask, which
-   is what :cpp:func:`I2CmicroSD::supports` tests for.
+   ``MICROSDEXP_CAP_RENAME``, ``MICROSDEXP_CAP_CRC32`` and the legacy shifted
+   ``MICROSDEXP_CAPB_EXFAT``. Bits beginning ``CAP`` are wire commands;
+   ``CAPB`` bits describe algorithms and modes and carry the ``1 << (16 + N)``
+   shift for the legacy :cpp:func:`I2CmicroSD::supports` helper. New code uses
+   the typed ``CapABit`` / ``CapBBit`` enumerations with
+   :cpp:func:`I2CmicroSD::supportsA` and :cpp:func:`I2CmicroSD::supportsB`.
 
 .. cpp:function:: bool I2CmicroSD::capabilities(Capabilities *out)
 
@@ -138,8 +140,25 @@ Capability discovery
 
 .. cpp:function:: bool I2CmicroSD::supports(uint32_t featureBit) const
 
-   Answer from the cached frame. Safe on modules without the frame (returns
+   Legacy mask helper answering from the cached frame. Masks below ``1 << 16``
+   test bitmap A; masks at or above ``1 << 16`` test bitmap B shifted down by
+   16 (the ``MICROSDEXP_CAPB_*`` constants carry that offset). It cannot
+   address bitmap A bits 16..31. Safe on modules without the frame (returns
    ``false``).
+
+.. cpp:function:: bool I2CmicroSD::supportsA(CapABit bit) const
+.. cpp:function:: bool I2CmicroSD::supportsB(CapBBit bit) const
+
+   Test one bitmap bit with its wire bit number. ``CapABit`` names bitmap A
+   bits 16..31 (``CARD_PRESENT``, ``FILE_CRC32_BEGIN``, ``FILE_CRC32_RESULT``,
+   ``COPY_PROGRESS``); ``CapBBit`` names bitmap B bits (``PKT_CRC16``,
+   ``FILE_CRC32``, ``BLOCK_MODE_PERSIST``, ``BLOCK_ERASE_IOCTL``,
+   ``UTF8_NAMES``, ``TWO_OPEN_FILES``, ``EXFAT``, ``NEO_LOOP``). The scoped
+   enumerations reject wrong pairings at compile time: a ``CapBBit`` value
+   cannot reach ``supports()`` or ``supportsA()``, and a shifted
+   ``MICROSDEXP_CAPB_*`` mask cannot reach ``supportsB()``. For example,
+   ``supportsB(CapBBit::EXFAT)`` tests bitmap B bit 8. Safe on modules without
+   the frame (returns ``false``).
 
 .. cpp:function:: const char *I2CmicroSD::pinSlotName(uint8_t slot) const
 .. cpp:function:: const char *I2CmicroSD::pinName(uint8_t pin) const

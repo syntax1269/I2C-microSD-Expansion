@@ -6,7 +6,7 @@
     "arduino": {
       "directory": "Arduino",
       "repository": "syntax1269/I2C-microSD-Expansion_Arduino",
-      "version": "0.1.67",
+      "version": "0.1.68",
       "language": "C++",
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v"
@@ -14,7 +14,7 @@
     "circuitpython": {
       "directory": "CircuitPython",
       "repository": "syntax1269/I2C_microSD_Expansion_CircuitPython",
-      "version": "1.0.24",
+      "version": "1.0.25",
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
@@ -23,7 +23,7 @@
     "qwiic_py": {
       "directory": "qwiic_Py",
       "repository": "syntax1269/I2C_microSD_Expansion_Qwiic_Py",
-      "version": "1.0.25",
+      "version": "1.0.26",
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",
@@ -32,7 +32,7 @@
     "micropython": {
       "directory": "MicroPython",
       "repository": "syntax1269/I2C_microSD_Expansion_MicroPython",
-      "version": "1.0.13",
+      "version": "1.0.14",
       "language": "Python",
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v"
@@ -40,7 +40,7 @@
     "esp_idf": {
       "directory": "ESP-IDF",
       "repository": "syntax1269/I2C_microSD_Expansion_ESP-IDF",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "language": "C++",
       "channel": "ESP Component Registry",
       "tag_prefix": "ports/ESP-IDF/v"
@@ -48,7 +48,7 @@
     "zephyr": {
       "directory": "Zephyr",
       "repository": "syntax1269/I2C_microSD_Expansion_Zephyr",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "language": "C",
       "channel": "Zephyr module",
       "tag_prefix": "ports/Zephyr/v"
@@ -56,7 +56,7 @@
     "esphome": {
       "directory": "ESPHome",
       "repository": "syntax1269/I2C-microSD-Expansion_ESPHome",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "language": "C++",
       "channel": "ESPHome external component",
       "tag_prefix": "ports/ESPHome/v"

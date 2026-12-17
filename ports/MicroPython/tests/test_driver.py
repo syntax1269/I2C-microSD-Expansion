@@ -97,6 +97,17 @@ def test_capabilities_parsing():
     assert caps.pin_valid_modes == (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
 
 
+def test_supports_b_uses_wire_bits():
+    class _Caps(object):
+        features_b = (1 << 8) | (1 << 24)
+
+    sd = I2CmicroSD(_SeekBus())
+    sd._caps = _Caps()
+    sd._caps_ok = True
+    assert sd.supports_b(1 << 8) is True
+    assert sd.supports_b(1 << 24) is False
+
+
 def test_capabilities_pin_metadata_and_fallback():
     six = build_frame(pin_count=6, pin_name_scheme=1,
                       pin_masks=(0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))

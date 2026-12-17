@@ -521,8 +521,8 @@ bool I2CmicroSD::supportsA(CapABit bit) const {
   return _capsOk && ((_caps.featuresA & static_cast<uint32_t>(bit)) != 0);
 }
 
-bool I2CmicroSD::supportsB(uint32_t bitMask) const {
-  return _capsOk && (bitMask < 0x10000UL) && ((_caps.featuresB & bitMask) != 0);
+bool I2CmicroSD::supportsB(CapBBit bit) const {
+  return _capsOk && ((_caps.featuresB & static_cast<uint32_t>(bit)) != 0);
 }
 
 static uint8_t logicalPinSlot(uint8_t pin) {

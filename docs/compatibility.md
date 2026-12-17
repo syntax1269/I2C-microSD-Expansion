@@ -15,13 +15,13 @@ tier:
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.67 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.24 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.25 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.13 | Python package |
-| ESP-IDF | C++ | 0.1.9 | ESP Component Registry |
-| Zephyr | C | 1.0.9 | Zephyr module |
-| ESPHome | C++ | 0.1.5 | ESPHome external component |
+| Arduino | C++ | 0.1.68 | Arduino Library Manager |
+| CircuitPython | Python | 1.0.25 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.26 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.14 | Python package |
+| ESP-IDF | C++ | 0.1.10 | ESP Component Registry |
+| Zephyr | C | 1.0.10 | Zephyr module |
+| ESPHome | C++ | 0.1.6 | ESPHome external component |
 
 ## Protocol
 
@@ -43,8 +43,19 @@ the feature tier listed above. See the
 The module reads and writes FAT12, FAT16, FAT32 and exFAT; `CARD_INFO.fat_type`
 reports `64` for exFAT. `FORMAT` mode `0` selects FAT16/FAT32 on cards up to
 32 GiB and exFAT above 32 GiB; mode `1` forces FAT; mode `2` forces exFAT.
-Mode `2` needs firmware with the exFAT capability bit (bitmap B bit 24) and a
+Mode `2` needs firmware with the exFAT capability bit (bitmap B bit 8) and a
 card of at least 512 MiB. All format modes destroy the card contents.
+
+## Capability bits
+
+Capability bit numbers on this page and in the protocol reference are wire bit
+numbers: bitmap A bit N is `1 << N` in `features_a`, and bitmap B bit N is
+`1 << N` in `features_b`. The C++ ports (Arduino, ESP-IDF) expose typed
+`CapABit` and `CapBBit` enumerations with `supportsA()` and `supportsB()`; the
+Zephyr and Python ports expose `supports_a`/`supports_b` helpers with the same
+wire numbering. The legacy `supports()` mask mapping for Arduino, ESP-IDF and
+Zephyr is stated once in the
+[protocol reference](Protocol-Reference.md#capabilities-0x45).
 
 ## Expansion-pin capabilities
 
@@ -104,7 +115,7 @@ name and a long name at once, and a component is limited to the module's reporte
 `max_name_bytes` (protocol reference §9.1–§9.2).
 
 The module's FAT layer is byte-ASCII, so host and module do not agree on the full
-character set while `UTF8_NAMES` (bitmap B, bit 22) is clear — which is the case
+character set while `UTF8_NAMES` (bitmap B bit 6) is clear — which is the case
 for every firmware shipping today, v18.12.81 and v19.9.2 included. (Frames from
 v18.12.80 and earlier *set* the bit while refusing the path; that defect is fixed
 in v18.12.81 and later, so never infer UTF-8 support from an older frame:
@@ -120,7 +131,8 @@ the refusal as a failed open (`OPEN_FAIL` or the port's equivalent). Two
 consequences: names the module creates are always ASCII, and a card written by a
 phone or a desktop can hold entries the module cannot open until the firmware
 sets the bit. The bit is reserved for that change — the module firmware is the
-intended carrier — so test it with `supports()` instead of assuming it from the
+intended carrier — so test bitmap B bit 6 (`supportsB(CapBBit::UTF8_NAMES)` or
+`supports_b(1 << 6)`) instead of assuming it from the
 module model.
 
 ## Root directory limit

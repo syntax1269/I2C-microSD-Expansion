@@ -123,14 +123,18 @@ struct FeatureBit {
   const char *name;
 };
 
+// Masks use the wire bit number within each bitmap (bit N is 1u << N in
+// features_a or features_b); no 1<<16 shift here.
 const FeatureBit kFeatureBits[] = {
     {1u << 0, false, "rename"},          {1u << 1, false, "atomic_replace"},
     {1u << 2, false, "seek"},            {1u << 3, false, "tell"},
     {1u << 4, false, "crc16"},           {1u << 24, false, "card_present"},
     {1u << 25, false, "crc32"},          {1u << 27, false, "copy_progress"},
-    {1u << 16, true, "packet_crc16"},    {1u << 17, true, "file_crc32"},
-    {1u << 22, true, "utf8_names"},      {1u << 23, true, "two_open_files"},
-    {1u << 24, true, "exfat"},           {1u << 26, true, "neo_loop"},
+    {1u << 0, true, "packet_crc16"},     {1u << 1, true, "file_crc32"},
+    {1u << 4, true, "block_mode_persist"},
+    {1u << 5, true, "block_erase_ioctl"},
+    {1u << 6, true, "utf8_names"},       {1u << 7, true, "two_open_files"},
+    {1u << 8, true, "exfat"},            {1u << 10, true, "neo_loop"},
 };
 
 }  // namespace

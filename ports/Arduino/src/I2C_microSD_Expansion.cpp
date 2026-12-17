@@ -424,8 +424,8 @@ bool I2CmicroSD::supportsA(CapABit bit) const {
   return _capsOk && ((_caps.featuresA & static_cast<uint32_t>(bit)) != 0);
 }
 
-bool I2CmicroSD::supportsB(uint32_t bitMask) const {
-  return _capsOk && (bitMask < 0x10000UL) && ((_caps.featuresB & bitMask) != 0);
+bool I2CmicroSD::supportsB(CapBBit bit) const {
+  return _capsOk && ((_caps.featuresB & static_cast<uint32_t>(bit)) != 0);
 }
 
 // Map a logical pin ID to its wire slot (0..5) in PIN_MODE_READ and

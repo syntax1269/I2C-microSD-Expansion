@@ -5,6 +5,19 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.68] - 2026-12-17
+
+### Added
+
+- **Typed bitmap-B bits: `CapBBit` and `supportsB(CapBBit)`.** Bitmap B uses
+  wire bit numbers (`EXFAT` = bit 8, `BLOCK_MODE_PERSIST` = bit 4,
+  `NEO_LOOP` = bit 10). `supportsB()` now takes `CapBBit`, so a legacy shifted
+  `MICROSDEXP_CAPB_*` mask or a `CapABit` value fails to compile. The legacy
+  shifted masks remain for `supports()`, whose mapping is stated once in the
+  protocol reference next to the wire-numbered tables.
+- **`MICROSDEXP_CAPB_BLOCK_MODE_PERSIST` and
+  `MICROSDEXP_CAPB_BLOCK_ERASE_IOCTL`** legacy `supports()` masks.
+
 ## [0.1.67] - 2026-12-17
 
 ### Fixed

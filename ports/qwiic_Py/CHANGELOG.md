@@ -2,6 +2,15 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.26] - 2026-12-17
+
+### Fixed
+
+- **`supports_b()` rejects shifted masks.** Bitmap-B wire masks at or above
+  `1 << 16` now return `False`, so a shifted `supports()` mask cannot silently
+  test a reserved bitmap-B bit. The docstrings and API table state bitmap B
+  wire numbering (`supports_b(1 << 8)` is exFAT).
+
 ## [1.0.25] - 2026-12-17
 
 ### Added
