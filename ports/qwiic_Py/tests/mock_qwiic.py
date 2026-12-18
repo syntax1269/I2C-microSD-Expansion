@@ -64,6 +64,8 @@ class MockMicroSDExp(object):
         self._size64_override = None
         self.read_primes = 0
         self._tell_read_len = None
+        self.hold_ops = False
+        self._held = None
         self._size64_read_len = None
         self._op_done = 0
         self._state = protocol.MICROSDEXP_ST_IDLE
@@ -124,6 +126,10 @@ class MockMicroSDExp(object):
         return p
 
     def _bump(self, result=None):
+        if self.hold_ops:
+            self._held = result
+            self._error = protocol.MICROSDEXP_ERR_NONE
+            return
         self._error = protocol.MICROSDEXP_ERR_NONE
         self._op_done = (self._op_done + 1) & 0xFF
         # completeOp() latches ST_COMPLETE and failOp() ST_ERROR; read and
@@ -137,6 +143,12 @@ class MockMicroSDExp(object):
         if result is not None:
             self._pending_result = result
             self._committed = result
+
+    def release_held(self):
+        self.hold_ops = False
+        held = self._held
+        self._held = None
+        self._bump(held)
 
     def set_pin_layout(self, pin_count, pin_name_scheme, pin_valid_modes):
         """Set CAPABILITIES pin count, name scheme and six valid-mode masks."""

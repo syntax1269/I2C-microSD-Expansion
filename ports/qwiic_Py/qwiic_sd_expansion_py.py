@@ -74,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.27"
+__version__ = "1.0.28"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -1464,6 +1464,9 @@ class QwiicSDExpansion(object):
         """
         if not self._guard_file_mode():
             return (MICROSDEXP_ERR_INVALID, 0)
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
+            return (104, 0)   # local refusal: async operation pending
         done_before = self._op_done_before()
         if done_before is None:
             return (102, 0)   # STATUS pre-read failed: no baseline, no submission
@@ -1574,6 +1577,9 @@ class QwiicSDExpansion(object):
         (True, 0), the same convention as `0x05`.
         """
         if not self._guard_file_mode():
+            return (False, 0)
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
             return (False, 0)
         if not self.valid_path(path):
             return (False, 0)
@@ -2165,6 +2171,9 @@ class QwiicSDExpansion(object):
         :rtype: list
         """
         if not self._guard_file_mode():
+            return []
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
             return []
         if not self.valid_path(path) or max_entries == 0:
             return []

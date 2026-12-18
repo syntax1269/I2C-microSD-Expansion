@@ -1667,6 +1667,35 @@ class TestAsyncStateConsistency(unittest.TestCase):
         self.assertEqual(dev.file_size_checked("L.TXT"), (False, 0))
         self.assertEqual(dev.exists_checked("L.TXT"), (False, False))
 
+    def test_pending_async_refuses_legacy_queries(self):
+        """While an async op is pending, legacy queries refuse locally."""
+        from qwiic_sd_expansion_py import AsyncOp, ASYNC_BUSY
+        dev, bus = make_device()
+        bus.microSDexp._files["PRE.TXT"] = bytearray(b"x")
+        self.assertTrue(dev.begin())
+        bus.microSDexp.hold_ops = True
+        op = AsyncOp()
+        self.assertTrue(dev.begin_open_write("PENDING.TXT", op))
+        self.assertEqual(dev.poll_op(op), ASYNC_BUSY)
+        before = bus.microSDexp.transactions
+        wrong = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        self.assertEqual(dev.exists_checked("PRE.TXT"), (False, False))
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.is_directory_checked("PRE.TXT"), (False, False))
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size_checked("PRE.TXT"), (False, 0))
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size64_checked("PRE.TXT"), (False, 0))
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.list_dir("/"), [])
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertTrue(dev._async_pending)
+        bus.microSDexp.release_held()
+        self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
+        self.assertEqual(dev.exists_checked("PRE.TXT"), (True, True))
+        self.assertTrue(dev.close())
+
 
 class TestSeekTell(unittest.TestCase):
     """SEEK/TELL/OPEN_RDWR/FILE_SIZE64 and lazy read priming (firmware v19.12+)."""

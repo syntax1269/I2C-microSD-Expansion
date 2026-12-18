@@ -259,7 +259,9 @@ submit a command without waiting;
 and returns ``ASYNC_BUSY``, ``ASYNC_OK`` or a module error. ``write_now`` and
 ``read_now`` move only what fits right now (zero or empty means "try again"),
 and ``committed_bytes`` reports the commit counter. Only one operation may be
-pending at a time, and the blocking API is unchanged.
+pending at a time. While an async operation is pending, synchronous queries and
+``list_dir()`` are refused locally with ``INVALID`` and send no bus traffic. The
+blocking API is unchanged.
 
 Building these docs locally
 ---------------------------
