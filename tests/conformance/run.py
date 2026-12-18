@@ -4,7 +4,7 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's existing desktop mock through the same seven
+One runner drives each port's existing desktop mock through the same eight
 scenarios:
 
 1. failed pre-read        - a failed STATUS read must never baseline on 0
@@ -16,13 +16,15 @@ scenarios:
 7. async token latch      - a finished token answers the same on every poll and
                             reads no second frame; a failed STATUS read leaves
                             the operation pending, not complete
+8. pending query refusal  - a query during a held async op refuses locally and
+                            sends no transaction
 
 The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
 their own native suites, not this runner, are their gate. They are shown as
 ``native`` in the matrix and are never counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
-Exit status: 0 when all 21 mock-driven cells pass, 1 otherwise.
+Exit status: 0 when all 24 mock-driven cells pass, 1 otherwise.
 """
 
 import importlib
@@ -167,6 +169,18 @@ def m_token_latch():
     m.test_poll_op_status_read_failure_keeps_op_pending()
 
 
+def cp_pending_query():
+    cp.test_pending_async_refuses_legacy_queries()
+
+
+def q_pending_query():
+    _q("TestAsyncStateConsistency", "test_pending_async_refuses_legacy_queries")
+
+
+def m_pending_query():
+    m.test_pending_async_refuses_legacy_queries()
+
+
 SCENARIOS = (
     ("failed pre-read", cp_failed_preread, q_failed_preread, m_failed_preread),
     ("prime NACK", cp_prime_nack, q_prime_nack, m_prime_nack),
@@ -175,6 +189,7 @@ SCENARIOS = (
     ("decoy device", cp_decoy, q_decoy, m_decoy),
     ("absent file", cp_absent, q_absent, m_absent),
     ("async token latch", cp_token_latch, q_token_latch, m_token_latch),
+    ("pending query refusal", cp_pending_query, q_pending_query, m_pending_query),
 )
 
 

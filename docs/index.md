@@ -1,20 +1,20 @@
-# IÂ²C microSD Expansion
+# I²C microSD Expansion
 
-**Dedicated microSD storage and peripheral expansion over a plain IÂ²C bus.**
+**Dedicated microSD storage and peripheral expansion over a plain I²C bus.**
 
-The IÂ²C microSD Expansion is a storage and I/O module for microcontrollers and
+The I²C microSD Expansion is a storage and I/O module for microcontrollers and
 single-board computers. Two signal wires carry everything: FAT16, FAT32 and exFAT file storage, up
 to six extra pins and a module-side bit-bang engine. The module owns the SD card,
 the filesystem, the SPI timing and the LED-strip timing, so the host firmware
 carries none of it.
 
-**One hardware platform. One IÂ²C protocol. Seven software implementations.**
+**One hardware platform. One I²C protocol. Seven software implementations.**
 
 Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome
 each have a library written for that ecosystem's conventions. All seven speak
 the same wire protocol, revision 2, to the same module.
 
-**Where to buy:** the assembled [IÂ²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 
 ## What the module gives you
 
