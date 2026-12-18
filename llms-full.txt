@@ -1,0 +1,1401 @@
+# I2C microSD Expansion — Full Technical Reference
+
+> Self-contained single-file reference for host integration across all seven ports. It covers hardware, the revision-2 wire protocol, the complete public API of every port, a minimal example per port and guardrails. No additional pages are needed to write integration code.
+
+- **Wire protocol revision:** 2
+- **Default I²C address:** `0x6E` (7-bit); re-addressable range `0x6A`–`0x6F` (command `0x16`)
+- **Bus speeds:** 100 kHz, 400 kHz, 1 MHz
+- **Host libraries:** Arduino (C++), CircuitPython (Python), Qwiic Python (Python), MicroPython (Python), ESP-IDF (C++), Zephyr (C), ESPHome (C++ external component)
+- **Primary sources:** `protocol/Protocol-Reference.md`, `docs/compatibility.md`, `protocol/conformance.md`, port headers/modules under `ports/`, `ports.json`
+- **Companion index:** `llms.txt`; both files are served at the documentation site root.
+
+## Contents
+
+1. [Hardware & Electrical Specifications](#1-hardware--electrical-specifications)
+2. [Wire Protocol Reference (Revision 2)](#2-wire-protocol-reference-revision-2)
+3. [Complete API Reference & Minimal Examples for All 7 Ports](#3-complete-api-reference--minimal-examples-for-all-7-ports)
+4. [Common Pitfalls & Guardrails](#4-common-pitfalls--guardrails)
+
+---
+
+## 1. Hardware & Electrical Specifications
+
+### 1.1 Power, logic and wiring
+
+| Property | Value |
+|---|---|
+| Connections | SDA → SDA, SCL → SCL, GND → GND, VCC → **3.3 V or 5 V (one only)** |
+| Power | 3.3 V **or** 5 V — never connect both supplies. Card writes draw short current peaks, so keep the supply lead short and decoupled. |
+| I²C logic levels | 3.3 V and 5 V tolerant on SDA/SCL (on-module level shifting); no external level shifter on the bus |
+| Expansion-pin logic | 3.3 V logic. A 5 V WS2812B strip needs a level shifter on its data input. |
+| Pull-ups | 3.3 kΩ fitted on the module (sized for 1 MHz Fm+). If the host already has pull-ups, cut the underside `CT1`/`CT2` traces to remove the module's. Do not stack too many pull-ups. |
+| I²C addressing | 7-bit, standard I²C; default `0x6E`, re-addressable to `0x6A`–`0x6F` |
+| Bus speeds | 100 kHz (Sm), 400 kHz (Fm), 1 MHz (Fm+); the clock belongs to the host controller and host libraries never change it on their own |
+| Transaction style | One command per transaction; the module is a single-master peripheral and never clocks the bus on its own |
+| Clock stretching | Standard I²C clock stretching: SCL held low only for the few microseconds needed to copy a byte into RAM or stage a response — typically well under ~10 µs per byte. Any compliant master must support it. |
+
+### 1.2 I²C address, discovery and persistence
+
+- Default address: `0x6E`. `I2C_SET_ADDR` (`0x16`) takes 1 byte `0x6A`–`0x6F` and the module applies the new address from STOP.
+- `SAVEEEPROM` (`0x1A`, no payload) persists the configured pin modes **and** the I²C address to module EEPROM. It is explicit-only: host libraries never write EEPROM on a pin-mode change or on their own.
+- Discovery in host libraries:
+  - Arduino, CircuitPython, Qwiic Python and MicroPython `begin()` probe the bound address first, then the `0x6A`–`0x6F` range, and adopt a candidate only when it answers plausibly. Qwiic Python scans in the order `0x6E, 0x6A, 0x6B, 0x6C, 0x6D, 0x6F`.
+  - ESP-IDF `begin()` probes the requested address, then `0x6A`–`0x6F`, validating a revision-2 STATUS frame and a `v<digit>` banner token.
+  - ESPHome scans `0x6A`–`0x6F` at start-up and accepts only a revision-2 STATUS frame plus a plausible identification banner naming the product.
+  - Zephyr uses the devicetree `reg` address only; there is no address scan.
+- Re-addressing helpers:
+  - Qwiic Python `change_address(address)` sends `0x16` and updates the object address; `set_address(address)` only rebinds the object (no bus traffic).
+  - ESPHome `change_address(new_address)` sends `0x16`, proves the module answers at the new address, and saves it with `0x1A`.
+  - CircuitPython and MicroPython `set_address(addr)` only rebind the host object (no bus traffic); MicroPython `change_address(addr)` is an alias of `set_address` and sends no command. CircuitPython `raw_write(0x16, bytes([addr]))` sends the command directly.
+  - Arduino, ESP-IDF and Zephyr do not wrap `0x16`.
+
+### 1.3 Raspberry Pi 1–4 / CM1–CM4 clock-stretching workaround
+
+The Broadcom BSC I²C block in BCM2835 / BCM2836 / BCM2837 / BCM2711 has a silicon bug in hardware clock-stretching handling. A stretching slave such as this module can see short reads, spurious NACKs or timeouts on Raspberry Pi 1, 2, 3, 4 and matching Compute Modules, even though it works on other controllers.
+
+- **Pi 5 / CM5:** no workaround needed; the RP1 southbridge uses Synopsys DesignWare I²C controllers.
+- **Pi 1–4 / CM1–CM4:** add this line to `/boot/config.txt` (Raspberry Pi OS Bookworm and later: `/boot/firmware/config.txt`) and reboot:
+
+  ```ini
+  dtoverlay=i2c-gpio
+  ```
+
+  `i2c-gpio` is a software bit-banged bus and is not affected by the bug. It uses BCM GPIO 2 (SDA) and GPIO 3 (SCL) by default. If the hardware bus is also enabled, either disable it with `dtparam=i2c_arm=off` or move the software bus to other pins. Re-scan with `i2cdetect` and point code at the new `/dev/i2c-N` device.
+
+### 1.4 Expansion pins: modes, layouts and valid-mode masks
+
+Pin modes (`SET_MODE` payload, `PIN_MODE_READ` reply byte):
+
+| Value | Mode | Notes |
+|---|---|---|
+| `0` | `DIGITAL_OUTPUT` | Digital output; control byte 0 = low, nonzero = high |
+| `1` | `PWM_OUTPUT` | Control byte is duty 0..255 (0 = off, 255 = full). On three-pin PB3 mode 1 is a threshold output: duty 0–127 low, 128–255 high. |
+| `2` | `DIGITAL_INPUT` | Digital input |
+| `3` | `INPUT_PULLUP` | Digital input with pull-up |
+| `4` | `ANALOG_INPUT` | Analog input mode; ADC **read** commands exist only for PA5 (`0x18`) and PA4 (`0x34`) |
+| `0xFF` | absent / invalid | Returned by `PIN_MODE_READ` for a pin not present on the board |
+
+Logical pin IDs: `PA0 = 0`, `PA1 = 1`, ID `2` = PB2 (three-pin) or PA6 (six-pin), ID `3` = PB3 (three-pin) or PA7 (six-pin), `PA4 = 4`, `PA5 = 5`; ID `7` is reserved.
+
+`CAPABILITIES` byte 23 `pin_name_scheme` selects the labels for the six wire slots in `PIN_MODE_READ` order:
+
+| Scheme | Wire slots 0..5 |
+|---|---|
+| `0` | PA5, PB2, PB3, PA0, PA1, PA4 |
+| `1` | PA5, PA6, PA7, PA0, PA1, PA4 |
+| 2..255 | reserved; treat as scheme `0` |
+
+Each `pin_valid_modes[i]` byte (CAPABILITIES bytes 24–29) is a valid-mode bitmask: bit 0 = digital output, bit 1 = PWM, bit 2 = digital input, bit 3 = input pull-up, bit 4 = analog input; bits 5–7 reserved (read 0); `0x00` = absent. Slots at or above `expansion_pin_count` are absent.
+
+| Mask | Valid modes |
+|---|---|
+| `0x1F` | all five modes |
+| `0x1D` | digital output, digital input, input pull-up, analog input — **no PWM** |
+| `0x0F` | digital output, PWM output, digital input, input pull-up — **no analog input** |
+| `0x0D` | digital output, digital input, input pull-up — digital only |
+| `0x00` | absent / none |
+
+Authoritative board tables:
+
+| Wire slot | `PIN_MODE_READ` byte | Logical ID | Three-pin pin | Six-pin pin | Three-pin mask | Six-pin mask | Capabilities |
+|---|---|---|---|---|---|---|---|
+| 0 | 0 | 5 | PA5 | PA5 | `0x1F` | `0x1F` | all five modes; PWM; ADC read `0x18` (12-bit); bit-bang/WS2812B data pin |
+| 1 | 1 | 2 | PB2 | PA6 | `0x0F` | `0x1D` | three-pin: digital + PWM + bit-bang data pin; six-pin: digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
+| 2 | 2 | 3 | PB3 | PA7 | `0x0F` | `0x1D` | three-pin: digital + threshold-only PWM (0–127 low, 128–255 high) + bit-bang data pin; six-pin: digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
+| 3 | 3 | 0 | absent | PA0 | `0x00` | `0x0D` | six-pin: digital output, digital input, input pull-up only |
+| 4 | 4 | 1 | absent | PA1 | `0x00` | `0x0F` | six-pin: digital output, PWM, digital input, input pull-up; no analog input |
+| 5 | 5 | 4 | absent | PA4 | `0x00` | `0x1F` | six-pin: all five modes; PWM; ADC read `0x34` (12-bit); not a bit-bang data pin |
+
+Summary rules:
+
+- **PWM** (mode 1) is valid on: six-pin PA5, PA1, PA4; three-pin PA5, PB2, PB3 (PB3 threshold-only). PA6, PA7 and PA0 have no PWM.
+- **ADC read commands:** `ADC_READ_PA5` (`0x18`) and `ADC_READ_PA4` (`0x34`) only. `ADC_READ_PB3` (`0x19`) always returns `0xFF`. PA6/PA7 accept analog-input mode but have no ADC read command in this protocol. `adc_pin(pin)` / `adcPin(pin)` refuses pins other than PA5 and PA4; error sentinel is `0xFFFF`.
+- **WS2812B / bit-bang data pin:** `BITBANG_SET_MODE` accepts only IDs `5`, `2`, `3` (PA5, and PB2/PB3 or PA6/PA7). The pin must already be a digital output (`SET_MODE` mode `0`); `BITBANG_SET_MODE` selects the data pin but does not set direction.
+- **Fallback for older frames:** if all six `pin_valid_modes[]` bytes are zero, use the table for the frame's `expansion_pin_count`: 6 → scheme `1`, masks `1F 1D 1D 0D 0F 1F`; 3 → scheme `0`, masks `1F 0F 0F 00 00 00`. A frame with any non-zero mask is authoritative for all six slots.
+- **PIN_STATE_READ (`0x1C`)** returns a level bitmask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5.
+- **Persistence:** pin modes apply in RAM immediately; `SAVEEEPROM` (`0x1A`) / `savePINMode()` / `save_pin_mode()` / `save_config()` / `microsdexp_save_pin_modes()` is the only way to persist modes and address to EEPROM. Call it once when configuration is final.
+
+---
+
+## 2. Wire Protocol Reference (Revision 2)
+
+Everything in this section applies to all seven ports because the module speaks one protocol. Command bytes, offsets and bit numbers below are the wire contract.
+
+### 2.1 Transaction framing and bus rules
+
+Notation:
+
+```
+W addr [ cmd, payload... ]        write transaction (STOP at end)
+R addr [ cmd ] -> n bytes         write cmd, repeated START, read n bytes
+```
+
+- **Write transaction:** master writes the command byte plus payload, then STOPs. STOP publishes the write; the module copies the payload into RAM and begins work asynchronously. There is no separate "go" byte. A WRITE payload block is published by STOP.
+- **Read transaction:** master writes the command byte, issues a repeated START, then reads the response bytes. Streaming reads (STATUS, CARD_INFO, READ_FILE, READ, LIST_DIR, VERSION) are repeated or drained until the module reports completion.
+- **Bare commands:** `SAVEEEPROM` (`0x1A`), `REBOOT` (`0x2F`), `CLOSE_FLUSH` (`0x24`) and `BITBANG_CLEAR` (`0x2E`) take no payload (command byte + STOP).
+- **One command per transaction.** Multi-byte fields are **little-endian**, low byte first (e.g. size 1024 = `00 04 00 00`).
+- **Standard clock stretching** applies (see §1.1). A `FORMAT` is a long operation but does not hold SCL low for its duration — poll STATUS.
+
+### 2.2 Complete command table
+
+Unused / reserved command bytes: `0x0C`, `0x0D` are unused; `0x26`, `0x27`, `0x2A` are not defined in this reference; `0x52` is not implemented — do not send it. W = write payload, R = read response.
+
+**Legacy file family (simple, one-shot)**
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x01` | `FILENAME` | W | Filename bytes; STOP stores the path |
+| `0x02` | `WRITE_FILE` | W | Payload; create/overwrite, write, close in one operation |
+| `0x03` | `READ_FILE` | R | Opens the stored path and streams bytes via TX buffers |
+| `0x04` | `APPEND_FILE` | W | Payload; append, write, close in one operation |
+| `0x05` | `FILE_SIZE` | R | Size (4 B LE) latched in `STATUS.result` — deprecated; `0x3F` is authoritative |
+| `0x06` | `FILE_EXISTS` | R | `1` = exists, `0` = not found, in `STATUS.result` |
+| `0x07` | `IS_DIRECTORY` | R | `1` = directory, `0` = file, in `STATUS.result` |
+| `0x08` | `LIST_DIR` | R | Entry stream (see §2.6) |
+| `0x09` | `MAKE_DIR` | W | Create directory at the stored path |
+| `0x0A` | `REMOVE_DIR` | W | Remove empty directory at the stored path |
+| `0x0B` | `REMOVE_FILE` | W | Delete file at the stored path |
+| `0x0E` | `CLOCK` | R/W | W: 6 bytes `[year-2000, month, day, hour, minute, second]`, STOP applies; R: the same 6 bytes |
+| `0x0F` | `VERSION` | R | Three-line NUL-terminated banner in a fixed 112-byte buffer, no clock line |
+
+**Expansion pins and housekeeping**
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x10` | `PA5_SET_MODE` | W | 1 B mode (`0`–`4`) |
+| `0x11` | `PA5_CONTROL` | W | Control value: level (digital) or duty 0..255 (PWM) |
+| `0x12` | `PB2_SET_MODE` | W | 1 B mode for logical pin ID 2 (PB2 on three-pin, PA6 on six-pin) |
+| `0x13` | `PB2_CONTROL` | W | Control value for ID 2 |
+| `0x14` | `PB3_SET_MODE` | W | 1 B mode for logical pin ID 3 (PB3 on three-pin, PA7 on six-pin) |
+| `0x15` | `PB3_CONTROL` | W | Control value for ID 3 |
+| `0x16` | `I2C_SET_ADDR` | W | 1 B new address `0x6A`–`0x6F`; applies from STOP |
+| `0x17` | `TEMP_READ` | R | 2-byte integer Kelvin (LE), rounded to whole K |
+| `0x18` | `ADC_READ_PA5` | R | 12-bit ADC word |
+| `0x19` | `ADC_READ_PB3` | R | Always `0xFF` — no ADC read command for ID 3 |
+| `0x1A` | `SAVEEEPROM` | W | No payload; persist pin modes + I²C address to EEPROM |
+| `0x1B` | `MODULE_CLOCK` | R | 4-byte LE measured CPU frequency in Hz (e.g. `20000000`) |
+| `0x1C` | `PIN_STATE_READ` | R | Level mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
+| `0x1E` | `PIN_MODE_READ` | R | 6 bytes in wire order PA5, ID 2, ID 3, PA0, PA1, PA4; mode 0..4, `0xFF` = absent |
+| `0x1F` | `VOLUME_NAME` | R | 16-byte NUL-terminated FAT volume label (11 characters max; all-zero = no label) |
+| `0x45` | `CAPABILITIES` | R | 32-byte capability frame, CRC-16 at bytes 30–31 (see §2.5) |
+
+**Expansion pins (PA0, PA1, PA4 command pairs)**
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x32` | `PA0_SET_MODE` | W | 1 B mode |
+| `0x33` | `PA0_CONTROL` | W | 1 B level |
+| `0x34` | `ADC_READ_PA4` | R | 12-bit ADC word; `0xFFFF` on error |
+| `0x35` | `PA1_SET_MODE` | W | 1 B mode |
+| `0x36` | `PA1_CONTROL` | W | 1 B level / duty |
+| `0x37` | `PA4_SET_MODE` | W | 1 B mode |
+| `0x38` | `PA4_CONTROL` | W | 1 B level / duty |
+
+**Asynchronous streaming file API, positioning and system**
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x20` | `STATUS` | R | 12-byte status frame (see §2.3) |
+| `0x21` | `OPEN_WRITE` | W | Filename bytes; create/truncate, open for write |
+| `0x22` | `WRITE` | W | Payload block → module RX buffers |
+| `0x23` | `READ` | W / R | Write: request block; read: drain one TX chunk |
+| `0x24` | `CLOSE_FLUSH` | W | No payload; flush + close the open file |
+| `0x25` | `OPEN_READ` | W | Filename bytes; open for reading |
+| `0x28` | `FORMAT` | W | 1 B mode (`0` auto, `1` force FAT, `2` force exFAT) — destructive (see §2.7) |
+| `0x29` | `CARD_INFO` | R | 24-byte card/volume snapshot (see §2.8) |
+| `0x2F` | `REBOOT` | W | No payload; reboot the module |
+| `0x39` | `CARD_PRESENT` | R | 1 byte: `1` while a card is inserted, `0` otherwise |
+| `0x3C` | `SEEK` | W | 9 B: `offset` (8 B LE) + `origin` (1 B, must be `0` = start); STOP enqueues the seek |
+| `0x3D` | `TELL` | R | 8 B LE cursor position |
+| `0x3E` | `OPEN_RDWR` | W | Filename bytes; open read/write without truncating, resume same-path cursor |
+| `0x3F` | `FILE_SIZE64` | W / R | Filename bytes; STOP enqueues the query, then read 8 B LE size |
+
+**Bit-bang engine**
+
+| Cmd | Name | Dir | Payload |
+|---|---|---|---|
+| `0x2B` | `BITBANG_SET_MODE` | W | 1 B pin ID: PA5 = `5`, ID 2 = `2`, ID 3 = `3` |
+| `0x2C` | `BITBANG_BUFFER` | W | `[offL, offH, len, ...data]` into the 256 B workspace |
+| `0x2D` | `BITBANG_EXECUTE` | W | 1 B profile: `1` = NeoPixel, `2` = script (`3` = NeoPixel loop is advertised by capability B10 `NEO_LOOP`) |
+| `0x2E` | `BITBANG_CLEAR` | W | No payload; zero workspace + length mark |
+
+**Raw block mode (firmware v19.11+)**
+
+| Cmd | Name | Dir | Payload / response |
+|---|---|---|---|
+| `0x50` | `RAW_READ_SECTOR` | W | 4 B LE LBA; read 512 B through the existing `READ` (`0x23`) drain |
+| `0x51` | `RAW_WRITE_SECTOR` | W | One 516 B transaction: `[4 B LE LBA + 512 B data]` |
+| `0x53` | `BLOCK_MODE` | W | 1 B target: `0` = file mode, `1` = raw block mode |
+
+### 2.3 STATUS frame and the completion algorithm
+
+`R addr [0x20] -> 12 bytes`, little-endian multi-byte fields:
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 1 | `rev` | Protocol revision (`2` for revision 2) |
+| 1 | 1 | `state` | One of the values below |
+| 2 | 1 | `opDone` | Sequence number of the last completed operation (8-bit, wraps) |
+| 3 | 1 | `error` | One of the module error values below |
+| 4 | 2 | `rxFree` | Free bytes in the RX buffer (LE) |
+| 6 | 2 | `txAvail` | Staged bytes waiting in the TX buffer (LE) |
+| 8 | 4 | `result` | Latched result (LE); sticky until the next operation starts |
+
+`state` values:
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `IDLE` | No active storage operation |
+| 1 | `ACCEPTED` | Request/payload safely copied into RAM |
+| 2 | `BUSY_RX` | RX buffers occupied, being consumed |
+| 3 | `BUSY_SD` | Module is servicing the SD card / SPI |
+| 4 | `TX_READY` | Response bytes staged for the master |
+| 5 | `COMPLETE` | Last operation finished successfully |
+| 6 | `ERROR` | Last operation failed (see `error`) |
+| 7 | `OVERFLOW` | RX buffering exceeded; accepted bytes preserved |
+
+`error` values (module STATUS field):
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `NONE` | No error |
+| 1 | `NO_FILE` | Read/write with no file open |
+| 2 | `OPEN` | OPEN failed (invalid path) |
+| 3 | `CARD` | Filesystem/card failure |
+| 4 | `QUEUE` | Request queue full; request rejected |
+| 5 | `INVALID` | Malformed request |
+| 6 | `OVERFLOW` | RX buffers full; bytes were NACKed |
+
+Completion rules (the whole algorithm):
+
+1. **ACK ≠ committed.** An ACK on a write means "copied into RAM". Before submitting an operation, read `STATUS` and remember `opDone`. Poll STATUS until `opDone` advances; only then did the operation finish. Check `state == ERROR` and `error`.
+2. **`result` is a sticky latch.** Queries (`FILE_SIZE`, `FILE_EXISTS`, `IS_DIRECTORY`) and the write-commit counter report through `STATUS.result`. Read it after the op completes; it holds until the next operation starts. For a write, `result` is the cumulative byte count committed to the card — wait until `result >= baseline + bytes_written`.
+3. Queries with an open session (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`) are legal while a file is open and leave the session, cursor and read stream unchanged, but they replace the sticky `STATUS.result` latch. Do not use write-progress polling (`result >= baseline + bytes`) after a query until a queued operation such as `CLOSE_FLUSH` clears the latch. A size query of a file open for writing reports its last closed size (0 for a new file) until `CLOSE_FLUSH`.
+4. `sync()` waits for committed bytes without closing; `close()` sends `CLOSE_FLUSH` and waits for completion. Idle auto-close flushes and closes a file after five seconds of I²C silence. `close()` and `sync()` are committed-data barriers, not power-failure transaction guarantees.
+
+### 2.4 Error codes and NACK mapping
+
+Host-library error enum (same numbering in every port: Arduino `MicroSDExpError`, CircuitPython/MicroPython/Qwiic `MicroSDExpError`, ESP-IDF `MicroSDExpError`, Zephyr `enum microsdexp_error`; ESPHome uses `ERR_*` where defined):
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `OK` | No error |
+| 1 | `NO_MODULE` | Module did not answer on I²C |
+| 2 | `NO_FILE` | No file open for read/write |
+| 3 | `OPEN_FAIL` | File open rejected |
+| 4 | `CARD_ERR` | SD card or filesystem error |
+| 5 | `QUEUE_FULL` | Module request queue full |
+| 6 | `INVALID` | Invalid argument / malformed request |
+| 7 | `OVERFLOW` | Module RX buffers full |
+| 8 | `TIMEOUT` | Host-side operation deadline expired |
+| 9 | `NO_CARD` | No card inserted |
+| 10 | `UNSUPPORTED` | Module/firmware does not implement the command or capability |
+| 11 | `WRONG_MODE` | Cached storage mode does not permit this operation (raw vs file) |
+
+Mapping and NACK behaviour:
+
+- Module `STATUS.error` codes map to host errors as: 1 `NO_FILE` → `NO_FILE` (2); 2 `OPEN` → `OPEN_FAIL` (3); 3 `CARD` → `CARD_ERR` (4); 4 `QUEUE` → `QUEUE_FULL` (5); 5 `INVALID` → `INVALID` (6); 6 `OVERFLOW` → `OVERFLOW` (7).
+- Address NACK → `NO_MODULE` (1). Data/command NACK → `INVALID` (6) (Arduino `normalizeWire`). `TIMEOUT` (8), `NO_CARD` (9), `UNSUPPORTED` (10) and `WRONG_MODE` (11) are host-side classifications.
+- A NACK on the `CAPABILITIES` command is non-fatal during `begin()`: older firmware predates the frame, so `begin()` still succeeds and ports fall back to baseline behaviour (`capabilities()` reports unavailable/`UNSUPPORTED`).
+- Features added after the baseline (positioning, 64-bit size, raw block) are NACKed by older firmware at the command byte; host libraries gate them on the capability bits and report `UNSUPPORTED` when the bit is clear, or the module error when the command is refused.
+- In raw block mode, file/directory/query/format/positioning commands are NACKed at the command byte; CircuitPython, MicroPython and Qwiic Python refuse them locally with `WRONG_MODE` (11) before bus traffic, and Arduino, ESP-IDF, Zephyr and ESPHome refuse them locally with `WRONG_MODE` (11) when the cached capability frame reports raw mode. Raw commands in file mode are NACKed by the module and refused locally with `WRONG_MODE`/`UNSUPPORTED` by the Python ports.
+- Error state helpers: `lastError()` / `last_error` reports the most recent call; `stickyError()` / `sticky_error` keeps the first failure since `clearError()` / `clear_error()`; `lastCallOk()` / `last_ok()` tests the latest call. ESPHome exposes `last_error()` (protocol error code 0–6, plus `11` for wrong mode) replaced by later traffic — check it immediately after a failed call.
+
+### 2.5 CAPABILITIES frame (`0x45`)
+
+`R addr [0x45] -> 32 bytes`. The frame describes what the firmware implements so a host can reject unsupported operations locally. Firmware that predates this command NACKs it: assume baseline legacy commands and no optional features.
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 1 | `rev` | Protocol revision, `2` |
+| 1 | 1 | `fw_major` | Firmware major version |
+| 2 | 1 | `fw_minor` | Firmware minor version |
+| 3 | 1 | `fw_patch` | Firmware patch version |
+| 4 | 4 | `features_a` | Bitmap A, little-endian (commands) |
+| 8 | 4 | `features_b` | Bitmap B, little-endian (algorithms and modes) |
+| 12 | 2 | `max_path` | Longest path in bytes, not counting the NUL (259 on current firmware) |
+| 14 | 2 | `max_rx_block` | Largest write block accepted in one command (`rx_block_bytes` in Python ports) |
+| 16 | 2 | `max_tx_block` | Largest single read block (`tx_block_bytes` in Python ports) |
+| 18 | 1 | `expansion_pin_count` | Pins this board breaks out (3 or 6) |
+| 19 | 1 | `card_detect_present` | `0` or `1` |
+| 20 | 1 | `max_open_files` | Files that may be open at once (1 on current firmware) |
+| 21 | 1 | `storage_mode` | Active storage mode: `0` = file mode, `1` = raw block mode (`current_storage_mode` in Python ports) |
+| 22 | 1 | `max_name_bytes` | Per-component name limit |
+| 23 | 1 | `pin_name_scheme` | `0` = PA5/PB2/PB3/PA0/PA1/PA4; `1` = PA5/PA6/PA7/PA0/PA1/PA4 |
+| 24 | 1 | `pin_valid_modes[0]` | Valid-mode mask, wire slot 0 (PA5) |
+| 25 | 1 | `pin_valid_modes[1]` | Valid-mode mask, wire slot 1 (PB2 or PA6) |
+| 26 | 1 | `pin_valid_modes[2]` | Valid-mode mask, wire slot 2 (PB3 or PA7) |
+| 27 | 1 | `pin_valid_modes[3]` | Valid-mode mask, wire slot 3 (PA0) |
+| 28 | 1 | `pin_valid_modes[4]` | Valid-mode mask, wire slot 4 (PA1) |
+| 29 | 1 | `pin_valid_modes[5]` | Valid-mode mask, wire slot 5 (PA4) |
+| 30 | 2 | `crc16` | CRC-16/CCITT-FALSE over bytes 0..29, little-endian |
+
+A frame is **invalid** and must be discarded (treat the module as baseline) if `rev != 2`, the CRC does not match, `storage_mode > 1`, or `max_name_bytes == 0`. Host libraries cache the frame and refresh it after `begin()`, `reboot()` and `set_block_mode()`. Re-read byte 21 after any mode switch and before choosing file or raw calls.
+
+**Bitmap A — commands (wire bit numbers, bit N = `1 << N`):**
+
+| Bit | Feature |
+|---|---|
+| 0 | `RENAME` |
+| 1 | `ATOMIC_REPLACE` |
+| 2 | `SEEK` (`0x3C`) — also gates `OPEN_RDWR` (`0x3E`) and `FILE_SIZE64` (`0x3F`) |
+| 3 | `TELL` (`0x3D`) |
+| 4 | `CRC16` |
+| 20 | `RAW_READ_SECTOR` (`0x50`) |
+| 21 | `RAW_WRITE_SECTOR` (`0x51`) |
+| 23 | `BLOCK_MODE` (`0x53`) |
+| 24 | `CARD_PRESENT` (`0x39`) |
+| 25 | `CRC32` |
+| 27 | `COPY_PROGRESS` |
+
+**Bitmap B — algorithms, modes and features (wire bit numbers):**
+
+| Bit | Feature |
+|---|---|
+| 0 | `PKT_CRC16` |
+| 1 | `FILE_CRC32` |
+| 4 | `BLOCK_MODE_PERSIST` — EEPROM persistence for raw block mode |
+| 5 | `BLOCK_ERASE_IOCTL` — block-erase ioctl (not advertised) |
+| 6 | `UTF8_NAMES` — path may carry non-ASCII UTF-8 (no shipping firmware sets it) |
+| 7 | `TWO_OPEN_FILES` — two simultaneous open files |
+| 8 | `EXFAT` — exFAT volume support |
+| 10 | `NEO_LOOP` — bit-bang NeoPixel loop profile (`0x2B`–`0x2E`, profile `0x03`) |
+
+Testing feature bits from host code:
+
+- Legacy `supports(mask)` maps one fixed way: masks `< 1 << 16` test bitmap A at those bit numbers; masks `>= 1 << 16` test bitmap B at bit `mask >> 16`. It **cannot** address bitmap A bits 16..31 because they collide with bitmap B bits 0..15. Do not use it for those.
+- Per-bitmap helpers in every port: Arduino/ESP-IDF `supportsA(CapABit)` and `supportsB(CapBBit)` (typed enums carrying wire masks); Zephyr `microsdexp_supports_a(dev, a_bit)` and `microsdexp_supports_b(dev, b_bit)`; Python `supports_a(bit)` and `supports_b(bit)`. Pass bitmap B wire masks directly (e.g. `supports_b(1 << 8)` for `EXFAT`).
+- Offering raw block mode requires all four bits: A20, A21, A23 and B4.
+- `NEO_LOOP` moved from B6 to B10 in firmware v18.12.81 / v19.9.2. Frames from v18.12.80 or older report it on B6, which this table assigns to `UTF8_NAMES` — a firmware defect fixed in v18.12.81.
+- Reserved bits read `0` and must be ignored. A reserved bit can still arrive set (v18.12.80 set bitmap B bit 6), so never infer "unsupported" from a bit you do not understand, and never make a capability bit a hard requirement for a command the baseline protocol defines.
+- `UTF8_NAMES` is clear on every shipping firmware. While it is clear, a path containing a byte ≥ `0x80` fails `OPEN` with `ERR_OPEN`, and `LIST_DIR` renders such a character as `?`.
+- Firmware identification: the `VERSION` (`0x0F`) banner is authoritative for the firmware version; the capability frame is authoritative for features. The frame's `fw_major/fw_minor/fw_patch` bytes were hand-maintained before v18.12.81 / v19.9.2 (v18.12.80 reported `18.12.61`).
+
+### 2.6 File lifecycle, flow control, chunking and stream formats
+
+**Single open file.** `max_open_files` is 1 on current firmware. One cursor belongs to the module's active file:
+
+- `OPEN_WRITE` (`0x21`) creates or truncates and sets the cursor to 0.
+- `OPEN_READ` (`0x25`) opens an existing file for reading; host libraries prime the read stream lazily on the first read, so `open_read()` → `seek()` → `read()` works.
+- `OPEN_RDWR` (`0x3E`) opens read/write without truncating (a missing file is created). Same path as the previously open file restores the preserved cursor clamped to the current file size; a different path starts at offset 0. Both `WRITE` and `READ` are allowed on the handle.
+- `CLOSE_FLUSH` (`0x24`) flushes, closes and waits for commit; the cursor is preserved for a same-path `OPEN_RDWR`. `FORMAT` resets the cursor to 0; idle auto-close after 5 s of I²C silence preserves it.
+- A rejected open is cleaned up by host drivers, so the next open works without manual recovery.
+
+**Opening and path submission.** Filenames travel as NUL-terminated bytes with the open/query command (`W addr [cmd, path..., 0x00]`); STOP stores the path and enqueues the operation. Paths longer than `max_path` (259 bytes, NUL not counted) are rejected locally with `INVALID` before any bus traffic.
+
+**Write flow control and chunking.**
+
+- Host libraries split `write()` data into chunks within the module's advertised RX block (`rx_block_bytes`, 516 B on current firmware; payload cap 512 B). Python ports auto-size the write chunk from the capability frame once read, capped at `WRITE_CHUNK_MAX = 512`; starting/fallback chunks: CircuitPython 64 B, Qwiic Python 32 B minimum, MicroPython 64 B. Arduino and ESP-IDF use a fixed master push size `I2CMICROSD_CHUNK_BYTES` (64 B in the normal Arduino and ESP-IDF builds; 16 B in the Arduino tiny flavors), and reads use `setReadChunkBytes()` (`I2CMICROSD_READ_CHUNK_BYTES`, 128 B default in ESP-IDF).
+- Each chunk is one `0x22 WRITE` transaction; the module ACKs when the block is copied into its RX buffers and asynchronously writes to the card. When RX buffers are full the module NACKs further bytes (`error = 6 OVERFLOW`; bytes were not accepted). Host libraries pause (default flow poll ~1–2 ms), re-check STATUS (`rxFree`), and retry the remainder.
+- `write()` returns the number of bytes accepted into module RAM, which may be less than requested; loop until all bytes are accepted. A write ends with `sync()` or `close()` waiting for the committed-byte counter (`STATUS.result`).
+
+**Read flow control and streaming.**
+
+- Request a block with a write transaction to `READ` (`0x23`) (host request payload is handled by the driver), then drain staged bytes with repeated-START reads of `0x23`. Bytes are staged in two staggered 128-byte TX buffers; the module can stage up to 256 bytes across both, so request up to 256 bytes per drain.
+- Poll STATUS and keep draining while `state == TX_READY` or `txAvail > 0`. The stream ends when `state == COMPLETE` (EOF) or `state == ERROR`. `read(n)` returns up to `n` bytes; fewer at end of file; empty bytes/0 means EOF.
+- Python ports auto-size the read chunk to `min(READ_CHUNK_MAX, 2 * tx_block_bytes)` (`READ_CHUNK_MAX = 1024`) unless set explicitly. The caller's buffer must hold one full chunk when raising `setReadChunkBytes()`.
+- In raw block mode, `0x23` never starts a file read; it only drains the staged 512-byte sector read.
+
+**Directory listing stream (`LIST_DIR`, `0x08`).** After the operation completes, drain the TX buffer. Each entry is:
+
+```
+'F' or 'D'   1 byte (file or directory)
+name         NUL-terminated string
+size         4 bytes LE (0 for directories)
+```
+
+The stream ends with a single `0xFF` byte; an empty directory produces only `0xFF`. A missing path or a file used as a directory produces `ERROR` with no stream. Host caps: Arduino and Zephyr `DirEntry.name[64]`, return value equal to the requested capacity may mean truncated; Python `list_dir(path, max_entries=64)` returns a list of `DirEntry(is_dir, name, size)`.
+
+**Queries and one-shot helpers.**
+
+- `FILE_EXISTS` (`0x06`) and `IS_DIRECTORY` (`0x07`) latch `1`/`0` in `STATUS.result`; `FILE_SIZE64` (`0x3F`) returns 8 B LE, returns `0` for a missing file with a successful operation, and is the authoritative size query (the legacy 32-bit `0x05` is deprecated).
+- One-shot helpers (`write_text`/`write_file`, `append_text`/`append_file`) open, write, commit and close. The `text` forms take a NUL-terminated string / Python `str`; binary forms take a length / bytes-like object. `len == 0` succeeds and creates/truncates an empty file. Append is committed per chunk (64 B in most ports) and closes each chunk on the module: it is **not** a whole-call transaction and a multi-chunk append that fails leaves earlier chunks committed.
+
+### 2.7 FORMAT (`0x28`)
+
+`W addr [0x28, mode]` — **destructive**, erases every file on the card.
+
+| Mode | Meaning |
+|---|---|
+| `0` | Auto: FAT16/FAT32 on cards up to 32 GiB, exFAT above 32 GiB |
+| `1` | Force FAT (FAT16/FAT32) |
+| `2` | Force exFAT |
+
+- Mode `2` requires firmware with exFAT support (`CAPABILITIES` bitmap B bit 8) and a card of at least 512 MiB; older firmware NACKs the mode byte. Use mode `2` to force exFAT on a smaller card.
+- Any other mode value is rejected locally with `INVALID` before the bus.
+- `FORMAT` is long-running, poll `STATUS` for completion, and uses its own 300 s timeout budget. Host libraries expose `format(mode=0)` / `begin_format(mode, op)` (async) / `format_card(mode)` (ESPHome). Format has no confirmation token in the libraries: the guard belongs in the application UI.
+
+### 2.8 Raw block mode (`BLOCK_MODE` `0x53`, `I2CSDBlockDev`)
+
+The module can present the card as a raw 512-byte-sector block device instead of mounting a filesystem. Capability byte 21 reports the active mode: `0` = file mode, `1` = raw block mode. Raw block mode requires firmware v19.11+ (capability bits A20 `RAW_READ_SECTOR`, A21 `RAW_WRITE_SECTOR`, A23 `BLOCK_MODE`, B4 `BLOCK_MODE_PERSIST`).
+
+**Switching modes (`0x53`).** In file mode, `BLOCK_MODE` flushes and closes an open file, writes the target to module EEPROM slot 7 with a bounded wait, rebuilds the capability frame, completes the operation and reboots the module. If the EEPROM write fails, the old mode is kept and the operation reports an error. A host waits for the reboot, then re-reads `CAPABILITIES` until byte 21 equals the requested mode. The setting is persistent across power cycles. `BLOCK_MODE` is refused while another operation, stream or buffered RX/TX data is active.
+
+**Reading a sector (`0x50`).** Send the command with the 4-byte little-endian LBA. Remember `STATUS.opDone`, wait for it to advance, then drain exactly 512 bytes through `READ` (`0x23`) while `STATUS.txAvail > 0` or the state is `TX_READY`. `0x23` never starts a file read in raw mode; it only drains the staged sector. LBAs are zero-based and must be below the card's `sector_count` from `CARD_INFO` (`0x29`).
+
+**Writing a sector (`0x51`).** Send the command and the complete 516-byte payload (`[4 B LE LBA + 512 B data]`) in one transaction; it fits the module's 516-byte RX block. A short or oversized payload is rejected with `ERROR`/`INVALID`. Remember `opDone` first, then poll until it advances; a card failure sets `ERROR` with `CARD`. Wait for completion before the next raw command.
+
+**Mode separation rules.**
+
+- In raw mode, file, directory, `FORMAT`, COPY/free-space and positioning commands are NACKed at the command byte; `READ` (`0x23`) remains available only to drain a raw sector read.
+- In file mode, `0x50` and `0x51` are NACKed at the command byte.
+- Raw commands require a ready card and no open file, pending operation or staged RX/TX data; otherwise they are NACKed or fail with `INVALID`.
+- While raw mode is active the module file API is disabled and the host owns the card; only one side owns the filesystem at a time. Never use the module file API and a host-mounted filesystem concurrently.
+- Raw mode persists in module EEPROM. Switch back with `BLOCK_MODE 0` only after unmounting and syncing any host filesystem, or when none was mounted. Do not switch while a host filesystem is mounted.
+- Host libraries gate calls on the cached capability byte 21: CircuitPython, MicroPython and Qwiic Python return `WRONG_MODE` (11) before bus traffic for file calls in raw mode or raw calls in file mode (plus `UNSUPPORTED` when the raw feature bit is clear); they refresh the cached frame after `set_block_mode()`. Arduino, ESP-IDF, Zephyr and ESPHome have no raw-sector calls and refuse file/directory/query/format/positioning calls locally with `WRONG_MODE` when the cached frame reports raw mode.
+
+**Block device (`I2CSDBlockDev`, CircuitPython / MicroPython / Qwiic Python):** `I2CSDBlockDev(microSDexp, start_block=0, block_count=None)` exposes the whole card or a bounded block window. Methods: `readblocks(block_num, buf, offset=0)`, `writeblocks(block_num, buf, offset=None)`, `ioctl(op, arg=0)`, `sync()`. Sector size is fixed at 512 bytes. `readblocks`/`writeblocks` return `None` on success or a negative error code (`-22` invalid/wrong mode, `-5` card/bus failure); `ioctl()` supports init/deinit (`1`/`2`), sync (`3`), block count (`4`), block size (`5`) and erase (`6`). The device works with MicroPython `VfsFat`/`VfsLfs2`; CircuitPython has no pluggable `vfs.mount()` API, so use it with a filesystem layer or direct sector calls. All calls require raw mode and the matching raw capability bit (MicroPython `sync()` returns `None` on success, `-1` on failure).
+
+### 2.9 Bit-bang engine: timed pin scripts and WS2812B frames
+
+The module has an on-board bit-bang engine that generates timed pin waveforms without host involvement. It works from a **256-byte RAM workspace**; bytes written past 256 are dropped. The module tracks a high-water mark (`bitbangDataLength`) of buffered bytes and clocks out exactly that many, so the mark only grows: **call `BITBANG_CLEAR` (`0x2E`) before sending a shorter frame** or stale tail bytes are transmitted. `BITBANG_CLEAR` also stops a running script or NeoPixel loop.
+
+Commands: `0x2B BITBANG_SET_MODE` (1 B pin ID: PA5=`5`, ID 2=`2`, ID 3=`3`), `0x2C BITBANG_BUFFER` (`[offL, offH, len, ...data]` in one transaction; split longer frames into consecutive workspace writes), `0x2D BITBANG_EXECUTE` (1 B profile: `1` NeoPixel, `2` script, `3` NeoPixel loop when capability B10 `NEO_LOOP` is set), `0x2E BITBANG_CLEAR` (no payload).
+
+Three host responsibilities:
+
+1. **Pin must be a digital output** — call `SET_MODE` with mode `0` first; `BITBANG_SET_MODE` selects the data pin but does not set direction. Only IDs 5, 2 and 3 are accepted.
+2. **Clear before a shorter frame** — otherwise old tail bytes still light extra LEDs.
+3. **Keep the bus quiet during and just after `EXECUTE`** — about 30 µs per pixel plus the latch reset; a following I²C command can split the frame and leave tail pixels in their old color. `BITBANG_BUFFER` may be NACKed while a format is in progress; retry later.
+
+**WS2812B frame format (profile `1`):** raw **GRB** bytes, green first, 3 bytes per pixel. The frame length field is 1 byte and the workspace is 256 bytes, so a frame holds at most **255 bytes = 85 pixels**. `show_neopixels(pin, grb, pixel_count=None)` / `showNeoPixels(pin, grb, pixelCount)` / `microsdexp_show_neopixels(dev, pin, grb, pixel_count)` runs `BITBANG_SET_MODE`, uploads the GRB bytes in workspace chunks, and executes profile `1`. Example frame: 8 pixels, first pixel dim red (G=0, R=40, B=0) = 24 bytes `00 28 00 00 00 00 ...`; wait `2 + pixels * 32 / 1000` ms (roughly) before the next command.
+
+**Timed pin script format (profile `2`):** the workspace is a token program:
+
+| Byte | Token | Payload bytes | Meaning |
+|---|---|---|---|
+| `0x01` | `SET_HIGH` | — | Drive data pin high |
+| `0x02` | `SET_LOW` | — | Drive data pin low |
+| `0x03` | `DELAY_US` | `usL, usH` (2 B LE) | Delay 1–65535 µs |
+| `0x04` | `DELAY_MS` | `ms` (1 B) | Delay 1–255 ms |
+| `0x05` | `LOOP_GOTO` | `target, count` | Jump to byte offset `target`; `count` passes total |
+| `0x00` | end | — | Stop execution |
+
+Execution stops at `0x00`, at any unrecognized byte, or at the workspace end. Do not rewrite the workspace (`0x2C`) while a loop is running — `BITBANG_CLEAR` first, then upload the new program. Blink PA5 five times, 200 ms per half: `[0x01, 0x04, 200, 0x02, 0x04, 200, 0x05, 0x00, 5]` (9 bytes), executed with profile `2`; a running script can be stopped at any time with `BITBANG_CLEAR`. Scripts can also be sent over raw I²C without a library; host wrappers are `bitbang_set_mode`, `bitbang_buffer`, `bitbang_execute`, `bitbang_clear` in Python, `bitbangSetMode`/`bitbangBuffer`/`bitbangExecute`/`bitbangClear` in C ports.
+
+### 2.10 Identification and query frames
+
+- **VERSION (`0x0F`):** repeated-START read of up to 112 bytes: a fixed 112-byte, NUL-terminated buffer with a three-line banner and **no clock line**:
+
+  ```
+  v<version>
+  I2C microSD Expansion
+  Copyright (C) 2026 syntax1269@gmail.com
+  ```
+
+  Read up to the first NUL, strip trailing whitespace, keep internal newlines. Arduino `version(buf, buflen)` returns 0 with `INVALID` when the buffer cannot hold the full banner (about 72 bytes + NUL — use 96 bytes) and `firmwareBanner()` truncates. Python `version()` returns the full string or `""`.
+- **CLOCK (`0x0E`):** `W [0x0E, year-2000, month, day, hour, minute, second]` (STOP applies); `R [0x0E] ->` the same 6 bytes. Software RTC used for FAT file timestamps; it keeps advancing once set. Year range 2000–2255; month 1–12, day 1–31, hour 0–23, minute/second 0–59. Boot default `2026-11-01 00:00:00` = `[26, 11, 1, 0, 0, 0]`. Host libraries validate locally and reject bad values with `INVALID` without bus traffic; a short read reply is an invalid frame.
+- **MODULE_CLOCK (`0x1B`):** 4 bytes LE measured CPU frequency in Hz (e.g. `20000000`), not the calendar clock. `0` / `0xFFFFFFFF` on error depending on port; `moduleClockHz()`/`module_clock_hz()`/`microsdexp_module_clock_hz()`.
+- **CARD_INFO (`0x29`, 24 bytes, all LE):**
+
+  | Offset | Size | Field |
+  |---|---|---|
+  | 0 | 1 | `mounted` — `1` = card mounted |
+  | 1 | 1 | `fat_type` — `0` unmounted, `12`/`16`/`32` FAT12/16/32, `64` exFAT |
+  | 2 | 1 | `card_type` — card class (e.g. 1 SDSC, 2 SDHC) |
+  | 3 | 1 | reserved (`0`) |
+  | 4 | 4 | `sector_count` |
+  | 8 | 4 | `free_clusters` |
+  | 12 | 2 | `err_code` |
+  | 14 | 2 | `err_data` |
+  | 16 | 4 | `cluster_count` |
+  | 20 | 4 | `sck_hz` — negotiated card SPI clock in Hz |
+
+  `sck_hz` is the best predictor of throughput: cards negotiating 10 MHz reach roughly 30–33 KiB/s at a 1 MHz I²C bus, while 1 MHz cards sit near 18 KiB/s. Python `CardInfo.free_bytes` = free space in bytes or `None` until the FAT scan completes.
+- **VOLUME_NAME (`0x1F`):** 16 bytes NUL-terminated FAT volume label (11 characters max); all-zero means no label.
+- **PIN_MODE_READ (`0x1E`):** 6 bytes in wire-slot order PA5, ID 2, ID 3, PA0, PA1, PA4; each byte is mode 0..4 or `0xFF` = absent.
+- **PIN_STATE_READ (`0x1C`):** 1-byte level mask (PA5 bit 0, ID 2 bit 1, ID 3 bit 2, PA4 bit 3, PA0 bit 4, PA1 bit 5).
+- **TEMP_READ (`0x17`):** 2-byte signed-free integer Kelvin LE, rounded to whole K.
+- **ADC_READ_PA5 (`0x18`) / ADC_READ_PA4 (`0x34`):** 12-bit ADC word; `0xFFFF` on error/unavailable. `ADC_READ_PB3` (`0x19`) always returns `0xFF`. PA5 channel has VREF 1.024 V. Only PA5 and PA4 have ADC read commands.
+- **CARD_PRESENT (`0x39`):** 1 byte, `1` while a card is inserted, `0` otherwise. Only modules whose `card_detect_present` capability is `1` implement it; check that field first. Host `card_present()` returns `False` on no card or I/O error.
+- **REBOOT (`0x2F`):** no payload; restarts the module. A reset closes any open file and invalidates the cached capability frame; call `begin()` again afterwards (host libraries do this in `reboot()`/invalidate state).
+
+### 2.11 Paths and file names
+
+| Rule | Behaviour |
+|---|---|
+| Separator | `/` only. A backslash is an ordinary filename character, never a separator. |
+| Root | Implicit; a leading `/` is optional (`DIR/FILE` and `/DIR/FILE` are the same entry). |
+| Directory marker | A trailing `/` marks a directory (`LOGS` and `LOGS/` are the same directory). |
+| Length | At most `max_path` (259 bytes on current firmware, NUL not counted). Hosts reject overlong paths before any I²C traffic. |
+| Encoding | Hosts pass bytes through untouched — no case folding, no separator rewriting, no short-name generation, no transliteration or normalisation. The module FAT layer is byte-ASCII: while `UTF8_NAMES` (bitmap B bit 6) is clear — every shipping firmware — a path with a byte ≥ `0x80` fails `OPEN` with `ERR_OPEN`, and `LIST_DIR` renders such a character as `?`. |
+| Empty path | Rejected by the host (`OPEN`/`INVALID`) without bus traffic. |
+| Dot segments | `.` and `..` are not resolved by the host and are not part of the contract; build paths from the card root. |
+| Case | 8.3 names compare case-insensitively (`HELLO.TXT` = `hello.txt`); long names are matched as stored — reuse the spelling returned by `LIST_DIR`. |
+| Two names per entry | Long name (LFN) chosen by the creator, matched as stored; short name (SFN) generated by FAT (`SENSOR~1.CSV`, base cut to 6 chars, invalid chars dropped, uppercased, `~N` suffix, extension = first 3 chars after the last dot), compared 8.3 case-insensitively. Both address the same entry. |
+| Short-name stability | Generated aliases are not stable: renaming/deleting frees a `~N` number that a later file can claim. Never cache an alias, write it into config, or rely on it across power cycles. |
+| FAT16 root limit | A FAT16 root directory is a fixed table of 512 slots: one slot per 8.3 name plus one slot per 13 characters of long name. When full, creating another object in the root fails `OPEN` with `ERR_OPEN` (STATUS error 2); existing root files still read and subdirectories still grow. FAT32 and exFAT root directories are cluster chains with no fixed ceiling. Use a subdirectory for many files. |
+
+### 2.12 Timeout scaling
+
+Module operation timeout scales with the I²C clock:
+
+```
+timeout = base * 100000 / scl_hz
+```
+
+It is **never shorter than `base`** (processing time does not track the bus clock). Below 50 kHz timeouts are doubled; the ceiling is 120 s. `FORMAT` is the exception and uses its own 300 s budget. Per NXP UM10204, Standard mode starts at 0 Hz and I²C uses static logic, so arbitrarily low clocks are valid and do not lose data. Host-side budgets commonly used: operation wait 15 s (`OP_TIMEOUT_MS`), commit wait 30 s (`COMMIT_TIMEOUT_MS`), format 300 s (`FORMAT_TIMEOUT_MS`); MicroPython blocks a 5 s open/close/read wait and up to 400 STATUS retries per write chunk (1200 below 50 kHz). Host timeout defaults scale from the bus rate as above.
+
+---
+
+## 3. Complete API Reference & Minimal Examples for All 7 Ports
+
+Every port exposes the same protocol revision 2. Feature tiers differ: all seven have the direct file API, directory and query operations, expansion-pin functions and capability discovery; CircuitPython, MicroPython and Qwiic Python add `I2CmicroSDVfs` and raw block access (`set_block_mode()`, raw sector calls, `I2CSDBlockDev`); Arduino, ESP-IDF, Zephyr, CircuitPython, MicroPython and Qwiic Python add a non-blocking submit/poll API; ESPHome is YAML entities plus lambda calls and has no directory listing, NeoPixel or raw-block surface.
+
+### 3.1 Arduino (C++)
+
+**Install.** Arduino IDE → Library Manager → search `I2C_microSD_Expansion` → Install, or copy `ports/Arduino` into the sketchbook `libraries/` folder (keep the folder name). PlatformIO: add the library to `lib_deps` or copy the folder into `lib/`. Reference targets: Uno, Nano (ATmega328P), Mega, ESP32, ESP32-S3, ESP8266, RP2040, SAMD, ATtiny85/84 (TinyWireM). No heap, no `String`, no `Serial` dependency in `src/`. One `I2CmicroSD` instance per module; per-instance state is the default (`I2CMICROSD_GLOBAL_STATE=1` restores the legacy single shared handle for one instance only). Not reentrant, interrupt-safe or thread-safe.
+
+**Init and bus setup.**
+
+```cpp
+#include <Wire.h>
+#include <I2C_microSD_Expansion.h>
+
+I2CmicroSD microSDexp;
+
+Wire.begin();                                // or Wire.begin(SDA, SCL)
+microSDexp.begin(0x6E, 400000);              // address, bus clock (configures Wire clock)
+// Multiple modules on one bus: configure the clock once, then use the one-argument begin.
+// I2CmicroSD::configureBus(400000);
+// moduleA.begin(0x6E); moduleB.begin(0x6C);
+```
+
+Bus speeds: 100000, 400000, 1000000. `begin()` keeps the bus clock already set by `configureBus()`, or applies 400 kHz when none was configured yet; `begin(address, clockHz)` calls `Wire.setClock()` for the whole bus. `address()` returns the address actually bound (including a validated fallback in `0x6A`–`0x6F`).
+
+**Public API.** `StatusFrame{rev, state, opDone, error, rxFree, txAvail, result}`; `Capabilities{rev, fwMajor, fwMinor, fwPatch, featuresA, featuresB, maxPath, rxBlockBytes, txBlockBytes, expansionPinCount, cardDetectPresent, maxOpenFiles, currentStorageMode, maxFileName, pinNameScheme, pinValidModes[6]}`; `CardInfo` = `CardInfoFrame` fields `mounted, fatType, cardType, rsvd, sectorCount, freeClusters, errCode, errData, clusterCount, sckHz`; `DirEntry{uint8_t isDir; uint32_t size; char name[64];}`.
+
+| Member | Returns | Notes |
+|---|---|---|
+| `static void configureBus(uint32_t clockHz)` / `static uint32_t busClockHz()` | void / uint32_t | Shared bus clock and timeout scaling; 0 = never configured |
+| `bool begin(uint8_t address = 0x6E)` / `bool begin(uint8_t address, uint32_t clockHz)` | bool | Probe STATUS; scans `0x6A`–`0x6F` fallback; queries capabilities opportunistically (NACK is non-fatal) |
+| `uint8_t address() const` | uint8_t | Address bound by `begin()` |
+| `void setPollInterval(uint16_t ms)` / `void setReadChunkBytes(size_t n)` / `size_t readChunkBytes() const` | void / size_t | STATUS poll pause; bytes per READ drain |
+| `void recoverBus()` | void | Best-effort bus recovery; not called by `begin()` |
+| `bool readStatus(StatusFrame &out)` | bool | Raw 12-byte STATUS |
+| `bool capabilities(Capabilities *out)` | bool | Cached capability frame |
+| `bool supports(uint32_t featureBit) const` | bool | Legacy mapping: A bits 0..15, B as `1 << (16+N)` |
+| `bool supportsA(CapABit bit) const` / `bool supportsB(CapBBit bit) const` | bool | Per-bitmap helpers in wire numbering (`CapABit`: CARD_PRESENT, FILE_CRC32_BEGIN, FILE_CRC32_RESULT, COPY_PROGRESS; `CapBBit`: PKT_CRC16, FILE_CRC32, BLOCK_MODE_PERSIST, BLOCK_ERASE_IOCTL, UTF8_NAMES, TWO_OPEN_FILES, EXFAT, NEO_LOOP) |
+| `bool pinName(uint8_t pin, char *buf, uint8_t buflen)` / `uint8_t pinModeMask(uint8_t pin) const` / `bool pinSupportsMode(uint8_t pin, uint8_t mode) const` | bool / uint8_t / bool | Resolve capability pin metadata (`pinModeMask` 0 = absent/unknown) |
+| `bool cardPresentRaw()` | bool | Raw card-detect query |
+| `int waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs = I2CMICROSD_OP_TIMEOUT_MS, bool scale = true)` / `bool waitForCommitted(uint32_t target, uint32_t timeoutMs = I2CMICROSD_COMMIT_TIMEOUT_MS)` | int / bool | Low-level completion waits |
+| `bool openWrite(const char *path)` / `bool openRead(const char *path)` / `bool openReadWrite(const char *path)` / `bool openAppend(const char *path)` | bool | Open the single file handle |
+| `size_t write(const uint8_t *buf, size_t len)` / `size_t read(uint8_t *buf, size_t len)` | size_t | Bytes accepted into RAM / bytes read (0 at EOF) |
+| `bool sync()` / `bool close()` | bool | Committed-data barrier / flush + close + commit |
+| `bool seek(uint64_t offset, uint8_t origin = MICROSDEXP_SEEK_ORIGIN_START)` / `bool tell(uint64_t *cursor)` / `uint64_t position()` | bool / bool / uint64_t | Positioning (bitmap A bit 2/3); origin 0 only |
+| `bool writeText(const char *path, const char *text)` / `bool writeFile(const char *path, const uint8_t *data, size_t len)` / `bool appendText(const char *path, const char *text)` / `bool appendFile(const char *path, const uint8_t *data, size_t len)` | bool | One-shot open/write/commit/close helpers (`append*` gated by `I2CMICROSD_TINY_APPEND`, default on) |
+| `MicroSDExpFile *openFile(I2CmicroSD *b, const char *path, const char *mode)` + `fileWrite()`, `fileRead()`, `fileSync()`, `fileClose()` | pointer / size_t / bool | C-style handle helpers; mode `"r"`, `"w"`, `"a"`; handle is opaque |
+| `bool mkdir(const char *path)` / `bool rmdir(const char *path)` / `bool remove(const char *path)` | bool | Directory / file management |
+| `bool exists(const char *path)` / `bool exists(const char *path, bool *out)` | bool | One-arg form returns the answer; checked form returns true only on a successful query and writes the answer to `*out` |
+| `uint32_t fileSize(const char *path)` / `bool fileSize(const char *path, uint32_t *out)` | uint32_t / bool | Deprecated 32-bit query; checked variant distinguishes error from 0 |
+| `uint64_t fileSize64(const char *path)` / `bool fileSize64(const char *path, uint64_t *out)` | uint64_t / bool | `FILE_SIZE64` (`0x3F`); missing file = 0 with success on checked form |
+| `bool isDirectory(const char *path)` / `bool isDirectory(const char *path, bool *out)` | bool | Directory test (one-arg / checked) |
+| `uint8_t listDir(const char *path, DirEntry *out, uint8_t outCap)` | uint8_t count | Return value `== outCap` means possibly truncated |
+| `uint8_t version(char *buf, uint8_t buflen)` / `uint8_t firmwareBanner(char *buf, uint8_t buflen)` | uint8_t length | Full 3-line banner; `version()` returns 0 with `INVALID` when buffer < full banner (~72 B + NUL; use 96 B); `firmwareBanner()` truncates |
+| `uint32_t moduleClockHz()` / `uint32_t firmwareClockHz()` | uint32_t | Measured CPU Hz (`0x1B`), 0 on error; `firmwareClockHz` deprecated alias |
+| `bool readPinMode(uint8_t pin, uint8_t *mode)` / `bool readAllPinModes(uint8_t modes[6])` | bool | `PIN_MODE_READ`; unknown pin → false with `mode = 0xFF` |
+| `bool volumeName(char *buf, uint8_t buflen)` | bool | 16-byte FAT label, truncated to buffer |
+| `uint16_t temperatureK()` / `uint16_t adcPA5()` / `uint16_t adcPin(uint8_t pin)` | uint16_t | Whole kelvin / 12-bit ADC word; `0xFFFF` on error/unavailable |
+| `bool cardInfo(CardInfo *out)` / `bool cardPresent()` | bool | Card snapshot / card inserted |
+| `bool setClock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)` / `bool readClock(uint16_t *year, ...)` / `void setClockTime(uint8_t y, uint8_t mo, uint8_t d, uint8_t h, uint8_t mi, uint8_t s)` | bool / bool / void | Software RTC; `setClockTime` deprecated |
+| `void reboot()` / `bool format(uint8_t mode = 0)` | void / bool | Reboot; destructive format modes 0/1/2 |
+| `bool setPinMode(uint8_t pin, uint8_t mode)` / `bool writePin(uint8_t pin, uint8_t value)` / `bool pwmWrite(uint8_t pin, uint8_t duty)` / `void savePINMode()` | bool / void | Pin control; mode and PWM validated against the capability mask locally |
+| `bool bitbangSetMode(uint8_t pin)` / `bool bitbangBuffer(uint16_t offset, const uint8_t *data, uint8_t len)` / `bool bitbangExecute(uint8_t profile)` / `void bitbangClear()` | bool / void | Bit-bang engine; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL = 0x01`, `_SCRIPT = 0x02` |
+| `bool showNeoPixels(uint8_t pin, const uint8_t *grb, uint16_t pixelCount)` | bool | GRB frame, at most 255 bytes / 85 pixels; pin must already be digital output |
+| `MicroSDExpError lastError() const` / `bool lastCallOk() const` / `MicroSDExpError stickyError() const` / `void clearError()` | error | Error state |
+| `uint32_t writePushes() const` / `uint32_t writeNacks() const` | uint32_t | Accepted WRITE pushes / NACKed pushes since `begin()` |
+| `void diagnostics(Print &out)` | void | One-page health report |
+| `bool fileOpen() const` / `MicroSDExpFile *activeFile()` | bool / pointer | Handle state (handle is opaque) |
+| `bool beginOpenWrite(const char *path, MicroSDExpOp &op)` / `beginOpenRead(path, op)` / `beginClose(op)` / `beginFormat(mode, op)` / `beginQuery(cmd, path, op)` | bool | Non-blocking submit (one pending op) |
+| `MicroSDExpOpStatus pollOp(MicroSDExpOp &op)` | enum | `Busy = -1`, `IoError = -2`, `Ok = 0`, `Failed = 1`; after `Failed`, `lastError()` holds the mapped code. A finished token stays latched |
+| `size_t writeNow(const uint8_t *buf, size_t len)` / `size_t readNow(uint8_t *buf, size_t len)` / `uint32_t committedBytes()` | size_t / uint32_t | Non-blocking moves and committed-byte count |
+
+Compile flavors: `Tinyi2cStorage` (reduced file core on ATtiny USI with TinyWireM: no bus configuration, capability discovery or async API, fixed poll budgets; pin control opt-in with `-DI2CMICROSD_TINY_PINS=1`), `I2CSDMODULE_MINIMAL` (small-host flavor with compatibility fallbacks for discovery calls), `I2CMICROSD_NO_ASYNC` (removes the non-blocking API). Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`.
+
+**Error handling.** Check every bool/size return; on failure inspect `lastError()` (`MicroSDEXP_*`, 0–11) and keep `stickyError()` for the first fault. `write()` returns bytes accepted (may be short). `close()` returns only after bytes are committed. On raw-mode modules (cached capability byte 21 = 1), file/directory/query/format/positioning calls are refused locally with `MICROSDEXP_WRONG_MODE` (11).
+
+**Minimal complete example** (file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```cpp
+#include <Wire.h>
+#include <I2C_microSD_Expansion.h>
+
+I2CmicroSD microSDexp;
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin();                                  // or Wire.begin(SDA, SCL)
+  if (!microSDexp.begin(0x6E, 400000)) {
+    Serial.print("module not found, error "); Serial.println((int)microSDexp.lastError());
+    return;
+  }
+
+  // File write and read back
+  if (!microSDexp.writeText("HELLO.TXT", "HELLO-WORLD")) {
+    Serial.print("write failed, error "); Serial.println((int)microSDexp.lastError());
+    return;
+  }
+  if (microSDexp.openRead("HELLO.TXT")) {
+    char buf[32] = {0};
+    size_t n = microSDexp.read((uint8_t *)buf, sizeof(buf) - 1);
+    buf[n] = '\0';
+    Serial.print("read: "); Serial.println(buf);
+    microSDexp.close();
+  }
+
+  // Directory listing
+  DirEntry entries[8];
+  uint8_t count = microSDexp.listDir("/", entries, 8);
+  for (uint8_t i = 0; i < count; i++) {
+    Serial.print(entries[i].isDir ? F("D ") : F("F "));
+    Serial.print(entries[i].name);
+    Serial.print(F(" "));
+    Serial.println((unsigned long)entries[i].size);
+  }
+
+  // Expansion pins: PWM on PA5, then one WS2812B pixel on PA5
+  const uint8_t pin = MICROSDEXP_PIN_PA5;
+  if (microSDexp.setPinMode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)) {
+    microSDexp.pwmWrite(pin, 128);
+  }
+  const uint8_t grb[3] = {0x00, 0x40, 0x00};     // one GRB pixel
+  if (microSDexp.setPinMode(pin, MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT)) {
+    microSDexp.showNeoPixels(pin, grb, 1);
+    delay(2);                                    // > ~30 us/pixel + latch reset
+  }
+}
+
+void loop() {}
+```
+
+### 3.2 CircuitPython (Python)
+
+**Install.** Copy the `i2c_microsd_module/` folder into `lib/` on the `CIRCUITPY` drive; `adafruit_bus_device` ships with CircuitPython 6.3+, add it from the library bundle if missing. On a Linux/Raspberry Pi host with Blinka: `pip install i2c-microsd-expansion-circuitpython` (PyPI package). All classes are imported from `i2c_microsd_module`.
+
+**Init and bus setup.**
+
+```python
+import board
+import busio
+from i2c_microsd_module import I2CmicroSD, I2CmicroSDVfs, I2CSDBlockDev, protocol
+
+i2c = busio.I2C(board.SCL, board.SDA, frequency=400000)   # sketch owns the bus clock
+microSDexp = I2CmicroSD(i2c, address=0x6E)
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+```
+
+The constructor accepts a `busio.I2C` bus (wrapped automatically) or an `adafruit_bus_device.i2c_device.I2CDevice`; signature `I2CmicroSD(i2c, scl_hz=None, poll_ms=10, flow_poll_ms=2, address=0x6E)`. `I2CmicroSD.from_bus(i2c, address=0x6E, **kw)` builds the device for you. The library never sets the bus clock; it reads `i2c.frequency` for timeout scaling, so pass `scl_hz=` only when the host cannot report its bus rate. `begin()` probes the bound address then `0x6A`–`0x6F` and queries `CAPABILITIES` (a missing capability command is non-fatal).
+
+**Public API.**
+
+| Member | Returns | Notes |
+|---|---|---|
+| `begin()` | bool | Probe STATUS, fallback scan, query capabilities |
+| `scl_hz` (property) | int | Effective bus clock used for scaling |
+| `set_address(addr)` | — | Rebind the object's device address (no bus traffic) |
+| `raw_write(cmd, data=b"")` / `raw_read(cmd, n)` | bool / bytes | Advanced transport: raw command+STOP transaction / repeated-START read |
+| `read_status(st=None)` | StatusFrame or None | 12-byte STATUS frame |
+| `capabilities()` | Capabilities or None | Cached, CRC-checked capability frame |
+| `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | bool | Legacy mapping / bitmap A / bitmap B in wire numbering |
+| `pin_names()` / `pin_name(pin_id)` | tuple / str or None | Labels in wire order / one logical pin label |
+| `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | int / bool | Capability-frame validation helpers |
+| `pin_mode(pin_id)` / `pin_modes()` | int / dict | Configured mode 0..4, `0xFF` if absent / name → mode or `None` |
+| `version()` / `firmware_banner()` | str | Full 3-line banner; `""` on error |
+| `module_clock_hz()` / `firmware_clock_hz()` | int | Measured CPU Hz (`0x1B`), 0 on error; latter deprecated alias |
+| `volume_name()` | str | FAT volume label, `""` when unset |
+| `temperature_k()` / `adc_pin(pin)` / `adc_pa5()` | int | Whole kelvin / 12-bit ADC word; `0xFFFF` on error or unavailable |
+| `card_present()` / `card_info()` | bool / CardInfo or None | Card inserted / card-volume snapshot |
+| `diagnostics()` | str | One-page health report |
+| `set_poll_interval(ms)` / `scale_timeout(base_ms)` | — / int | STATUS poll pause / scaled host timeout |
+| `set_read_chunk_bytes(n)` / `read_chunk_bytes` | — / int | Bytes per READ drain, clamped 1..1024; auto-sizes from capabilities unless set |
+| `set_write_chunk_bytes(n)` / `write_chunk_bytes` | — / int | Bytes per WRITE, clamped 1..512; auto-sizes from capabilities unless set |
+| `set_block_mode(mode)` | bool | `0` = file, `1` = raw block; requires bits A20/A21/A23/B4; persists, reboots, refreshes capabilities; `True` when byte 21 equals `mode` |
+| `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | bytes or None / bool | One 512-byte sector; raw mode only; gated locally (`WRONG_MODE`/`UNSUPPORTED`) |
+| `valid_path(path)` | bool | Length gate, no bus traffic |
+| `open(path, mode="r")` / `open_read(path)` / `open_write(path)` / `open_append(path)` / `open_read_write(path)` | MicroSDExpFile or None / bool | Modes `"r"`, `"w"`, `"a"`; one open file |
+| `write(data)` / `read(n)` | int / bytes | Accepted bytes / up to `n` bytes (`b""` at EOF); also on `MicroSDExpFile` |
+| `seek(offset, origin=0)` / `tell()` / `position()` | bool / int or None / int | Cursor (origin 0 only); `tell()` queries module; `position()` returns cached cursor |
+| `sync()` / `close()` | bool | Wait for commit / flush, close, wait for commit |
+| `write_text(path, text)` / `write_file(path, data)` / `append_text(path, text)` / `append_file(path, data)` | bool | One-shot helpers; append is per-chunk committed, not transactional |
+| `mkdir(path)` / `rmdir(path)` / `remove(path)` | bool | Directory/file management |
+| `exists_checked(path)` / `file_size_checked(path)` / `file_size64_checked(path)` / `is_directory_checked(path)` | tuple `(ok, value)` | Checked queries |
+| `exists(path)` / `file_size(path)` / `file_size64(path)` / `is_directory(path)` | bool / int | Convenience forms; verdict in `last_ok` |
+| `list_dir(path, max_entries=64)` | list[DirEntry] | Directory entries (`is_dir`, `name`, `size`) |
+| `set_pin_mode(pin, mode)` / `write_pin(pin, value)` / `pwm_write(pin, duty)` / `save_pin_mode()` | bool | Mode 0..4 validated locally against capabilities; duty 0..255; save persists modes + address |
+| `bitbang_set_mode(pin)` / `bitbang_buffer(offset, data, length=None)` / `bitbang_execute(profile)` / `bitbang_clear()` | bool | Pin IDs 5, 2, 3 only; 256-byte workspace; profiles 1 (NeoPixel), 2 (script) |
+| `show_neopixels(pin, grb, pixel_count=None)` | bool | GRB frame; pixel count defaults to `len(grb)//3`; max 85 pixels; pin must be digital output |
+| `set_clock(year, month, day, hour, minute, second)` / `read_clock()` / `set_clock_time(...)` | bool / tuple or None | Software RTC; `set_clock_time` deprecated alias |
+| `reboot()` / `format(mode=0)` | bool | Reboot; destructive format modes 0/1/2 |
+| `begin_open_write(path, op)` / `begin_open_read(path, op)` / `begin_close(op)` / `begin_format(mode, op)` / `begin_query(cmd, path, op)` | bool | Non-blocking submit with an `AsyncOp` token |
+| `poll_op(op)` | int | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) |
+| `write_now(data)` / `read_now(n)` / `committed_bytes()` | int / bytes / int | Non-blocking moves; 0 / `b""` = try later |
+| `reset_async_state()` | — | Clear an abandoned op and optimistic file state |
+| `last_error` / `last_ok()` / `sticky_error` / `clear_error()` / `file_open` | error / bool / error / — / bool | Error and session state |
+
+Value objects and modules: `MicroSDExpError` (0–11 as in §2.4); `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (`rev, fw_major, fw_minor, fw_patch, features_a, features_b, max_path, rx_block_bytes, tx_block_bytes, expansion_pin_count, card_detect_present, max_open_files, current_storage_mode, max_file_name, pin_name_scheme, pin_valid_modes, pin_modes_advertised`, methods `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)`, `pin_supports_mode(pin_id, mode)`); `CardInfo` (`mounted, fat_type, card_type, sector_count, free_clusters, cluster_count, sck_hz`, property `free_bytes`); `DirEntry(is_dir, name, size)`; `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`, context manager); `open_file(microSDexp, path, mode="r")`; `protocol` (wire constants incl. `MICROSDEXP_PIN_PA5`, `MICROSDEXP_PIN_MODE_*`, `MICROSDEXP_CMD_RAW_READ_SECTOR = 0x50`, `MICROSDEXP_RAW_SECTOR_SIZE = 512`); `config` (`WRITE_CHUNK_MAX = 512`, `READ_CHUNK_MAX = 1024`, timeouts). `ASYNC_BUSY = -1`, `ASYNC_OK = 0`, `ASYNC_IOERR = -2`.
+
+**VFS facade and raw block device.** `I2CmicroSDVfs(microSDexp)` exposes `mount()`, `umount()`, `open()`, `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()`, `ioctl()`; handles are context managers; driver errors map to `OSError`; calls fail with `OSError(EINVAL)` when capability byte 21 reports raw mode; `rename()` and `mount(mkfs=True)` raise `OSError(ENOTSUP)`. CircuitPython has no pluggable `vfs.mount()` API — call the facade methods directly (see `examples/three_ways.py`). `I2CSDBlockDev(microSDexp, start_block=0, block_count=None)` provides `readblocks(block_num, buf, offset=0)`, `writeblocks(block_num, buf, offset=None)`, `ioctl()` and `sync()`; returns `None` on success or a negative error code (`-22` invalid/wrong mode, `-5` card/bus failure); ioctl ops 1–6 as in §2.8.
+
+**Error handling.** Check `begin()` and every open; on failure read `last_error` (`MicroSDExpError`, 0–11), or `sticky_error` for the first fault since `clear_error()`. `write()` may accept fewer bytes than requested; retry the remainder. Checked query forms return `(ok, value)`; the convenience forms leave the verdict in `last_ok()`. Raw-mode violations raise no exception — they return `False`/`None`/`[]` with `WRONG_MODE`.
+
+**Minimal complete example** (file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```python
+import board
+import busio
+from i2c_microsd_module import I2CmicroSD, protocol
+
+i2c = busio.I2C(board.SCL, board.SDA, frequency=400000)
+microSDexp = I2CmicroSD(i2c, address=0x6E)
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+
+# File write and read back
+if not microSDexp.write_text("HELLO.TXT", "HELLO-WORLD"):
+    raise SystemExit("write failed (error %d)" % microSDexp.last_error)
+if not microSDexp.open_read("HELLO.TXT"):
+    raise SystemExit("open_read failed (error %d)" % microSDexp.last_error)
+print("read:", microSDexp.read(32))
+microSDexp.close()
+
+# Directory listing
+for entry in microSDexp.list_dir("/"):
+    print("D" if entry.is_dir else "F", entry.name, entry.size)
+
+# Expansion pins: PWM on PA5, then one WS2812B pixel on PA5
+pin = protocol.MICROSDEXP_PIN_PA5
+if microSDexp.set_pin_mode(pin, protocol.MICROSDEXP_PIN_MODE_PWM_OUTPUT):
+    microSDexp.pwm_write(pin, 128)
+if microSDexp.set_pin_mode(pin, protocol.MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT):
+    microSDexp.show_neopixels(pin, b"\x00\x40\x00")
+```
+
+### 3.3 Qwiic Python (Python)
+
+**Install.** `pip install qwiic_sd_expansion_py` (pulls the `sparkfun_qwiic_i2c` transport), or `pip install .` from the repository root. The driver also works standalone without the `qwiic` package: `import qwiic_sd_expansion_py`. The class is `QwiicSDExpansion` (alias `QwiicSdExpansionPy`); it follows the Qwiic driver contract (`device_name`, `available_addresses`, `is_connected()`, `begin()`).
+
+**Init and bus setup.**
+
+```python
+import qwiic_sd_expansion_py
+
+microSDexp = qwiic_sd_expansion_py.QwiicSDExpansion()   # address=None -> 0x6E, then scan
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+```
+
+Constructor: `QwiicSDExpansion(address=None, i2c_driver=None, scl_hz=400000, poll_ms=10, flow_poll_ms=1)`. `available_addresses = [0x6E, 0x6A, 0x6B, 0x6C, 0x6D, 0x6F]`. `begin()` probes the bound address and then scans the runtime re-address range once; a `CAPABILITIES` NACK from older firmware is non-fatal. `set_address(address)` rebinds the object with no bus traffic (returns `bool`, rejects addresses outside the supported range with `INVALID`); `change_address(address)` sends `I2C_SET_ADDR` (`0x16`), moves the module and updates the object address (persist with `save_pin_mode()`).
+
+**Public API.**
+
+| Member | Returns | Notes |
+|---|---|---|
+| `begin()` / `is_connected()` | bool | Probe STATUS + fallback scan / connectivity check |
+| `set_address(address)` / `change_address(address)` | bool | Rebind object (no traffic) / send `0x16` and follow |
+| `set_poll_interval(ms)` / `set_flow_poll_ms(ms)` / `flow_poll_ms()` | — / — / int | STATUS poll pause / WRITE-NACK retry pause |
+| `scale_timeout(base_ms)` | int | `base * 100000 / scl_hz`, never below base, ≥ 2× below 50 kHz, capped at 120 s |
+| `read_status(st=None)` | StatusFrame or None | 12-byte STATUS frame |
+| `wait_for_op_complete(done_before, timeout_ms=15000)` / `wait_for_committed(target, timeout_ms=30000)` | bool / bool | Completion / commit waits |
+| `capabilities()` / `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | Capabilities or None / bool | Capability frame and bit tests |
+| `pin_names()` / `pin_name(pin)` / `pin_supports_mode(pin, mode)` | tuple / str or None / bool | Capability pin metadata; use `capabilities().valid_mode_mask(pin)` for the mask |
+| `pin_mode(pin_id)` / `pin_modes()` | int / dict | Configured mode 0..4 / `0xFF` if absent; `pin_modes()` maps name → mode or `None` |
+| `firmware_banner()` / `version()` | str | Full 3-line banner |
+| `module_clock_hz()` / `firmware_clock_hz()` | int | Measured CPU Hz; latter deprecated alias |
+| `volume_name()` / `temperature_k()` / `adc_pin(pin)` / `adc_pa5()` | str / int | Label; whole K; 12-bit ADC word (`0xFFFF` error sentinel) |
+| `card_present()` / `card_info()` / `diagnostics()` | bool / CardInfo or None / str | Card state, snapshot, one-page health report |
+| `valid_path(path)` | bool | Length gate, no bus traffic |
+| `mkdir(path)` / `rmdir(path)` / `remove(path)` | bool | Directory / file management |
+| `exists_checked(path)` / `file_size_checked(path)` / `file_size64_checked(path)` / `is_directory_checked(path)` | tuple `(ok, value)` | Checked queries |
+| `exists(path)` / `file_size(path)` / `file_size64(path)` / `is_directory(path)` | bool / int | Convenience forms; check `last_ok()` |
+| `list_dir(path, max_entries=64)` | list[DirEntry] | Directory entries (`is_dir`, `name`, `size`) |
+| `open_append(path)` / `open_write(path)` / `open_read(path)` / `open_read_write(path)` | bool | Open the single file handle; `open_read` primes lazily on first read |
+| `seek(offset, origin=0)` / `tell()` / `position()` | bool / int or None / int | Cursor (origin 0 only); `tell()` queries module |
+| `write(data)` / `read(n)` | int / bytes | Accepted bytes / up to `n` bytes (`b""` at EOF) |
+| `sync()` / `close()` | bool | Wait for commit / flush + close + commit |
+| `write_file(path, data)` / `write_text(path, text)` / `append_file(path, data)` / `append_text(path, text)` | bool | One-shot helpers; append is per-chunk committed, not transactional |
+| `open(path, mode='r')` | MicroSDExpFile or None | Modes `"r"`, `"w"`, `"a"` |
+| `set_pin_mode(pin, mode)` / `write_pin(pin, value)` / `pwm_write(pin, duty)` / `save_pin_mode()` | bool | Mode 0..4 and PWM duty validated locally against capabilities; save persists modes + address |
+| `bitbang_set_mode(pin)` / `bitbang_buffer(offset, data, length=None)` / `bitbang_execute(profile)` / `bitbang_clear()` | bool | Pin IDs 5, 2, 3 only; 256-byte workspace; profiles 1 and 2 |
+| `show_neopixels(pin, grb, pixel_count=None)` | bool | GRB frame, max 85 pixels; pin must be digital output |
+| `set_clock(year, month, day, hour, minute, second)` / `set_clock_time(...)` / `read_clock()` | bool / bool / tuple or None | Software RTC; `set_clock_time` deprecated alias |
+| `reboot()` / `format(mode=0)` | bool | Reboot; destructive format modes 0/1/2 |
+| `set_block_mode(mode)` / `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | bool / bytes or None / bool | Raw block mode (bits A20/A21/A23/B4); 512-byte sectors |
+| `begin_open_write(path, op)` / `begin_open_read(path, op)` / `begin_close(op)` / `begin_format(mode, op)` / `begin_query(cmd, path, op)` | bool | Non-blocking submit with an `AsyncOp` token |
+| `poll_op(op)` | int | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) |
+| `write_now(data)` / `read_now(n)` / `committed_bytes()` | int / bytes / int | Non-blocking moves; 0 / `b""` = try later |
+| `reset_async_state()` | — | Clear an abandoned op and optimistic file state |
+| `last_error` / `last_ok()` / `sticky_error()` / `clear_error()` / `file_open()` | error / bool / error / — / bool | Error and session state |
+| `set_read_chunk_bytes(n)` / `read_chunk_bytes()` / `set_write_chunk_bytes(n)` / `write_chunk_bytes()` | — / int | Clamped 1..1024 for reads and 1..512 for writes; auto-sized from capabilities unless set |
+
+Value objects and exports: `MicroSDExpError` (0–11); `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (same fields as CircuitPython, plus `valid_mode_mask(pin)`, `pin_name(pin)`, `pin_supports_mode(pin, mode)`); `CardInfo` (including `err_code`, `err_data`, `free_bytes` property); `DirEntry(is_dir, name, size)`; `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); `AsyncOp`; module constants `MICROSDEXP_PIN_PA0=0, PA1=1, PA4=4, PA5=5, PB2=2, PB3=3`, `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=1`, `_SCRIPT=2`, `MICROSDEXP_CMD_*`, `MICROSDEXP_RAW_SECTOR_SIZE=512`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. There is no module-level `open_file()` helper in this port.
+
+**VFS facade and raw block device.** `I2CmicroSDVfs(microsd_dev)` provides `mount(readonly=False, mkfs=False)`, `umount()`, `open(path, mode='r')`, `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `rename()`, `sync()`, `ioctl()`; it maps driver errors to `OSError`, rejects file operations unless capability byte 21 reports file mode, and raises `OSError` for unsupported operations (`ENOTSUP`). `I2CSDBlockDev(microsd_dev, start_block=0, block_count=None)` provides `readblocks()`, `writeblocks()`, `ioctl()` and `sync()` with 512-byte sectors (`None` on success or negative error code; `ioctl` ops 1–6).
+
+**Error handling.** Same model as CircuitPython: inspect `last_error` (property, 0–11), `sticky_error()`, `last_ok()`; checked query forms return `(ok, value)`; raw-mode violations return `False`/`None`/`[]` with `WRONG_MODE`.
+
+**Minimal complete example** (file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```python
+import qwiic_sd_expansion_py as qwiic_sd
+
+microSDexp = qwiic_sd.QwiicSDExpansion()
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+
+# File write and read back
+if not microSDexp.write_text("HELLO.TXT", "HELLO-WORLD"):
+    raise SystemExit("write failed (error %d)" % microSDexp.last_error)
+if not microSDexp.open_read("HELLO.TXT"):
+    raise SystemExit("open_read failed (error %d)" % microSDexp.last_error)
+print("read:", microSDexp.read(32))
+microSDexp.close()
+
+# Directory listing
+for entry in microSDexp.list_dir("/"):
+    print("D" if entry.is_dir else "F", entry.name, entry.size)
+
+# Expansion pins: PWM on PA5, then one WS2812B pixel on PA5
+pin = qwiic_sd.MICROSDEXP_PIN_PA5
+if microSDexp.set_pin_mode(pin, qwiic_sd.MICROSDEXP_PIN_MODE_PWM_OUTPUT):
+    microSDexp.pwm_write(pin, 128)
+if microSDexp.set_pin_mode(pin, qwiic_sd.MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT):
+    microSDexp.show_neopixels(pin, b"\x00\x40\x00")
+```
+
+### 3.4 MicroPython (Python)
+
+**Install.** Copy the single-file driver to the board's filesystem:
+
+```sh
+mpremote connect <PORT> fs cp i2c_microsd.py :i2c_microsd.py
+```
+
+Or add the repository to your `mip`/`manifest.py` dependencies. No heap, no `String`, only MicroPython's `machine` and `time` modules; works with `machine.I2C` or `machine.SoftI2C`. Import with `from i2c_microsd import I2CmicroSD`.
+
+**Init and bus setup.**
+
+```python
+from machine import I2C, Pin
+from i2c_microsd import I2CmicroSD
+
+i2c = I2C(0, scl=Pin(22), sda=Pin(21), freq=400000)   # bus clock belongs to machine.I2C
+microSDexp = I2CmicroSD(i2c)
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+```
+
+Constructor: `I2CmicroSD(i2c, address=0x6E, poll_ms=10, flow_poll_ms=FLOW_POLL_MS)`. The driver never changes the bus clock; it reads the configured frequency / uses `scale_timeout`. `begin()` probes the bound address then `0x6A`–`0x6F`, and a `CAPABILITIES` NACK is non-fatal.
+
+**Public API.**
+
+| Member | Returns | Notes |
+|---|---|---|
+| `begin()` / `read_status()` | bool / StatusFrame or None | Probe and capability query / raw STATUS |
+| `capabilities()` / `supports(bit)` / `supports_a(bit)` / `supports_b(bit)` | Capabilities or None / bool | Capability frame and bit tests |
+| `version()` / `firmware_banner()` | str | Full 3-line banner (or `""`) |
+| `card_present()` / `card_info()` / `diagnostics()` | bool / CardInfo or None / str | Check `capabilities().card_detect_present` before `card_present()` |
+| `module_clock_hz()` / `firmware_clock_hz()` | int | Measured CPU Hz; 0 on error; latter deprecated alias |
+| `pin_mode(pin_id)` / `pin_modes()` | int / dict | `0xFF` = absent; `pin_modes()` keys follow `CAPABILITIES.pin_name_scheme` |
+| `pin_names()` / `pin_name(pin_id)` / `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | tuple / str or None / int / bool | Capability pin metadata (fallback by `expansion_pin_count` for old frames) |
+| `volume_name()` / `temperature_k()` / `adc_pin(pin)` / `adc_pa5()` | str / int | Label; whole K; 12-bit ADC (`0xFFFF` sentinel); `adc_pin` accepts PA5/PA4 only |
+| `valid_path(path)` / `set_poll_interval(ms)` | bool / — | Length gate / STATUS poll pause |
+| `set_read_chunk_bytes(n)` / `read_chunk_bytes()` / `set_write_chunk_bytes(n)` / `write_chunk_bytes()` | — / int | Clamped 1..1024 / 1..512; auto-size from capabilities unless set |
+| `set_address(addr)` / `change_address(addr)` | — | Rebind the host object's address only; **no bus traffic** (`change_address` is an alias) |
+| `mkdir(path)` / `rmdir(path)` / `remove(path)` | bool | Directory / file management |
+| `exists_checked(path)` / `file_size_checked(path)` / `file_size64_checked(path)` / `is_directory_checked(path)` | tuple `(ok, value)` | Checked queries |
+| `exists(path)` / `file_size(path)` / `file_size64(path)` / `is_directory(path)` | bool / int | Convenience forms; verdict in `last_ok()` |
+| `list_dir(path, max_entries=64)` | list[DirEntry] | Directory entries (`is_dir`, `name`, `size`) |
+| `open_write(path)` / `open_read(path)` / `open_append(path)` / `open_read_write(path)` | bool | Open the single streaming handle; a rejected open is cleaned up by the driver |
+| `write(data)` / `read(n)` | int / bytes | Accepted bytes (may be short — retry remainder) / up to `n` bytes (`b""` at EOF) |
+| `sync()` / `close()` | bool | Commit wait / flush + close |
+| `write_text(path, text)` / `write_file(path, data)` / `append_text(path, text)` / `append_file(path, data)` | bool | One-shot helpers; append commits each chunk |
+| `seek(offset, origin=0)` / `tell()` / `position()` | bool / int or None / int | Cursor (origin 0 only); `tell()` queries module |
+| `open(path, mode="r")` | MicroSDExpFile or None | Modes `"r"`, `"w"`, `"a"` |
+| `begin_open_write(path, op)` / `begin_open_read(path, op)` / `begin_close(op)` / `begin_format(mode, op)` / `begin_query(cmd, path, op)` | bool | Non-blocking submit with an `AsyncOp` token |
+| `poll_op(op)` | int | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) |
+| `write_now(data)` / `read_now(n)` / `committed_bytes()` | int / bytes / int | Non-blocking moves; 0 / `b""` = would block |
+| `set_pin_mode(pin, mode)` / `write_pin(pin, value)` / `pwm_write(pin, duty)` / `save_pin_mode()` | bool | Mode 0..4 and PWM validated locally against capabilities; save persists modes + address |
+| `bitbang_set_mode(pin)` / `bitbang_buffer(offset, data, length=None)` / `bitbang_execute(profile)` / `bitbang_clear()` | bool | Pin IDs 5, 2, 3 only; 256-byte workspace |
+| `show_neopixels(pin, grb, pixel_count=None)` | bool | GRB frame, max 85 pixels; pin must be digital output |
+| `set_clock(year, month, day, hour, minute, second)` / `read_clock()` / `set_clock_time(...)` | bool / tuple or None | Software RTC; range-checked locally; `set_clock_time` deprecated alias |
+| `reboot()` / `format(mode=0)` | bool | Reboot; destructive format modes 0/1/2 (300 s budget) |
+| `set_block_mode(mode)` / `set_storage_mode(mode)` | bool | Raw/file mode switch via `0x53`; requires bits A23 + B4; waits reboot, refreshes caps, returns `True` when byte 21 equals `mode`; no-op if already in that mode |
+| `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | bytes or None / bool | 512-byte sector in raw mode; gated locally (`WRONG_MODE`/`UNSUPPORTED`) |
+| `last_error` / `sticky_error` / `last_ok()` / `clear_error()` / `file_open()` | error / bool | Error and session state |
+
+Value objects: `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (`rev, fw_major, fw_minor, fw_patch, features_a, features_b, max_path, rx_block_bytes, tx_block_bytes, expansion_pin_count, card_detect_present, max_open_files, current_storage_mode, max_file_name, pin_name_scheme, pin_valid_modes`, helpers `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)`, `pin_supports_mode(pin_id, mode)`); `MicroSDExpError` (0–11); `CardInfo` (including `err_code`, `err_data`); `DirEntry`; `AsyncOp` (`done_before`, `kind`); `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); module helper `open_file(microSDexp, path, mode="r")`. Module constants: `__version__`, `DEFAULT_ADDRESS=0x6E`, `PATH_MAX=259`, `CHUNK=64`, `WRITE_CHUNK_MAX=512`, `READ_CHUNK_MAX=1024`, `RAW_SECTOR_SIZE=512`, `BITBANG_WORKSPACE_SIZE=256`, `FLOW_POLL_MS=1`, `READ_POLL_MS=1`, `OP_TIMEOUT_MS=15000`, `COMMIT_TIMEOUT_MS=30000`, `FORMAT_TIMEOUT_MS=300000`, `CMD_*` (e.g. `CMD_STATUS=0x20`, `CMD_VERSION=0x0F`, `CMD_OPEN_WRITE=0x21`, `CMD_WRITE=0x22`, `CMD_READ=0x23`, `CMD_CLOSE_FLUSH=0x24`, `CMD_OPEN_READ=0x25`, `CMD_CARD_PRESENT=0x39`, `CMD_CAPABILITIES=0x45`, `CMD_RAW_READ_SECTOR=0x50`, `CMD_RAW_WRITE_SECTOR=0x51`, `CMD_BLOCK_MODE=0x53`), `CAP_FEAT_RAW_READ=1<<20`, `CAP_FEAT_RAW_WRITE=1<<21`, `CAP_FEAT_BLOCK_MODE=1<<23`, `CAP_FEAT_BLOCK_MODE_PERSIST=1<<4`, `PIN_PA0=0`, `PIN_PA1=1`, `PIN_PA4=4`, `PIN_PA5=5`, `PIN_PB2=2`, `PIN_PB3=3`, `PIN_MODE_DIGITAL_OUTPUT=0`..`PIN_MODE_ANALOG_INPUT=4`, `BITBANG_PROFILE_NEOPIXEL=0x01`, `BITBANG_PROFILE_SCRIPT=0x02`, `ST_IDLE`..`ST_OVERFLOW`, `ST_ERR_NONE`..`ST_ERR_OVERFLOW`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. The remaining `CMD_*` constants name wire commands not wrapped by the driver.
+
+**VFS facade and raw block device.** `I2CmicroSDVfs(microsd_dev)` provides `mount(readonly=False, mkfs=False)`, `umount()`, `open(path, mode)` (`r`/`rb`/`w`/`wb`/`a`/`ab`), `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `rename()`, `sync()`, `ioctl()`. File handles are context managers with `read()`, `readinto()`, `write()`, `flush()`, `close()`. It keeps the single-open-file rule, maps driver errors to `OSError`, rejects file operations unless capability byte 21 reports file mode, and raises `ENOTSUP` for `mkfs` and `rename`. It can be mounted with `vfs.mount(sd_vfs, "/sd")` or called directly. `I2CSDBlockDev(microsd_dev, start_block=0, block_count=None)` works with `VfsFat`, `VfsLfs2` or direct sector calls; `readblocks(block_num, buf, offset=0)` and `writeblocks(block_num, buf, offset=None)` return `None` or a negative error (`-22` invalid/wrong mode, `-5` card/bus failure); `ioctl()` supports ops 1–6; `sync()` returns `None` or `-1`. All calls require raw mode and the matching raw feature bit.
+
+**Blocking behaviour.** High-level methods poll STATUS in a short sleep loop: `open_write`/`open_read`/`close` wait 5 s; `write()` allows up to 400 STATUS retries per chunk (1200 below 50 kHz); `read()` drains for 5 s; `sync()` waits 15 s; `format()` uses its 300 s budget. The module also flushes and closes a file after 5 s of I²C silence.
+
+**Error handling.** `last_error` is a property updated by the most recent call; `sticky_error` keeps the first failure since `clear_error()`; `last_ok()` tests the latest call. Checked queries return `(ok, value)`. Raw-mode violations fail locally with `WRONG_MODE` (11) before bus traffic.
+
+**Minimal complete example** (file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```python
+from machine import I2C, Pin
+from i2c_microsd import (
+    I2CmicroSD,
+    PIN_PA5,
+    PIN_MODE_DIGITAL_OUTPUT,
+    PIN_MODE_PWM_OUTPUT,
+)
+
+i2c = I2C(0, scl=Pin(22), sda=Pin(21), freq=400000)
+microSDexp = I2CmicroSD(i2c)
+if not microSDexp.begin():
+    raise SystemExit("module not found (error %d)" % microSDexp.last_error)
+
+# File write and read back
+if not microSDexp.write_text("HELLO.TXT", "HELLO-WORLD"):
+    raise SystemExit("write failed (error %d)" % microSDexp.last_error)
+if not microSDexp.open_read("HELLO.TXT"):
+    raise SystemExit("open_read failed (error %d)" % microSDexp.last_error)
+print("read:", microSDexp.read(32))
+microSDexp.close()
+
+# Directory listing
+for entry in microSDexp.list_dir("/"):
+    print("D" if entry.is_dir else "F", entry.name, entry.size)
+
+# Expansion pins: PWM on PA5, then one WS2812B pixel on PA5
+if microSDexp.set_pin_mode(PIN_PA5, PIN_MODE_PWM_OUTPUT):
+    microSDexp.pwm_write(PIN_PA5, 128)
+if microSDexp.set_pin_mode(PIN_PA5, PIN_MODE_DIGITAL_OUTPUT):
+    microSDexp.show_neopixels(PIN_PA5, b"\x00\x40\x00")
+```
+
+### 3.5 ESP-IDF (C++)
+
+**Install.** From the ESP Component Registry:
+
+```sh
+idf.py add-dependency "syntax1269/i2c_microsd_expansion^0.1.0"
+```
+
+Or copy `i2c_microsd_expansion/` into the project's `components/` directory, or point `EXTRA_COMPONENT_DIRS` at it. Requirements: ESP-IDF 5.2 or newer, C++17, an ESP32-family target (ESP32, ESP32-S3, ESP32-C3, ...), and `driver/i2c_master.h`. Include `#include "I2C_microSD_Expansion.h"`. Per-instance state is the default; `I2CMICROSD_GLOBAL_STATE=1` restores the legacy single shared handle for one instance. Not reentrant or thread-safe; serialize access from tasks and never call from an ISR.
+
+**Init and bus setup.**
+
+```cpp
+#include "I2C_microSD_Expansion.h"
+
+static I2CmicroSD microSDexp;
+
+// First overload creates and owns the I2C master bus on the given pins.
+// begin(sdaPin, sclPin, address = 0x6E, clockHz = 400000, port = I2C_NUM_0)
+if (!microSDexp.begin(21, 22, 0x6E, 400000)) {
+  // lastError() says why
+}
+// Second overload uses a caller-owned bus handle:
+// begin(i2c_master_bus_handle_t bus, uint8_t address = 0x6E, uint32_t clockHz = 400000)
+// microSDexp.end();  // remove the device; delete the bus if this instance created it
+```
+
+`begin()` probes the requested address and falls back to `0x6A`–`0x6F`, validating a revision-2 STATUS frame and a `v<digit>` banner token; `address()` returns the address actually bound. `clockHz` sets the device transactions on a caller-owned bus and its timeout scaling (keep it equal to the bus rate, or pass 0 for the 400 kHz default).
+
+**Public API.** `typedef CardInfoFrame CardInfo;` fields `mounted, fatType, cardType, rsvd, sectorCount, freeClusters, errCode, errData, clusterCount, sckHz`; `Capabilities` fields `rev, fwMajor, fwMinor, fwPatch, featuresA, featuresB, maxPath, rxBlockBytes, txBlockBytes, expansionPinCount, cardDetectPresent, maxOpenFiles, currentStorageMode, maxFileName, pinNameScheme, pinValidModes[6]`; `DirEntry{uint8_t isDir; uint32_t size; char name[64];}`; `StatusFrame` as in §2.3.
+
+| Member | Returns | Notes |
+|---|---|---|
+| `bool begin(int sdaPin, int sclPin, uint8_t address = 0x6E, uint32_t clockHz = 400000, i2c_port_t port = I2C_NUM_0)` | bool | Creates and owns the I²C master bus |
+| `bool begin(i2c_master_bus_handle_t bus, uint8_t address = 0x6E, uint32_t clockHz = 400000)` | bool | Caller-owned bus |
+| `void end()` / `uint8_t address() const` | void / uint8_t | Release bus (if owned) and device / bound address |
+| `void setPollInterval(uint16_t ms)` / `void setReadChunkBytes(size_t n)` / `size_t readChunkBytes() const` / `void recoverBus()` | void / size_t | Poll pause, READ chunk, best-effort bus recovery |
+| `bool readStatus(StatusFrame &out)` / `bool capabilities(Capabilities *out)` | bool | STATUS frame / cached capability frame (`UNSUPPORTED` if module predates it) |
+| `bool supports(uint32_t featureBit) const` / `bool supportsA(CapABit bit) const` / `bool supportsB(CapBBit bit) const` | bool | Legacy mapping / per-bitmap helpers |
+| `const char *pinSlotName(uint8_t slot) const` / `const char *pinName(uint8_t pin) const` / `uint8_t pinModeMask(uint8_t pin) const` / `bool pinSupportsMode(uint8_t pin, uint8_t mode) const` | `const char*` / uint8_t / bool | Slot 0..5 name, logical pin name (`nullptr` if unknown), mask (0 = absent/unknown) |
+| `bool cardPresentRaw()` | bool | Raw card-detect query |
+| `int waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs = I2CMICROSD_OP_TIMEOUT_MS, bool scale = true)` / `bool waitForCommitted(uint32_t target, uint32_t timeoutMs = I2CMICROSD_COMMIT_TIMEOUT_MS)` | int / bool | Low-level completion waits |
+| `bool openWrite(const char *path)` / `bool openRead(const char *path)` / `bool openReadWrite(const char *path)` / `bool openAppend(const char *path)` | bool | Open the single file handle |
+| `size_t write(const uint8_t *buf, size_t len)` / `size_t read(uint8_t *buf, size_t len)` | size_t | Accepted bytes / bytes read (0 at EOF) |
+| `bool sync()` / `bool close()` | bool | Commit wait / flush + close |
+| `bool seek(uint64_t offset, uint8_t origin = MICROSDEXP_SEEK_ORIGIN_START)` / `bool tell(uint64_t *cursor)` / `uint64_t position()` | bool / bool / uint64_t | Positioning (origin 0 only); `position()` returns cached cursor, refreshed with TELL after 5 s idle |
+| `uint64_t fileSize64(const char *path)` / `bool fileSize64(const char *path, uint64_t *out)` | uint64_t / bool | `0x3F`; missing file = 0 with success |
+| `bool writeText(const char *path, const char *text)` / `bool writeFile(const char *path, const uint8_t *data, size_t len)` / `bool appendText(const char *path, const char *text)` / `bool appendFile(const char *path, const uint8_t *data, size_t len)` | bool | One-shot helpers |
+| `bool mkdir(const char *path)` / `bool rmdir(const char *path)` / `bool remove(const char *path)` | bool | Directory / file management |
+| `bool exists(const char *path)` / `bool exists(const char *path, bool *out)` | bool | One-arg answer / checked query |
+| `uint32_t fileSize(const char *path)` / `bool fileSize(const char *path, uint32_t *out)` | uint32_t / bool | Deprecated 32-bit size / checked variant |
+| `bool isDirectory(const char *path)` / `bool isDirectory(const char *path, bool *out)` | bool | Directory test (one-arg / checked) |
+| `uint8_t listDir(const char *path, DirEntry *out, uint8_t outCap)` | uint8_t count | `count == outCap` means possibly truncated |
+| `uint8_t version(char *buf, uint8_t buflen)` / `uint8_t firmwareBanner(char *buf, uint8_t buflen)` | uint8_t length | Full banner; `version()` returns 0 with `INVALID` if buffer too small (use 96 B); `firmwareBanner()` truncates |
+| `uint32_t moduleClockHz()` / `uint32_t firmwareClockHz()` | uint32_t | Measured CPU Hz, 0 on error; deprecated alias |
+| `bool readPinMode(uint8_t pin, uint8_t *mode)` / `bool readAllPinModes(uint8_t modes[6])` | bool | `PIN_MODE_READ`; unknown pin → false with `mode = 0xFF` |
+| `bool volumeName(char *buf, uint8_t buflen)` | bool | 16-byte FAT label, truncated |
+| `uint16_t temperatureK()` / `uint16_t adcPA5()` / `uint16_t adcPin(uint8_t pin)` | uint16_t | Whole kelvin / 12-bit ADC; `0xFFFF` error/unavailable |
+| `bool cardInfo(CardInfo *out)` / `bool cardPresent()` | bool | Card snapshot / card inserted |
+| `bool setClock(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)` / `bool readClock(uint16_t *year, ...)` / `void setClockTime(uint8_t y, ...)` | bool / bool / void | Software RTC; `setClockTime` deprecated |
+| `void reboot()` / `bool format(uint8_t mode = 0)` | void / bool | Reboot; destructive format modes 0/1/2 |
+| `bool bitbangSetMode(uint8_t pin)` / `bool bitbangBuffer(uint16_t offset, const uint8_t *data, uint8_t len)` / `bool bitbangExecute(uint8_t profile)` / `void bitbangClear()` | bool / void | Bit-bang engine |
+| `bool showNeoPixels(uint8_t pin, const uint8_t *grb, uint16_t pixelCount)` | bool | GRB frame, max 85 pixels; pin must be digital output |
+| `bool setPinMode(uint8_t pin, uint8_t mode)` / `bool writePin(uint8_t pin, uint8_t value)` / `bool pwmWrite(uint8_t pin, uint8_t duty)` / `void savePINMode()` | bool / void | Validated locally against capability mask; save persists modes + address |
+| `MicroSDExpError lastError() const` / `bool lastCallOk() const` / `MicroSDExpError stickyError() const` / `void clearError()` | error | Error state |
+| `size_t diagnostics(char *buf, size_t len)` / `void logDiagnostics()` | size_t / void | Health report into buffer (0 if too small) / via `ESP_LOGI` tag `i2c_microsd` |
+| `bool fileOpen() const` / `MicroSDExpFile *activeFile()` | bool / pointer | Handle state (opaque handle) |
+| `bool beginOpenWrite(const char *path, MicroSDExpOp &op)` / `beginOpenRead(path, op)` / `beginClose(op)` / `beginFormat(mode, op)` / `beginQuery(cmd, path, op)` | bool | Non-blocking submit (one pending op) |
+| `int pollOp(MicroSDExpOp &op)` | int | `BUSY` (-1) while running, `OK` (0) or a module error code once finished, `IOERR` (-2) when the STATUS read failed (operation stays pending); a finished token stays latched |
+| `size_t writeNow(const uint8_t *buf, size_t len)` / `size_t readNow(uint8_t *buf, size_t len)` / `uint32_t committedBytes()` | size_t / uint32_t | Non-blocking moves and committed-byte count |
+
+Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `CapABit::{CARD_PRESENT, FILE_CRC32_BEGIN, FILE_CRC32_RESULT, COPY_PROGRESS}`; `CapBBit::{PKT_CRC16, FILE_CRC32, BLOCK_MODE_PERSIST, BLOCK_ERASE_IOCTL, UTF8_NAMES, TWO_OPEN_FILES, EXFAT, NEO_LOOP}`; legacy `MICROSDEXP_CAPB_*` shifted masks for `supports()`. In raw mode (cached capability byte 21 = 1), file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11); this port has no raw-sector calls.
+
+**Error handling.** Check every return; on failure read `lastError()` (`MicroSDEXP_*`, 0–11) and keep `stickyError()`. `diagnostics(buf, len)` or `logDiagnostics()` summarizes STATUS, firmware banner, module clock, card info and capability limits for field debugging. No exceptions are used.
+
+**Minimal complete example** (`main/main.cpp`; file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```cpp
+#include "I2C_microSD_Expansion.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char *TAG = "sd_demo";
+static I2CmicroSD microSDexp;
+
+extern "C" void app_main(void) {
+  if (!microSDexp.begin(21, 22, 0x6E, 400000)) {
+    ESP_LOGE(TAG, "module not found (%d)", (int)microSDexp.lastError());
+    return;
+  }
+
+  // File write and read back
+  if (!microSDexp.writeText("HELLO.TXT", "HELLO-WORLD")) {
+    ESP_LOGE(TAG, "write failed (%d)", (int)microSDexp.lastError());
+    return;
+  }
+  if (microSDexp.openRead("HELLO.TXT")) {
+    char buf[32] = {0};
+    size_t n = microSDexp.read((uint8_t *)buf, sizeof(buf) - 1);
+    buf[n] = '\0';
+    ESP_LOGI(TAG, "read %u: %s", (unsigned)n, buf);
+    microSDexp.close();
+  }
+
+  // Directory listing
+  DirEntry entries[8];
+  uint8_t count = microSDexp.listDir("/", entries, 8);
+  for (uint8_t i = 0; i < count; i++) {
+    ESP_LOGI(TAG, "%c %s %u", entries[i].isDir ? 'D' : 'F', entries[i].name,
+             (unsigned)entries[i].size);
+  }
+
+  // Expansion pins: PWM on PA5, then one WS2812B pixel on PA5
+  const uint8_t pin = MICROSDEXP_PIN_PA5;
+  if (microSDexp.setPinMode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)) {
+    microSDexp.pwmWrite(pin, 128);
+  }
+  const uint8_t grb[3] = {0x00, 0x40, 0x00};
+  if (microSDexp.setPinMode(pin, MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT)) {
+    microSDexp.showNeoPixels(pin, grb, 1);
+    vTaskDelay(pdMS_TO_TICKS(2));
+  }
+  microSDexp.end();
+}
+```
+
+### 3.6 Zephyr (C)
+
+**Install.** Add the repository to your west manifest, or point the build at it:
+
+```sh
+west build -b <board> -p always samples/quickstart \
+  -- -DZEPHYR_EXTRA_MODULES=<path-to-this-directory>
+```
+
+Enable the driver in `prj.conf`: `CONFIG_I2C=y`, `CONFIG_LOG=y`, `CONFIG_MICROSDEXP=y` (the quickstart sample also sets `CONFIG_LOG_MODE_IMMEDIATE=y` and `CONFIG_MAIN_STACK_SIZE=4096` on ESP32). `CMakeLists.txt` needs `target_include_directories(app PRIVATE ${MICROSDEXP_INCLUDE_DIR})` and `target_link_libraries(app PRIVATE microsdexp)`. Requirements: Zephyr 3.7 LTS or newer, a board with an I²C controller, `CONFIG_I2C=y`. Kconfig options: `CONFIG_MICROSDEXP`, `CONFIG_MICROSDEXP_THREAD_SAFE` (default y), `CONFIG_MICROSDEXP_ASYNC`, `CONFIG_MICROSDEXP_LOG_LEVEL`, `CONFIG_MICROSDEXP_I2C_FREQUENCY`, `CONFIG_MICROSDEXP_PATH_MAX`, `CONFIG_MICROSDEXP_SCRATCH_BYTES`, `CONFIG_MICROSDEXP_WRITE_CHUNK`, `CONFIG_MICROSDEXP_READ_CHUNK`, `CONFIG_MICROSDEXP_BITBANG_MAX`. Plain C, no heap, no global state; every function takes a caller-owned `struct microsdexp_dev`.
+
+**Devicetree and init.**
+
+```dts
+&i2c0 {
+    status = "okay";
+    clock-frequency = <400000>;
+
+    microsdexp: microsd-expansion@6e {
+        compatible = "syntax1269,i2c-microsd-expansion";
+        reg = <0x6E>;
+    };
+};
+```
+
+```c
+#include <zephyr/kernel.h>
+#include <I2C_microSD_Expansion.h>
+
+static struct microsdexp_dev sd;
+
+if (microsdexp_init_from_dt(&sd, DT_NODELABEL(microsdexp)) != 0 ||
+    !microsdexp_is_ready(&sd)) {
+    /* module not found */
+}
+```
+
+`microsdexp_init_from_dt(dev, node)` expands to `microsdexp_init_bus(dev, DEVICE_DT_GET(DT_BUS(node)), DT_REG_ADDR(node), DT_PROP_OR(DT_BUS(node), clock_frequency, CONFIG_MICROSDEXP_I2C_FREQUENCY))`. Other initializers: `microsdexp_init(dev, struct i2c_dt_spec bus)`, `microsdexp_init_with_speed(dev, bus, uint32_t scl_hz)`, `microsdexp_init_bus(dev, const struct device *bus, uint8_t addr, uint32_t scl_hz)`. `scl_hz` feeds timeout scaling only and does not change the bus clock. There is no address scan and no re-address helper: the devicetree `reg` is the address.
+
+**Public API.** Types: `enum microsdexp_error { MICROSDEXP_OK=0, NO_MODULE, NO_FILE, OPEN_FAIL, CARD_ERR, QUEUE_FULL, INVALID, OVERFLOW, TIMEOUT, NO_CARD, UNSUPPORTED, WRONG_MODE }`; `struct microsdexp_status { rev, state, op_done, error, rx_free, tx_avail, result }`; `struct microsdexp_card_info { mounted, fat_type, card_type, reserved, sector_count, free_clusters, err_code, err_data, cluster_count, sck_hz }`; `struct microsdexp_caps { rev, fw_major, fw_minor, fw_patch, features_a, features_b, max_path, rx_block_bytes, tx_block_bytes, expansion_pin_count, card_detect_present, max_open_files, current_storage_mode, max_file_name, pin_name_scheme, pin_valid_modes[6] }`; `struct microsdexp_dir_entry { uint8_t is_dir; uint32_t size; char name[64]; }`; `struct microsdexp_file`; `struct microsdexp_op { done_before, kind, complete, result }`; `struct microsdexp_dev`.
+
+| Function | Returns | Notes |
+|---|---|---|
+| `microsdexp_init*()` / `microsdexp_init_from_dt(dev, node)` | int | 0 on success, negative errno on failure |
+| `microsdexp_is_ready(dev)` / `microsdexp_address(dev)` | bool / uint8_t | Ready state / bound address |
+| `microsdexp_set_poll_interval(dev, uint16_t ms)` / `microsdexp_set_read_chunk(dev, size_t bytes)` / `microsdexp_read_chunk(dev)` / `microsdexp_recover_bus(dev)` | void / size_t | Tuning and recovery |
+| `microsdexp_last_error(dev)` / `microsdexp_sticky_error(dev)` / `microsdexp_last_call_ok(dev)` / `microsdexp_clear_error(dev)` / `microsdexp_file_open(dev)` | enum / bool | Error and session state |
+| `microsdexp_status(dev, struct microsdexp_status *out)` / `microsdexp_capabilities(dev, struct microsdexp_caps *out)` | bool | STATUS / cached capability frame |
+| `microsdexp_supports(dev, uint32_t feature_bit)` / `microsdexp_supports_a(dev, uint32_t a_bit)` / `microsdexp_supports_b(dev, uint32_t b_bit)` | bool | Legacy mapping / bitmap A / bitmap B wire bit numbers |
+| `microsdexp_card_present(dev)` / `microsdexp_card_info(dev, struct microsdexp_card_info *out)` / `microsdexp_volume_name(dev, char *buf, size_t len)` | bool | Card and label queries |
+| `microsdexp_firmware_banner(dev, char *buf, uint8_t len)` / `microsdexp_version(dev, char *buf, uint8_t len)` | uint8_t length | Full banner; `0` on error or too-small buffer |
+| `microsdexp_module_clock_hz(dev)` / `microsdexp_temperature_k(dev)` / `microsdexp_adc_pin(dev, pin)` / `microsdexp_adc_pa5(dev)` | uint32_t / uint16_t | CPU Hz, whole K, 12-bit ADC (`0xFFFF` error sentinel) |
+| `microsdexp_committed_bytes(dev)` / `microsdexp_wait_for_op(dev, uint8_t done_before, uint32_t timeout_ms, bool scale)` / `microsdexp_wait_for_committed(dev, uint32_t target, uint32_t timeout_ms)` | uint32_t / int / bool | Low-level completion helpers |
+| `microsdexp_open_write(dev, const char *path)` / `microsdexp_open_read(dev, path)` / `microsdexp_open_append(dev, path)` / `microsdexp_open_read_write(dev, path)` | bool | Open the single file handle |
+| `microsdexp_write(dev, const uint8_t *buf, size_t len)` / `microsdexp_read(dev, uint8_t *buf, size_t len)` | size_t | Accepted bytes / bytes read |
+| `microsdexp_sync(dev)` / `microsdexp_close(dev)` | bool | Commit wait / flush + close |
+| `microsdexp_seek(dev, uint64_t offset, uint8_t origin)` / `microsdexp_tell(dev, uint64_t *cursor)` / `microsdexp_position(dev)` | bool / bool / uint64_t | Positioning (`MICROSDEXP_SEEK_ORIGIN_START` = 0) |
+| `microsdexp_write_text(dev, path, text)` / `microsdexp_write_file(dev, path, data, len)` / `microsdexp_append_text(dev, path, text)` / `microsdexp_append_file(dev, path, data, len)` | bool | One-shot helpers |
+| `microsdexp_open_file(dev, path, mode)` / `microsdexp_file_write(file, buf, len)` / `microsdexp_file_read(file, buf, len)` / `microsdexp_file_sync(file)` / `microsdexp_file_close(file)` | pointer / size_t / bool | File handle API (`mode` `"r"`, `"w"`, `"a"`) |
+| `microsdexp_mkdir(dev, path)` / `microsdexp_rmdir(dev, path)` / `microsdexp_remove(dev, path)` | bool | Directory / file management |
+| `microsdexp_exists(dev, path, bool *out)` / `microsdexp_is_directory(dev, path, bool *out)` / `microsdexp_file_size(dev, path, uint32_t *out)` / `microsdexp_file_size64(dev, path, uint64_t *out)` | bool | Checked queries: true only when the query completed; missing file = 0 for size queries |
+| `microsdexp_list_dir(dev, path, struct microsdexp_dir_entry *out, uint8_t out_cap)` | uint8_t count | `count == out_cap` means possibly truncated |
+| `microsdexp_pin_name(dev, pin)` / `microsdexp_pin_valid_modes(dev, pin)` / `microsdexp_pin_mode_supported(dev, pin, mode)` | `const char*` / uint8_t / bool | Capability pin metadata (`""` for unknown pin, 0 = absent) |
+| `microsdexp_set_pin_mode(dev, pin, mode)` / `microsdexp_write_pin(dev, pin, value)` / `microsdexp_pwm_write(dev, pin, duty)` / `microsdexp_save_pin_modes(dev)` | bool / void | Mode/PWM validated locally; save persists modes + address (explicit only) |
+| `microsdexp_read_pin_mode(dev, pin, uint8_t *mode)` / `microsdexp_read_all_pin_modes(dev, uint8_t modes[6])` | bool | `PIN_MODE_READ` |
+| `microsdexp_bitbang_set_mode(dev, pin)` / `microsdexp_bitbang_buffer(dev, uint16_t offset, const uint8_t *data, uint8_t len)` / `microsdexp_bitbang_execute(dev, profile)` / `microsdexp_bitbang_clear(dev)` | bool / void | Bit-bang engine (IDs 5, 2, 3) |
+| `microsdexp_show_neopixels(dev, pin, const uint8_t *grb, uint16_t pixel_count)` | bool | GRB frame, max 85 pixels; pin must be digital output |
+| `microsdexp_set_clock(dev, year, month, day, hour, minute, second)` / `microsdexp_read_clock(dev, *year, ...)` | bool | Software RTC |
+| `microsdexp_reboot(dev)` / `microsdexp_format(dev, uint8_t mode)` / `microsdexp_diagnostics(dev, char *buf, size_t len)` | void / bool / void | Reboot, destructive format 0/1/2, NUL-terminated health report |
+| `microsdexp_begin_open_write(dev, path, op)` / `begin_open_read` / `begin_close` / `begin_format` / `begin_query` | bool | Available when `CONFIG_MICROSDEXP_ASYNC=y` |
+| `microsdexp_poll_op(dev, struct microsdexp_op *op)` | int | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), a module error code, or `MICROSDEXP_ASYNC_IOERR` (-2); finished token stays latched |
+| `microsdexp_write_now(dev, buf, len)` / `microsdexp_read_now(dev, buf, len)` | size_t | Non-blocking moves (async builds) |
+
+Constants: `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `MICROSDEXP_CAP_RENAME, ATOMIC_REPLACE, SEEK, TELL, CRC16` (bitmap A bits 0–4); `MICROSDEXP_CAPA_CARD_PRESENT` etc. (bitmap A 16–31, pass to `microsdexp_supports_a`); `MICROSDEXP_CAPB_*` legacy shifted masks for `microsdexp_supports()`; `MICROSDEXP_PIN_VALID_MODE_*` bits. This port has no raw-block sector calls and no re-address helper; when the cached capability frame reports raw mode, file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11).
+
+**Error handling.** Every bus call returns `bool`, `size_t`, `uint8_t` or a negative errno; check it and read `microsdexp_last_error(&sd)` (or `microsdexp_sticky_error(&sd)`). `microsdexp_diagnostics(&sd, buf, len)` fills a caller buffer. With `CONFIG_MICROSDEXP_THREAD_SAFE=y` (default) each call holds the instance mutex; disable it only for single-threaded applications.
+
+**Minimal complete example** (`src/main.c`; file write/read, directory listing, PWM and one WS2812B pixel on PA5):
+
+```c
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <I2C_microSD_Expansion.h>
+
+LOG_MODULE_REGISTER(sd_demo, LOG_LEVEL_INF);
+
+static struct microsdexp_dev sd;
+
+int main(void)
+{
+    if (microsdexp_init_from_dt(&sd, DT_NODELABEL(microsdexp)) != 0 ||
+        !microsdexp_is_ready(&sd)) {
+        printk("module not found\n");
+        return 0;
+    }
+
+    /* File write and read back */
+    if (!microsdexp_write_text(&sd, "HELLO.TXT", "HELLO-WORLD")) {
+        printk("write failed: %d\n", (int)microsdexp_last_error(&sd));
+        return 0;
+    }
+    if (microsdexp_open_read(&sd, "HELLO.TXT")) {
+        char buf[32] = {0};
+        size_t n = microsdexp_read(&sd, (uint8_t *)buf, sizeof(buf) - 1);
+        buf[n] = '\0';
+        printk("read %u: %s\n", (unsigned)n, buf);
+        microsdexp_close(&sd);
+    }
+
+    /* Directory listing */
+    struct microsdexp_dir_entry entries[8];
+    uint8_t count = microsdexp_list_dir(&sd, "/", entries, 8);
+    for (uint8_t i = 0; i < count; i++) {
+        printk("%c %s %u\n", entries[i].is_dir ? 'D' : 'F', entries[i].name,
+               (unsigned)entries[i].size);
+    }
+
+    /* Expansion pins: PWM on PA5, then one WS2812B pixel on PA5 */
+    if (microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA5,
+                                MICROSDEXP_PIN_MODE_PWM_OUTPUT)) {
+        microsdexp_pwm_write(&sd, MICROSDEXP_PIN_PA5, 128);
+    }
+    static const uint8_t grb[3] = {0x00, 0x40, 0x00};
+    if (microsdexp_set_pin_mode(&sd, MICROSDEXP_PIN_PA5,
+                                MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT)) {
+        microsdexp_show_neopixels(&sd, MICROSDEXP_PIN_PA5, grb, 1);
+        k_msleep(2);
+    }
+    return 0;
+}
+```
+
+### 3.7 ESPHome (C++ external component)
+
+**Install.** Point ESPHome at the repository. The component lives under `components/`, which is where `external_components` looks:
+
+```yaml
+external_components:
+  - source: github://syntax1269/I2C-microSD-Expansion_ESPHome
+    components: [i2c_microsd_expansion]
+```
+
+From a checkout use `source: {type: local, path: ../components}`. Requirements: ESPHome 2026.11 or newer on an ESP32, ESP32-S3, ESP32-C3 or ESP8266, an `i2c` bus (`frequency: 400kHz` or 100kHz). Fixed buffers, no run-time allocation.
+
+**Hub configuration and discovery.**
+
+```yaml
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s        # default 60s
+  # address: 0x6E             # optional override; without it the hub scans 0x6A-0x6F
+  # time_id: home_time        # optional ESPHome time source for FAT timestamps
+  # sync_time: true           # default true; sets the module clock hourly from time_id
+```
+
+`setup()` scans `0x6A`–`0x6F`, accepts only a module answering with a revision-2 STATUS frame and a plausible identification banner naming the product, reads `CAPABILITIES` (CRC-checked), and takes path length, block sizes, pin names and valid pin modes from the frame. A second module on the same bus gets its own hub entry (`MULTI_CONF`). A module that stops answering is rediscovered on a later poll; only entities you configure are polled.
+
+**YAML entities.**
+
+| Platform | `type:` values |
+|---|---|
+| `sensor` | `card_free_space`, `card_capacity`, `card_used`, `temperature`, `module_clock`, `card_sck` |
+| `text_sensor` | `firmware_version`, `card_type`, `volume_name`, `features` |
+| `binary_sensor` | `card_present` |
+| `button` | `reboot`, `save_config`, `sync_clock` |
+
+Every entity takes `i2c_microsd_expansion_id: microsd`. `text_sensor` values include firmware banner, card type, volume label and the supported feature-bit list.
+
+**Lambda API.** Every call is a member of the hub: `id(microsd).<call>(...)`. Buffers are caller-owned. (`read_file` writes no NUL itself; append one. A smaller `capacity` stops the read early and still closes the file.)
+
+| Call | Returns | Notes |
+|---|---|---|
+| `write_file(path, data, len)` | bool | Create/truncate, write in blocks sized by the module limit, flush, close |
+| `append_file(path, data, len)` | bool | Append in blocks; each block is one append-and-close on the module |
+| `read_file(path, buffer, capacity, &read_len)` | bool | Open, stream to EOF, close; `read_len` = bytes written into `buffer` |
+| `file_exists(path, &exists)` | bool | `false` = query failed, not "file missing" |
+| `file_size(path, &size)` | bool | 32-bit size (deprecated; use `file_size64`) |
+| `file_size64(path, &size)` | bool | 64-bit size; `0` for a missing file |
+| `remove_file(path)` / `make_dir(path)` / `remove_dir(path)` | bool | Delete file / create one directory level / remove empty directory |
+| `open_write(path)` / `open_read(path)` / `open_read_write(path)` / `close()` | bool | Handle API; one file at a time; one-shot calls close an open handle first |
+| `write(data, len)` / `read(buffer, capacity, &read_len)` | bool | Write at cursor (call `close()` to commit) / read up to capacity; EOF returns `true` with 0 new bytes; a full buffer keeps the stream open |
+| `seek(offset, origin)` | bool | Origin `0` only; closed handle → `ERR_NO_FILE`; refused seeks carry the module error (`ERR_INVALID`) |
+| `tell(&cursor)` / `position()` | bool / uint64_t | `tell()` always queries module; `position()` returns cached cursor refreshed after 5 s idle |
+| `set_clock(year, month, day, hour, minute, second)` / `read_clock(&year, ..., &second)` | bool | FAT timestamps; any read pointer may be `nullptr` |
+| `sync_clock_from_time()` / `reboot()` / `save_config()` / `format_card(mode)` | bool | Clock from time source / restart / persist pin modes + address / destructive format 0, 1 or 2 (up to 300 s) |
+| `change_address(new_address)` | bool | Moves module to `0x6A`–`0x6F`, proves it answers there, saves address; next boot rediscovers it |
+| `set_pin_mode(pin, mode)` / `write_pin(pin, level)` / `pwm_write(pin, duty)` | bool | Logical IDs 0–5; mode 0..4 validated against the capability mask locally; duty 0–255 only where mode 1 is valid |
+| `pin_name(pin)` / `pin_mode_mask(pin)` / `pin_supports_mode(pin, mode)` | `const char*` / uint8_t / bool | Capability pin metadata |
+| `card_present(&present)` / `card_info(&info)` | bool | Card state / snapshot (`mounted, fat_type, card_type, sector_count, free_clusters, cluster_count, sck_hz, err_code, err_data`) |
+| `firmware_banner(buffer, capacity)` / `volume_name(buffer, capacity)` | bool | Full banner / FAT label truncated to buffer |
+| `read_temperature_k(&kelvin)` / `module_clock_hz(&hz)` | bool | Whole kelvin / measured CPU Hz |
+| `module_present()` / `module_address()` | bool / uint8_t | Discovered state / settled address (0 before discovery) |
+| `capabilities()` | `const Capabilities&` | `valid`, firmware triplet, both feature bitmaps, limits, `storage_mode`, pin scheme and masks |
+| `last_error()` | uint8_t | Protocol error code of the last failure (0–6, plus `ERR_WRONG_MODE` = 11); replaced by later traffic — read it immediately |
+
+**Limits of this port.** ESPHome has **no directory-listing call**, **no NeoPixel/bit-bang call**, and **no raw-block or `set_block_mode()` call**. Raw-mode modules still report `capabilities().storage_mode == 1` and the hub refuses file calls locally with `ERR_WRONG_MODE` (11). Card operations run synchronously inside lambdas and a write can take tens of milliseconds — longer than ESPHome expects from a lambda; keep intervals generous and do not chain long storage operations in time-critical lambdas. Paths are NUL-terminated ASCII; the component rejects empty paths and paths longer than `max_path` before bus traffic.
+
+**Minimal complete example** (file write/read and PWM on PA5). The component has no directory-listing API, so the example verifies a path with `file_exists()` instead of listing; nothing in ESPHome covers a WS2812B bit-bang call, so the expansion-pin part uses PWM on logical pin 5 (PA5):
+
+```yaml
+external_components:
+  - source: github://syntax1269/I2C-microSD-Expansion_ESPHome
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Card free space"
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Module firmware"
+
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          static const char msg[] = "HELLO-WORLD";
+          if (!id(microsd).module_present()) {
+            return;
+          }
+          // File write and read back
+          if (!id(microsd).write_file("HELLO.TXT",
+                reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1)) {
+            ESP_LOGE("sd", "write failed: %u", id(microsd).last_error());
+            return;
+          }
+          char buf[32];
+          size_t got = 0;
+          if (id(microsd).read_file("HELLO.TXT",
+                reinterpret_cast<uint8_t *>(buf), sizeof(buf) - 1, &got)) {
+            buf[got] = '\0';
+            ESP_LOGI("sd", "read %u: %s", (unsigned)got, buf);
+          }
+          bool exists = false;
+          if (id(microsd).file_exists("HELLO.TXT", &exists)) {
+            ESP_LOGI("sd", "HELLO.TXT exists: %s", exists ? "yes" : "no");
+          }
+          // Expansion pin: PA5 (logical ID 5) as PWM output at ~50% duty
+          if (id(microsd).set_pin_mode(5, 1)) {
+            id(microsd).pwm_write(5, 128);
+          } else {
+            ESP_LOGE("sd", "pin mode failed: %u", id(microsd).last_error());
+          }
+```
+
+---
+
+## 4. Common Pitfalls & Guardrails
+
+### 4.1 Do / Don't
+
+| Area | Do | Don't |
+|---|---|---|
+| API choice | Use the I²C host driver (`I2CmicroSD`, `QwiicSDExpansion`, `microsdexp_*`, ESPHome hub). | Do not use `SD.h`, `SD.begin()`, `SdFat`, `sdcardio`, `machine.SDCard`, `storage.VfsFat` over SPI, or SPI pin wiring (SCK/MISO/MOSI/CS). This module is not an SPI card; it has no CS pin and is not mounted by the host filesystem. |
+| Initialization | Check `begin()` / `init` and every open; read `lastError()` / `last_error` on failure. Call `version()` and check `capabilities()` to learn limits and pin modes. | Do not assume a module answered because the bus scan found `0x6E`; do not ignore a failed open and keep writing. |
+| Data durability | Treat `sync()` and `close()` (or one-shot `writeText`/`write_file`) as the commit point. Loop `write()` until all bytes are accepted. | Do not treat an I²C ACK as "on the card"; do not omit `close()`; do not treat `close()` as a power-failure transaction guarantee; do not assume multi-chunk append is atomic (earlier committed chunks survive a later failure). |
+| Single handle | Use one open file per module; close it before opening another; call one library instance from one context. | Do not open a second file while one is open; do not submit an async operation while another is pending; do not call from an ISR or from multiple tasks without external locking. |
+| Idle timeout | Know that the module flushes and closes an open file after 5 s of I²C silence. | Do not keep a handle open across long idle gaps and expect the cursor/stream to stay unchanged without re-opening. |
+| Raw block mode | Read `CAPABILITIES` byte 21 (`storage_mode` / `current_storage_mode`) before choosing file or raw calls; re-read it after `set_block_mode()`; unmount and sync any host filesystem before `set_block_mode(0)`. | Do not mount FAT/exFAT on the host while the module is in file mode; do not call the module file API in raw mode (`WRONG_MODE`, 11) or mix raw and file calls; do not switch to file mode while a host filesystem is mounted; do not forget raw mode persists in EEPROM across power cycles. |
+| Pin validation | Read `pin_name_scheme` and `pin_valid_modes[]` from `CAPABILITIES` (or use `pin_supports_mode()` / `pin_mode_mask()` / `microsdexp_pin_valid_modes()`). Use logical IDs: PA0=0, PA1=1, PB2/PA6=2, PB3/PA7=3, PA4=4, PA5=5. | Do not assume a pin exists or a mode is valid: PA6/PA7 and PA0 have no PWM; PA1 has no analog input; three-pin boards lack PA0/PA1/PA4; PB2 and PB3 accept no ADC reads; PA6/PA7 accept analog-input mode but have no ADC read command. |
+| PWM | Put the pin in mode 1 first, then send duty 0..255 (`pwm_write` / `pwmWrite`). | Do not expect true PWM on three-pin PB3 (mode 1 is threshold-only: 0–127 low, 128–255 high); do not PWM PA6, PA7 or PA0. |
+| ADC | Use `ADC_READ_PA5` (`0x18`) or `ADC_READ_PA4` (`0x34`) through `adc_pin()` / `adcPA5()` / `adcPa5`; treat `0xFFFF` as the error sentinel. | Do not send `0x19` expecting a value (always `0xFF`); do not expect ADC reads on PB2, PB3, PA6, PA7, PA0 or PA1. |
+| WS2812B / bit-bang | Set the data pin to digital output (`set_pin_mode(pin, 0)`) before `show_neopixels()`; use pin IDs 5, 2 or 3 only; send raw GRB triplets; keep frames ≤ 255 bytes (85 pixels); keep the bus quiet ~30 µs per pixel plus latch reset after `EXECUTE`; call `bitbang_clear()` before a shorter frame. | Do not send RGB bytes (the strip expects GRB); do not exceed 85 pixels in one frame without using the loop profile correctly; do not upload a script while a loop runs; do not use 5 V strip data without a level shifter on DIN (expansion pins are 3.3 V logic). |
+| Pin persistence | Pin modes apply in RAM immediately; call `save_pin_mode()` / `savePINMode()` / `save_config()` / `microsdexp_save_pin_modes()` once when configuration is final. | Do not write EEPROM on every loop iteration; do not expect modes to survive a power cycle without the explicit save. |
+| Electrical | Power from 3.3 V **or** 5 V, never both; keep the supply lead short and decoupled. | Do not tie both supply rails to the module; do not add external pull-ups on top of the fitted 3.3 kΩ without cutting `CT1`/`CT2`; do not expect the expansion pins to be 5 V tolerant. |
+| Raspberry Pi 1–4 | Add `dtoverlay=i2c-gpio` to `/boot/config.txt` (Bookworm+: `/boot/firmware/config.txt`), reboot, rescan with `i2cdetect`, use the new `/dev/i2c-N`. | Do not blame the module for short reads/NACKs on a Broadcom BSC bus; Pi 5/CM5 need no workaround. |
+| Capability bits | Use `supports_a()`/`supports_b()` (or `supportsA`/`supportsB`, `microsdexp_supports_a/b`) with wire bit numbers; test only bits you know; offer raw mode only when A20, A21, A23 and B4 are all set. | Do not use legacy `supports()` for bitmap A bits 16..31 (it collides with bitmap B bits 0..15); do not infer "unsupported" from a reserved bit being set; do not require optional bits for baseline commands. |
+| Firmware vs library versions | Identify firmware from the `VERSION` banner (`0x0F`); identify features from `CAPABILITIES` (`0x45`). | Do not parse the version string to decide whether a feature exists; do not confuse host library versions with protocol revision 2; do not expect host libraries to flash or update module firmware (they never do). |
+| Paths and names | Use `/` separators, paths ≤ `max_path` (259 bytes), and ASCII names; reuse the exact spelling returned by `LIST_DIR` for long names; place many files in a subdirectory. | Do not use `\` as a separator; do not rely on `.` or `..`; do not assume long names are case-insensitive; do not cache generated 8.3 short aliases (`~N`) across power cycles; do not fill a FAT16 root directory (512 slots) — new root creates fail with `OPEN`/`ERR_OPEN`; do not send non-ASCII paths while `UTF8_NAMES` (B6) is clear. |
+| Size queries | Use `FILE_SIZE64` (`0x3F`) / `fileSize64()` / `file_size64()` for authoritative sizes ≥ 4 GiB; use checked variants to tell "missing" from "query failed". | Do not rely on the deprecated 32-bit `FILE_SIZE` (`0x05`) for large files; do not treat a 0 size as missing without checking the operation result. |
+| Format | Treat `FORMAT` (modes 0, 1, 2) as destructive; confirm in the application; allow up to 300 s. Mode 2 needs exFAT support (B8) and ≥ 512 MiB. | Do not format from an unattended loop; do not send other modes (rejected `INVALID`); do not use a short client timeout for `FORMAT`. |
+| Async conventions | Match the port's convention: Arduino `pollOp()` returns `MicroSDExpOpStatus` (`Busy=-1`, `IoError=-2`, `Ok=0`, `Failed=1`, then read `lastError()`); ESP-IDF/Zephyr `pollOp`/`poll_op` return `-2` IOERR, `-1` BUSY, `0` OK or a module error code; Python `poll_op()` returns `ASYNC_BUSY=-1`, `ASYNC_OK=0`, a module error code, or `ASYNC_IOERR=-2`. | Do not compare the Arduino enum result against a module error number or vice versa; do not start a second async op while one is pending; do not expect `writeNow()`/`write_now()` to accept all bytes (0 means would block, not failure). |
+| Re-addressing | Use the port's real helper: Qwiic `change_address(addr)` sends `0x16`; ESPHome `change_address(addr)` sends `0x16`, verifies and saves. Save persistence explicitly where required. | Do not assume CircuitPython `set_address()` or MicroPython `set_address()`/`change_address()` sends `0x16` — they only rebind the host object. Arduino, ESP-IDF and Zephyr do not wrap `0x16`. |
+| ESPHome specifics | Check `id(microsd).module_present()` and `id(microsd).last_error()` immediately after a failed call; keep lambda storage work short and intervals generous (writes take tens of ms). | Do not look for directory listing, NeoPixel/bit-bang or raw-block calls in the ESPHome hub — they do not exist; use `file_exists()` per path instead of listing; do not configure an `address:` unless you deliberately re-addressed the module. |
+
+### 4.2 Pre-flight checklist for generated integration code
+
+1. Correct port and include/import: `I2C_microSD_Expansion.h` (Arduino, ESP-IDF, Zephyr) or `I2CmicroSD`, `QwiicSDExpansion`, `i2c_microsd` (Python) or the `i2c_microsd_expansion` YAML hub (ESPHome).
+2. Bus setup matches the port: `Wire.begin()` + `begin(0x6E, 400000)` (Arduino); `busio.I2C(..., frequency=...)` + `I2CmicroSD(i2c)` + `begin()` (CircuitPython); `QwiicSDExpansion()` + `begin()` (Qwiic); `I2C(..., freq=...)` + `I2CmicroSD(i2c)` + `begin()` (MicroPython); `begin(sda, scl, 0x6E, 400000)` (ESP-IDF); devicetree node + `microsdexp_init_from_dt()` (Zephyr); `i2c:` + `i2c_microsd_expansion:` (ESPHome).
+3. Every fallible call checked; errors reported from `lastError()` / `last_error` / `microsdexp_last_error()` (`last_error()` in ESPHome).
+4. File writes end with `sync()` or `close()` (or use a one-shot helper); reads loop until EOF and `close()` before opening another path.
+5. Raw block mode (when used) is entered with `set_block_mode(1)` only after checking capability bits A20/A21/A23/B4, and exited with `set_block_mode(0)` only after unmounting and syncing any host filesystem.
+6. Pin mode and PWM calls are validated against `CAPABILITIES` (`pin_valid_modes[]`); WS2812B pins are set to digital output first and frames are raw GRB, ≤ 85 pixels.
+7. No SD/SPI API, no host FAT mount in file mode, no placeholders, no invented commands or methods beyond those documented here and in the port headers.
+

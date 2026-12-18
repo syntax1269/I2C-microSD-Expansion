@@ -38,6 +38,9 @@ release = version
 
 language = "en"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", ".env"]
+# Plain-text index files copied verbatim to the root of the built site (no HTML
+# wrapping, not parsed as source documents).
+html_extra_path = ["llms.txt", "llms-full.txt"]
 pygments_style = "sphinx"
 todo_include_todos = False
 

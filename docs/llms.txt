@@ -1,0 +1,69 @@
+# I2C microSD Expansion
+
+> The I2C microSD Expansion is a hardware module that gives a host FAT16, FAT32 and exFAT file storage, up to six expansion GPIO/PWM/ADC pins and a WS2812B bit-bang engine over a plain I²C bus, so the module owns the SD card, the filesystem, the SPI timing and the LED timing. It answers at I²C address `0x6E` by default (re-addressable to `0x6A`–`0x6F`) and runs at 100 kHz, 400 kHz or 1 MHz, with host libraries for Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome. All seven libraries speak the same wire protocol, revision 2; host library versions are independent of each other and never flash or update module firmware.
+
+## Core Constraints & Invariants
+
+- **Storage ownership:** The host never mounts FAT/exFAT and never drives the card's SPI bus directly, unless it has switched the module into persistent raw block mode (`BLOCK_MODE` `0x53`, reported by capability byte 21 = `1`; raw helpers exist as `set_block_mode()`, `raw_read_sector()`, `raw_write_sector()` and `I2CSDBlockDev` on CircuitPython, MicroPython and Qwiic Python). In raw block mode the module file API is disabled: file, directory, positioning, `FORMAT` and free-space commands are refused, and the Python libraries return `WRONG_MODE` (11) before any bus traffic. Only one side owns the filesystem at a time. Raw mode persists in module EEPROM; re-read capability byte 21 after a switch, and call `set_block_mode(0)` only after unmounting and syncing any host filesystem, or when none was mounted.
+- **Power and bus wiring:** Power the module from 3.3 V **or** 5 V — never both. SDA/SCL accept 3.3 V and 5 V logic, so the bus needs no level shifter. 3.3 kΩ pull-ups are fitted on the module; cut the underside `CT1`/`CT2` traces if the host already has pull-ups. Expansion pins are 3.3 V logic, so a 5 V WS2812B strip needs a level shifter on its data input. On Raspberry Pi 1–4 and CM1–CM4, add `dtoverlay=i2c-gpio` to `/boot/config.txt` (Bookworm and later: `/boot/firmware/config.txt`) and reboot to avoid the Broadcom clock-stretching defect; Pi 5 and CM5 need no workaround.
+- **Pin layouts:** Three-pin and six-pin boards share the same protocol but differ in pins and valid modes. Read `CAPABILITIES` byte 23 (`pin_name_scheme`) and bytes 24–29 (`pin_valid_modes[0..5]`, in `PIN_MODE_READ` wire order PA5, ID 2, ID 3, PA0, PA1, PA4) and validate every pin-mode and PWM call against it. When all six masks are zero (older firmware), fall back by `expansion_pin_count`: 6 uses scheme `1` and masks `1F 1D 1D 0D 0F 1F`; 3 uses scheme `0` and masks `1F 0F 0F 00 00 00`.
+  - **Three-pin layout** — pins `PA5, PB2, PB3`; `pin_name_scheme` = `0`; masks `1F 0F 0F 00 00 00`. PA5 accepts all five modes and has an ADC read command (`ADC_READ_PA5` `0x18`); PB2 and PB3 accept digital output, PWM output (PB3 PWM is threshold-only: duty 0–127 low, 128–255 high), digital input and input pull-up; PA0, PA1 and PA4 are absent. WS2812B data may use PA5 (ID 5), PB2 (ID 2) or PB3 (ID 3).
+  - **Six-pin layout** — pins `PA5, PA6, PA7, PA0, PA1, PA4`; `pin_name_scheme` = `1`; masks `1F 1D 1D 0D 0F 1F`. PA5 and PA4 accept all five modes and have ADC read commands (`0x18`, `ADC_READ_PA4` `0x34`); PA6 and PA7 accept digital I/O, pull-up and analog input but have no PWM and no ADC read command; PA0 is digital-only (output, input, pull-up); PA1 accepts digital and PWM; WS2812B data may use PA5 (ID 5), PA6 (ID 2) or PA7 (ID 3). Logical IDs: PA0=0, PA1=1, PB2/PA6=2, PB3/PA7=3, PA4=4, PA5=5.
+- **Protocol vs versions:** The current wire protocol is revision **2** (STATUS byte 0, CAPABILITIES byte 0). Protocol revision is the shared wire contract; each host library has its own version and module firmware is separate — host libraries never flash module firmware. Identify firmware from the `VERSION` banner (`0x0F`, three lines in a 112-byte NUL-terminated buffer) and query features from `CAPABILITIES` (`0x45`, 32 bytes, CRC-16/CCITT-FALSE at bytes 30–31). A frame with `rev != 2`, a bad CRC, `storage_mode` outside 0..1 or `max_name_bytes == 0` is invalid; treat the module as baseline.
+- **Completion and limits:** An I²C ACK only means bytes reached module RAM. Remember `STATUS.opDone`, poll until it advances, then read the sticky `STATUS.result`. `sync()` and `close()` are committed-data barriers, not power-failure transaction guarantees; multi-chunk append is not transactional. One file is open per module at a time; call the library from one context, not from an ISR. Paths use `/` only, are at most `max_path` (259 bytes on current firmware) and are passed byte-for-byte; keep names ASCII because `UTF8_NAMES` (bitmap B bit 6) is clear on current firmware. 8.3 names match case-insensitively; long names match as stored.
+- **Do not substitute SD/SPI APIs:** This is not `SD.h`, `sdcardio`, `storage.VfsFat` over SPI or a raw SPI SD driver. There is no SCK/MISO/MOSI/CS wiring and no host-side FAT mount required. Use the `I2CmicroSD` / `QwiicSDExpansion` / `microsdexp_*` / ESPHome calls below; the VFS facades on CircuitPython, MicroPython and Qwiic Python wrap the same I²C driver.
+
+## Core Documentation
+
+- [Architecture](https://i2c-microsd-expansion.readthedocs.io/en/latest/architecture.html): Responsibilities of the module and each host library, the three file-access layers (direct API, `I2CmicroSDVfs`, `I2CSDBlockDev`), the capability model, the electrical and bus model, native packaging and compatibility tiers.
+- [Wire Protocol Reference](https://i2c-microsd-expansion.readthedocs.io/en/latest/Protocol-Reference.html): Authoritative protocol revision 2 — every command byte, transaction framing, STATUS and CAPABILITIES layouts, flow control, `FORMAT` modes, raw block mode, bit-bang commands, paths, timeout scaling and error codes.
+- [Compatibility Matrix](https://i2c-microsd-expansion.readthedocs.io/en/latest/compatibility.html): Feature tiers per library, install channels, filesystems, capability bits, expansion-pin capabilities, file positioning, raw block mode, file names and the FAT16 root-directory limit.
+- [Conformance Requirements](https://i2c-microsd-expansion.readthedocs.io/en/latest/conformance.html): Normative behaviour every port must satisfy across the shared mock scenarios; source in `protocol/conformance.md` and `tests/conformance/run.py`.
+- [Full single-file reference (`llms-full.txt`)](https://i2c-microsd-expansion.readthedocs.io/en/latest/llms-full.txt): Complete self-contained context — hardware, wire protocol, API reference and minimal example for all seven ports, and guardrails.
+
+## Host Libraries & Port Guides
+
+### Arduino
+
+- [Arduino guide and API](https://i2c-microsd-expansion-arduino.readthedocs.io/): C++ `I2CmicroSD` class over `Wire`; install `I2C_microSD_Expansion` from Arduino Library Manager or PlatformIO; `Wire.begin()` then `microSDexp.begin(0x6E, 400000)`; `writeText()`, `openRead()`, `listDir()`, `setPinMode()`, `showNeoPixels()`.
+- [Arduino source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/Arduino): Port directory with `library.properties`, `src/`, protocol wiki and example sketches; published as the [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) distribution repository.
+
+### CircuitPython
+
+- [CircuitPython guide and API](https://i2c-microsd-expansion-circuitpython.readthedocs.io/): Python package `i2c_microsd_module`; copy `i2c_microsd_module/` to `CIRCUITPY/lib/` (add `adafruit_bus_device` if missing) or `pip install i2c-microsd-expansion-circuitpython` under Blinka; `I2CmicroSD(i2c)`, `begin()`, `open()`, `list_dir()`, `set_pin_mode()`, `show_neopixels()`; plus `I2CmicroSDVfs` and `I2CSDBlockDev`.
+- [CircuitPython source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/CircuitPython): Module sources, API reference and examples such as `three_ways.py`, `seek_and_tell.py` and `nonblocking_write.py`; published as the [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) distribution repository.
+
+### Qwiic Python
+
+- [Qwiic Python guide and API](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/): `qwiic_sd_expansion_py.QwiicSDExpansion` (alias `QwiicSdExpansionPy`); `pip install qwiic_sd_expansion_py` or run standalone; `begin()` scans `0x6E` and `0x6A`–`0x6F`; `open()`, `list_dir()`, `change_address()`, `set_pin_mode()`, `show_neopixels()`; `I2CmicroSDVfs` and `I2CSDBlockDev`.
+- [Qwiic Python source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/qwiic_Py): Single-module driver, `docs/`, `wiki/` and examples `ex0_quickstart.py` through `ex13_seek_tell.py`; published as the [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) distribution repository.
+
+### MicroPython
+
+- [MicroPython guide and API](https://i2c-microsd-expansion-micropython.readthedocs.io/): Single-file `i2c_microsd.py`; copy with `mpremote fs cp i2c_microsd.py :i2c_microsd.py`; `I2CmicroSD(i2c)` over `machine.I2C` or `SoftI2C`; `open()`, `list_dir()`, `set_pin_mode()`, `show_neopixels()`, `open_file()`; `I2CmicroSDVfs` usable with `vfs.mount()`, `I2CSDBlockDev` with `VfsFat`/`VfsLfs2`.
+- [MicroPython source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/MicroPython): Driver, docs and `examples/ex0_quickstart.py`–`ex15_seek_tell.py`; published as the [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) distribution repository.
+
+### ESP-IDF
+
+- [ESP-IDF guide and API](https://i2c-microsd-expansion-esp-idf.readthedocs.io/): C++ `I2CmicroSD` over `driver/i2c_master.h`, ESP-IDF 5.2 or newer; `idf.py add-dependency "syntax1269/i2c_microsd_expansion^0.1.0"` or copy `i2c_microsd_expansion/` to `components/`; `begin(sda, scl, 0x6E, 400000)`, `writeText()`, `openRead()`, `listDir()`, `setPinMode()`, `showNeoPixels()`, `diagnostics()`.
+- [ESP-IDF source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF): Component `i2c_microsd_expansion/`, examples including `QuickStart`, `FilePosition` and `WebSDModule`; published as the [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) distribution repository.
+
+### Zephyr
+
+- [Zephyr guide and API](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs): C API `microsdexp_*` with a caller-owned `struct microsdexp_dev`, devicetree compatible `syntax1269,i2c-microsd-expansion`, Kconfig `CONFIG_MICROSDEXP=y`; build with `west build -b <board> samples/quickstart -- -DZEPHYR_EXTRA_MODULES=<path>`; `microsdexp_init_from_dt()`, `microsdexp_write_text()`, `microsdexp_list_dir()`, `microsdexp_set_pin_mode()`, `microsdexp_show_neopixels()`.
+- [Zephyr source and samples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/Zephyr): Header `include/I2C_microSD_Expansion.h`, `src/`, `zephyr/` module files and `samples/`; published as the [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) distribution repository.
+
+### ESPHome
+
+- [ESPHome guide and API](https://i2c-microsd-expansion-esphome.readthedocs.io/): External component `i2c_microsd_expansion`; `external_components: source: github://syntax1269/I2C-microSD-Expansion_ESPHome`; `i2c_microsd_expansion: id: microsd`; YAML entities `sensor`, `text_sensor`, `binary_sensor`, `button`; lambda hub calls `id(microsd).write_file()`, `append_file()`, `read_file()`, `file_size64()`, `set_pin_mode()`, `pwm_write()`; no directory listing, NeoPixel or raw-block calls.
+- [ESPHome source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESPHome): Component `components/i2c_microsd_expansion/`, lambda API reference and examples `quickstart.yaml`, `expansion-pins`, `data-logger`, `file-manager`, `address-change`; published as the [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) distribution repository.
+
+## Optional / Repository Internals
+
+- [ports.json](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports.json): Machine-readable manifest of the seven ports — directory, distribution repository, version, language, release channel and tag prefix — with `protocol_revision: 2`.
+- [export_port.py](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/scripts/export_port.py): Exports one port or all seven into clean standalone release trees (license, protocol copy, manifests and port files).
+- [sync_protocol.py](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/scripts/sync_protocol.py): Copies and checks the canonical protocol reference into each port's wiki so the copies cannot drift.
+- [Conformance suite runner](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/tests/conformance/run.py): Drives the shared seven-scenario mock conformance matrix for CircuitPython, Qwiic Python and MicroPython (21 cells); compiled ports use their native suites.
+- [Conformance requirements source](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md): Requirement text that the conformance page includes, scenario definitions and pass criteria per port.
+- [Wire protocol source](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/Protocol-Reference.md): The canonical Markdown source of protocol revision 2 that the documentation site includes directly.
+- [Architecture source](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/architecture.md): Product architecture page source; [compatibility matrix source](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/compatibility.md) holds the full feature matrix and measured limits.
