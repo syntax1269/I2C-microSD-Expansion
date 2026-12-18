@@ -1837,6 +1837,38 @@ def test_lazy_read_open():
     print("test_lazy_read_open PASS")
 
 
+def test_pending_async_refuses_legacy_queries():
+    """While an async op is pending, legacy queries refuse locally."""
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(
+        3, 0, THREE_PIN_MASKS, features_a=protocol.MICROSDEXP_CAP_SEEK)
+    dev._seed_file("PRE.TXT", b"x")
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    dev.hold_ops = True
+    op = AsyncOp()
+    assert b.begin_open_write("PENDING.TXT", op)
+    assert b.poll_op(op) == ASYNC_BUSY
+    before = dev.transactions
+    assert b.exists_checked("PRE.TXT") == (False, False)
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.is_directory_checked("PRE.TXT") == (False, False)
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size_checked("PRE.TXT") == (False, 0)
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size64_checked("PRE.TXT") == (False, 0)
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.list_dir("/") == []
+    assert b.last_error == MicroSDExpError.INVALID
+    assert dev.transactions == before, "a refused query touched the bus"
+    assert b._async_pending
+    dev.release_held()
+    assert b.poll_op(op) == 0
+    assert b.exists_checked("PRE.TXT") == (True, True)
+    assert b.close()
+    print("test_pending_async_refuses_legacy_queries PASS")
+
+
 if __name__ == "__main__":
     test_begin()
     test_roundtrip_64k()
@@ -1896,6 +1928,7 @@ if __name__ == "__main__":
     test_raw_mode_guard()
     test_set_block_mode_noop_keeps_open_file()
     test_blockdev()
+    test_pending_async_refuses_legacy_queries()
     print("ALL PASS")
 
 

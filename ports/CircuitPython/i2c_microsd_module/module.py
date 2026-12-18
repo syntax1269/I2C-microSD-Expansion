@@ -862,6 +862,9 @@ class I2CmicroSD:
         """doneBefore -> 0x01 -> cmd -> wait -> STATUS.result latch."""
         if not self._guard_file_mode():
             return (protocol.MICROSDEXP_ERR_INVALID, 0)
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
+            return (104, 0)   # local refusal: async operation pending
         done_before = self._op_done_before()
         if done_before is None:
             return (102, 0)   # STATUS pre-read failed: no baseline, no submission
@@ -1998,6 +2001,9 @@ class I2CmicroSD:
         Stream: 'F'/'D' + NUL basename + 4 B size LE; 0xFF terminates.
         Returns a list of DirEntry (capped at max_entries)."""
         if not self._guard_file_mode():
+            return []
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
             return []
         if not self.valid_path(path) or max_entries == 0:
             return []

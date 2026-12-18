@@ -116,6 +116,9 @@ class MockI2CDevice:
         self._bb_ws = bytearray(protocol.BITBANG_WORKSPACE_SIZE)
         self._bb_len = 0
         self._bb_profile = 0
+        self.hold_ops = False
+        self._held = None
+        self.transactions = 0
 
     # ---- lock ----
     def __enter__(self):
@@ -132,11 +135,21 @@ class MockI2CDevice:
         return p
 
     def _bump(self, result=None):
+        if self.hold_ops:
+            self._held = result
+            self._error = protocol.MICROSDEXP_ERR_NONE
+            return
         self._error = protocol.MICROSDEXP_ERR_NONE
         self._op_done = (self._op_done + 1) & 0xFF
         if result is not None:
             self._pending_result = result
             self._committed = result
+
+    def release_held(self):
+        self.hold_ops = False
+        held = self._held
+        self._held = None
+        self._bump(held)
 
     def _status_bytes(self):
         tx_avail = 0
@@ -180,6 +193,7 @@ class MockI2CDevice:
 
     # ---- writes (STOP) ----
     def write(self, payload, start=0, end=None):
+        self.transactions += 1
         if end is None:
             end = len(payload)
         if not payload:
@@ -487,6 +501,7 @@ class MockI2CDevice:
 
     # ---- reads (repeated START) ----
     def write_then_readinto(self, out_buffer, in_buffer, out_start=0, out_end=None, in_start=0, in_end=None):
+        self.transactions += 1
         if out_end is None:
             out_end = len(out_buffer)
         if in_end is None:

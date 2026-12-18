@@ -5,7 +5,7 @@ command set definition, STATUS frame, error codes, path rules and timeout
 scaling. They differ in host language, package layout, API naming and feature
 tier:
 
-**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+**Where to buy:** the assembled [IÂ²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 
 | Feature tier | Libraries |
 |---|---|
@@ -18,7 +18,7 @@ tier:
 | Library | Language | Version | Install through |
 |---|---|---|---|
 | Arduino | C++ | 0.1.69 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.26 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| CircuitPython | Python | 1.0.27 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.27 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.15 | Python package |
 | ESP-IDF | C++ | 0.1.10 | ESP Component Registry |
@@ -31,7 +31,7 @@ tier:
 |---|---|
 | Wire protocol revision | 2 |
 | Default address | `0x6E` (7-bit) |
-| Address range | `0x6A`–`0x6F` |
+| Address range | `0x6A`â€“`0x6F` |
 | Bus speeds | 100 kHz, 400 kHz, 1 MHz |
 | Logic | 3.3 V, 5 V tolerant bus |
 
@@ -65,9 +65,9 @@ for `features_b`.
 ## Expansion-pin capabilities
 
 The `CAPABILITIES` frame (`0x45`) reports `pin_name_scheme` in byte `23` and six
-`pin_valid_modes[]` bytes in offsets `24`–`29`, in `PIN_MODE_READ` wire order.
+`pin_valid_modes[]` bytes in offsets `24`â€“`29`, in `PIN_MODE_READ` wire order.
 Scheme `0` names the slots PA5, PB2, PB3, PA0, PA1, PA4; scheme `1` names them
-PA5, PA6, PA7, PA0, PA1, PA4. Each mode byte is a bitmask of modes `0`–`4`
+PA5, PA6, PA7, PA0, PA1, PA4. Each mode byte is a bitmask of modes `0`â€“`4`
 (digital output, PWM output, digital input, input pull-up, analog input).
 
 A six-pin board advertises scheme `1` and masks `1F 1D 1D 0D 0F 1F`: PA5 and
@@ -75,7 +75,7 @@ PA4 accept all modes; PA6 and PA7 accept digital and analog input but no PWM;
 PA0 is digital only; PA1 accepts digital and PWM. A three-pin board advertises
 scheme `0` and masks `1F 0F 0F 00 00 00`: PA5 accepts all modes, PB2 and PB3
 accept digital and PWM, and the remaining slots are absent. Firmware that
-leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses the
+leaves bytes `23`â€“`29` zero (pre-extension frames, including v19.9.50) uses the
 same table by `expansion_pin_count` as a fallback. Host libraries validate pin
 modes against these masks before sending a command.
 
@@ -117,10 +117,10 @@ mounted.
 
 Paths are FAT names: `/` separates components, an entry can carry an 8.3 short
 name and a long name at once, and a component is limited to the module's reported
-`max_name_bytes` (protocol reference §9.1–§9.2).
+`max_name_bytes` (protocol reference Â§9.1â€“Â§9.2).
 
 The module's FAT layer is byte-ASCII, so host and module do not agree on the full
-character set while `UTF8_NAMES` (bitmap B bit 6) is clear — which is the case
+character set while `UTF8_NAMES` (bitmap B bit 6) is clear â€” which is the case
 for every firmware shipping today, v18.12.81 and v19.9.2 included. (Frames from
 v18.12.80 and earlier *set* the bit while refusing the path; that defect is fixed
 in v18.12.81 and later, so never infer UTF-8 support from an older frame:
@@ -128,15 +128,15 @@ in v18.12.81 and later, so never infer UTF-8 support from an older frame:
 | Situation | Behaviour |
 |---|---|
 | ASCII path, 8.3 or long | works |
-| Path containing a byte ≥ 0x80 | the host puts the bytes on the wire unchanged; the module answers `OPEN` → `ERR_OPEN` |
+| Path containing a byte â‰¥ 0x80 | the host puts the bytes on the wire unchanged; the module answers `OPEN` â†’ `ERR_OPEN` |
 | Listing an entry that contains such a character | `LIST_DIR` renders the character as `?` |
 
 The libraries never transliterate: they send the bytes exactly as given and report
 the refusal as a failed open (`OPEN_FAIL` or the port's equivalent). Two
 consequences: names the module creates are always ASCII, and a card written by a
 phone or a desktop can hold entries the module cannot open until the firmware
-sets the bit. The bit is reserved for that change — the module firmware is the
-intended carrier — so test bitmap B bit 6 (`supportsB(CapBBit::UTF8_NAMES)` or
+sets the bit. The bit is reserved for that change â€” the module firmware is the
+intended carrier â€” so test bitmap B bit 6 (`supportsB(CapBBit::UTF8_NAMES)` or
 `supports_b(1 << 6)`) instead of assuming it from the
 module model.
 
@@ -165,7 +165,7 @@ glitch.
 
 Two consequences for a test harness on FAT16: give each run its own subdirectory
 when it creates many files, and do not trust the free-space report as a fit test
-— it counts clusters, and clusters stay free while the root is full.
+â€” it counts clusters, and clusters stay free while the root is full.
 
 ## Identification versus capability frame
 

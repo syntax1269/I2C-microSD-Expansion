@@ -1,20 +1,20 @@
-# I²C microSD Expansion
+# IÂ²C microSD Expansion
 
-**Dedicated microSD storage and peripheral expansion over a plain I²C bus.**
+**Dedicated microSD storage and peripheral expansion over a plain IÂ²C bus.**
 
-The I²C microSD Expansion is a storage and I/O module for microcontrollers and
+The IÂ²C microSD Expansion is a storage and I/O module for microcontrollers and
 single-board computers. Two signal wires carry everything: FAT16, FAT32 and exFAT file storage, up
 to six extra pins and a module-side bit-bang engine. The module owns the SD card,
 the filesystem, the SPI timing and the LED-strip timing, so the host firmware
 carries none of it.
 
-**One hardware platform. One I²C protocol. Seven software implementations.**
+**One hardware platform. One IÂ²C protocol. Seven software implementations.**
 
 Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome
 each have a library written for that ecosystem's conventions. All seven speak
 the same wire protocol, revision 2, to the same module.
 
-**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+**Where to buy:** the assembled [IÂ²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 
 ## What the module gives you
 
@@ -68,7 +68,7 @@ independently; the protocol revision is what they share.
 | Library | Language | Version | Documentation | Repository |
 |---|---|---|---|---|
 | Arduino | C++ | 0.1.69 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
-| CircuitPython | Python | 1.0.26 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
+| CircuitPython | Python | 1.0.27 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
 | Qwiic Python | Python | 1.0.27 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
 | MicroPython | Python | 1.0.15 | [Read the Docs](https://i2c-microsd-expansion-micropython.readthedocs.io/) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
 | ESP-IDF | C++ | 0.1.10 | [Read the Docs](https://i2c-microsd-expansion-esp-idf.readthedocs.io/) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |

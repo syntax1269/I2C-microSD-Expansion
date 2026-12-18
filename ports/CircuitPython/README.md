@@ -636,7 +636,9 @@ second `poll_op()` on the same `AsyncOp` returns the same code and reads no
 further frame. A failed STATUS read answers `ASYNC_IOERR` and leaves the
 operation pending. `write_now()` and `read_now()` move only what fits right
 now — zero/empty means "try again", not failure. `committed_bytes()` reports
-the commit counter. Only one async operation may be pending at a time.
+the commit counter. Only one async operation may be pending at a time. While
+an async operation is pending, synchronous queries and `list_dir()` are refused
+locally with `INVALID` and send no bus traffic.
 
 No compile-time flag is needed (unlike the Arduino port); the blocking methods
 remain available and unchanged. See `nonblocking_write.py`.
