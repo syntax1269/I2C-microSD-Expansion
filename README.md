@@ -182,14 +182,21 @@ Publishing is reproducible from this repository:
 - [`scripts/sync_protocol.py`](scripts/sync_protocol.py) — checks that every
   port's protocol copy still matches the canonical one.
 - [`.github/workflows/publish-port.yml`](.github/workflows/publish-port.yml) —
-  manual workflow that exports the port, builds and tests it for its ecosystem,
-  then pushes the tree with a `v<version>` tag and release. For a port with a
-  `pypi` entry in the manifest it then calls
+  workflow that exports the port, builds and tests it for its ecosystem, then
+  pushes the tree with a `v<version>` tag and release. For a port with a `pypi`
+  entry in the manifest it then calls
   [`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml),
   which uploads the same version to PyPI.
+- [`.github/workflows/publish-on-push.yml`](.github/workflows/publish-on-push.yml) —
+  workflow that runs on every push to `main`. It checks each port's current
+  `ports.json` version against the tags of its distribution repository and
+  starts `publish-port.yml` for every port whose version is not published yet.
 
-The workflow runs on demand (`workflow_dispatch`) and needs a `PUBLISH_TOKEN`
-repository secret with write access to the seven distribution repositories.
+`publish-port.yml` also runs on demand (`workflow_dispatch`) with `port`,
+`version` and `dry_run` inputs; a dry run exports and validates without
+pushing. Publishing uses a `PUBLISH_TOKEN` repository secret with write access
+to the seven distribution repositories; the push workflow needs no secret of
+its own and uses the built-in workflow token.
 
 ## Hardware requirements
 
