@@ -14,3 +14,7 @@ pattern `b[i] = (i*7+3) & 0xFF`, so the CRC is reproducible on any card.
 Speed scales with the I²C clock; try `400000` and `1000000` in `begin()` to
 compare. On ESP32 you can call `Wire.setBufferSize(256)` and
 `microSDexp.setReadChunkBytes(256)` for faster reads.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

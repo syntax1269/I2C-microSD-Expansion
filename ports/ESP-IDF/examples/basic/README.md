@@ -52,3 +52,7 @@ line.
 
 See the [component README](../../README.md) and the
 [example index](../README.md) for the rest of the set.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

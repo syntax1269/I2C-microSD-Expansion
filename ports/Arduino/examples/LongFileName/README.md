@@ -9,3 +9,7 @@ back. It shows the module's path semantics: `/` separator, `DIR/FILE` and
 
 Note: the Minimal and Tiny builds use short (8.3 or 31-character) names. This
 example needs the default full build.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

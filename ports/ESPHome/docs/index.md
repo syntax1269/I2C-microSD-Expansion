@@ -10,6 +10,8 @@ This component is the ESPHome host library for the
 module. It speaks the shared wire protocol, revision 2, through the ESPHome
 `i2c` component.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ```{toctree}
 :maxdepth: 2
 :caption: Contents

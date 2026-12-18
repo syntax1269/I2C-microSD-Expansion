@@ -35,3 +35,7 @@ Protocol version:  2
 
 `diagnostics()` prints the same date/time as a `Current Date/Time` row
 immediately after `Module detected:`.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

@@ -5,6 +5,8 @@ component**. The [component README](../README.md) is the place to start; this
 wiki goes deeper — including how to talk to the module directly with raw I²C
 commands if you would rather write your own driver.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Quick orientation
 
 | I want to… | Go to |

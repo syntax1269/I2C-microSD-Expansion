@@ -35,3 +35,7 @@ and that SDA/SCL are not swapped before changing anything in the sketch.
 * `OneShotFiles` — store a log line with a single call, no manual `close()`.
 * `BasicReadWrite` — stream a large file and verify it with a CRC32.
 * `Diagnostics` — print a one-page health report for the module and card.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

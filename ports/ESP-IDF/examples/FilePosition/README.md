@@ -34,3 +34,7 @@ reads at offsets 8 and 12, and a final `OK` line. It leaves `POSDEMO.TXT` on
 the card. If the module is in raw block mode, the example stops with an error;
 switch the module back to file mode from a raw-capable host (`BLOCK_MODE 0`)
 before running it.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

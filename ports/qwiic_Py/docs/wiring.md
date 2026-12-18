@@ -2,6 +2,8 @@
 
 The module needs four connections and translates bus logic levels for you.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Basic connection
 
 | Host pin | Module pin |

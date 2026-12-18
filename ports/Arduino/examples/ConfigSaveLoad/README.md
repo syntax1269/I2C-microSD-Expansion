@@ -11,3 +11,7 @@ at boot and replaced with defaults instead of being acted on.
 
 Full builds only (`remove()` and `fileSize()` are compiled out in minimal
 builds).
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

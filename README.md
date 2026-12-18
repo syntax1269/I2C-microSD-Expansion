@@ -16,6 +16,8 @@ module and the same wire protocol.
 **[Documentation](https://i2c-microsd-expansion.readthedocs.io/)** — the pages
 below, built with Sphinx and published on Read the Docs.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Why it exists
 
 Adding an SD card to a small MCU normally means a second bus, four to six extra
@@ -216,6 +218,7 @@ Four wires connect the host to the module:
   (`/boot/firmware/config.txt` on Bookworm) and reboot. Pi 5 and CM5 are
   unaffected.
 
+**Where to buy:** the assembled module, with firmware installed, is sold by Unique Discoveries on Tindie ([product page](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/)). The microSD card is not included.
 
 ## Supported boards
 

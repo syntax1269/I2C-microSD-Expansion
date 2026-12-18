@@ -51,3 +51,7 @@ so it never pulls `Serial` or `String` into the library. It is safe to call
 before `begin()`; unreadable fields are shown as `n/a`. In `I2CSDMODULE_MINIMAL`
 and `Tinyi2cStorage` builds the firmware/card/clock/pin fields are shown as
 `n/a (build flavor)` because those commands are compiled out of the library.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

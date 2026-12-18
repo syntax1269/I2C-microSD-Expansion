@@ -6,6 +6,8 @@ module. The module owns the SD card and the FAT16/FAT32/exFAT filesystem; your c
 plain I²C to open files, stream bytes, query the card and read the module's
 capability frame.
 
+**Where to buy:** the assembled `I²C microSD Expansion Module <https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/>`_ is available from Unique Discoveries on Tindie.
+
 .. code-block:: python
 
    from machine import I2C, Pin

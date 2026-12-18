@@ -66,3 +66,7 @@ secrets file.
 | Overwrite bytes at an offset, or check a file's position | `file-position/` |
 | Drive an LED, a relay or a strip clock | `expansion-pins/` |
 | Empty or check a card in the field | `card-maintenance/` |
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

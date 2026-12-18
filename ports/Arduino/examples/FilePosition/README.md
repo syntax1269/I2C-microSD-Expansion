@@ -31,3 +31,7 @@ lists the exact output. It leaves `POSDEMO.TXT` on the card.
 If the module is in raw block mode, the sketch stops with a message. Switch the
 module back to file mode from a raw-capable host (`BLOCK_MODE 0`) before running
 this example.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

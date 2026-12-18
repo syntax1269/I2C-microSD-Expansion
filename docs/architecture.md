@@ -6,6 +6,8 @@ The I²C microSD Expansion is a storage and I/O module with host libraries in
 seven ecosystems. The host library is the public programming surface; the wire protocol
 is the contract between that library and the module.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ```text
  host application
        |

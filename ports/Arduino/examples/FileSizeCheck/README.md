@@ -10,3 +10,7 @@ behind the scenes — useful when you want to size a buffer before reading.
 
 See [File Operations](../../wiki/File-Operations.md) for the raw-command
 equivalent.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

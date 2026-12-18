@@ -16,3 +16,7 @@ bus quiet for the duration. Tokens are `SET_HIGH`, `SET_LOW`, `DELAY_US`,
 `DELAY_MS`, and `LOOP_GOTO`; see the
 [Bit-Bang Engine wiki](../../wiki/Bit-Bang-Engine.md) for the full token table
 and timing rules.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

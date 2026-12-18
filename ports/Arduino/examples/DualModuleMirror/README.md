@@ -19,3 +19,7 @@ You can also provision with the Qwiic Python port's `change_address()`. Never
 run the address command with both modules attached.
 
 Do not build with `I2CMICROSD_GLOBAL_STATE=1` — per-instance state is required.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

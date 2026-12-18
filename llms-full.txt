@@ -8,6 +8,7 @@
 - **Host libraries:** Arduino (C++), CircuitPython (Python), Qwiic Python (Python), MicroPython (Python), ESP-IDF (C++), Zephyr (C), ESPHome (C++ external component)
 - **Primary sources:** `protocol/Protocol-Reference.md`, `docs/compatibility.md`, `protocol/conformance.md`, port headers/modules under `ports/`, `ports.json`
 - **Companion index:** `llms.txt`; both files are served at the documentation site root.
+- **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie
 
 ## Contents
 

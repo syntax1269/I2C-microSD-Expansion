@@ -63,3 +63,7 @@ from a raw-capable host`; switch it back from a raw-capable host first.
   read/write handle cannot seek past end of file; a read handle may, and the
   next read returns 0 bytes.
 - Use `position()` for a cheap cached cursor when you do not need a fresh TELL.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

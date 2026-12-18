@@ -31,3 +31,7 @@ without any of the seven libraries.
 
 The module does not require a specific host language or package manager. The
 protocol contract is independent of the library API naming.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

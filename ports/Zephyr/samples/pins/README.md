@@ -40,3 +40,7 @@ west flash
 ## Next
 
 `samples/bitbang` delegates a timed waveform to the module.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

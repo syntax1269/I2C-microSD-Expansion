@@ -52,3 +52,7 @@ raw-capable host (`BLOCK_MODE 0`) before running it.
 ## Next
 
 `samples/files` for one-shot and streaming file I/O with a directory listing.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

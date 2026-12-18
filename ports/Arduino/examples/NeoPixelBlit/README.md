@@ -15,3 +15,7 @@ PA6/PA7 on a six-pin layout) through a level shifter if it is a 5 V strip. The w
 Always clear before a shorter frame, and never send another command until the
 frame has latched (~30 µs/pixel). See the
 [Bit-Bang Engine wiki](../../wiki/Bit-Bang-Engine.md).
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

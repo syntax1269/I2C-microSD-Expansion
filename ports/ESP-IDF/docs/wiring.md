@@ -19,6 +19,8 @@ Four wires connect the host to the module:
   PA5/PA6/PA7/PA0/PA1/PA4 (six-pin); the `CAPABILITIES` frame reports the pin
   names and the valid modes for each pin.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Pin selection in firmware
 
 Pass the pins to `begin()`; the component creates the bus for you:

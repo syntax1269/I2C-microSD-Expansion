@@ -16,3 +16,7 @@ The async handlers are written to survive a client aborting a download mid-strea
 — the sketch recovers and the card stays consistent. See
 [Status and Polling](../../wiki/Status-and-Polling.md) for the commit semantics
 that make this safe.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

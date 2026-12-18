@@ -87,3 +87,7 @@ These examples deliberately share a shape, so you can move between them:
 
 When an example finishes its work it calls `end()`; the destructor does the
 same, but the explicit call documents who owns the bus.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

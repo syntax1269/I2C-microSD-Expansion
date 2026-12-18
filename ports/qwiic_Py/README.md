@@ -22,6 +22,8 @@ ports. The [MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_Mic
 [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports
 expose the same wire protocol.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ---
 
 ## Why use this module?

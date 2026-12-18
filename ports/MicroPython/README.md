@@ -20,6 +20,8 @@ ports. The [ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF
 and [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports
 use the same protocol.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ---
 
 ## Why use this module?

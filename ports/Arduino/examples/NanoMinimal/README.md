@@ -9,3 +9,7 @@ build keeps core file I/O plus `exists()` / `fileSize()` / `isDirectory()`, with
 A5 (SCL), with a common ground.
 
 See the README's [Build flavors](../../README.md#build-flavors) for details.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

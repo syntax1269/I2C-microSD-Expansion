@@ -61,3 +61,7 @@ Most examples write a small file and leave it in place so you can inspect it:
 
 Remove them with `microSDexp.remove(path)` or by formatting the card. The
 examples never format the card themselves.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

@@ -2,6 +2,8 @@
 
 > The I2C microSD Expansion is a hardware module that gives a host FAT16, FAT32 and exFAT file storage, up to six expansion GPIO/PWM/ADC pins and a WS2812B bit-bang engine over a plain I²C bus, so the module owns the SD card, the filesystem, the SPI timing and the LED timing. It answers at I²C address `0x6E` by default (re-addressable to `0x6A`–`0x6F`) and runs at 100 kHz, 400 kHz or 1 MHz, with host libraries for Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome. All seven libraries speak the same wire protocol, revision 2; host library versions are independent of each other and never flash or update module firmware.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Core Constraints & Invariants
 
 - **Storage ownership:** The host never mounts FAT/exFAT and never drives the card's SPI bus directly, unless it has switched the module into persistent raw block mode (`BLOCK_MODE` `0x53`, reported by capability byte 21 = `1`; raw helpers exist as `set_block_mode()`, `raw_read_sector()`, `raw_write_sector()` and `I2CSDBlockDev` on CircuitPython, MicroPython and Qwiic Python). In raw block mode the module file API is disabled: file, directory, positioning, `FORMAT` and free-space commands are refused, and the Python libraries return `WRONG_MODE` (11) before any bus traffic. Only one side owns the filesystem at a time. Raw mode persists in module EEPROM; re-read capability byte 21 after a switch, and call `set_block_mode(0)` only after unmounting and syncing any host filesystem, or when none was mounted.

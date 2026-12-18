@@ -10,6 +10,8 @@ wiki is also reachable over raw I²C, so you can use the pages as a protocol
 reference when writing your own driver; [Direct I²C Guide](Direct-I2C-Guide.md)
 shows the transaction shapes.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Where to go
 
 | I want to… | Go to |

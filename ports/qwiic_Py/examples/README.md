@@ -93,3 +93,7 @@ The examples follow a few rules worth copying:
   assuming a read succeeded.
 - Put a deadline on any wait. `poll_op()` returns `ASYNC_BUSY` forever if the
   module disappears, so a loop needs a timeout as well as a poll.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

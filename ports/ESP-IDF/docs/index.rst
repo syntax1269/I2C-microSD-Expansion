@@ -11,6 +11,8 @@ application.
 This component is the native ESP-IDF host library. It uses the ESP-IDF I²C
 master driver and has no Arduino framework dependency.
 
+**Where to buy:** the assembled `I²C microSD Expansion Module <https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/>`_ is available from Unique Discoveries on Tindie.
+
 .. code-block:: cpp
 
    #include "I2C_microSD_Expansion.h"

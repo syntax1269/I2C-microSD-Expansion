@@ -16,3 +16,7 @@ ones. A page shows `MAX_ENTRIES` (16) entries and says on the page when a folder
 has more, because the module's `listDir()` reports "possibly truncated" rather
 than an exact fit; raise `MAX_ENTRIES` to show more in one page. Every page is
 streamed a line at a time, so a longer folder costs no extra RAM.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

@@ -22,3 +22,7 @@ LED on a module pin. The full table is in the README's
 
 See the README's [Build flavors](../../README.md#build-flavors) for the other
 options.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

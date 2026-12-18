@@ -12,3 +12,7 @@ board (override `RING_BYTES` for ATmega328P builds).
 
 Requires the non-blocking API (the default; do not build with
 `I2CMICROSD_NO_ASYNC=1`).
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

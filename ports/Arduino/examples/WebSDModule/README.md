@@ -17,3 +17,7 @@ Features:
 Edit the `SSID` and `PASS` constants near the top of the sketch to join your
 network, then upload. This version uses synchronous handlers, so a long download
 blocks other requests; use `WebSDModuleAsync` if you need concurrency.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

@@ -16,3 +16,7 @@ what it prints and why each step is written the way it is.
 
 The same sketch directory ships with a full walkthrough in the
 [documentation](../../docs/index.rst).
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

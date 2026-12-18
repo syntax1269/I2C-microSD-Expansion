@@ -5,6 +5,8 @@ command set definition, STATUS frame, error codes, path rules and timeout
 scaling. They differ in host language, package layout, API naming and feature
 tier:
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 | Feature tier | Libraries |
 |---|---|
 | Direct file API, directory and query operations, expansion-pin functions and capability discovery | All seven |

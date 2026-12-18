@@ -19,6 +19,8 @@ module. The same wire protocol, revision 2, is implemented by the
 [ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) and
 [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ---
 
 ## What the component does on its own

@@ -2,6 +2,8 @@
 
 The module has a 4-pin host connector: VCC, GND, SDA and SCL.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 | Host signal | Typical ESP32 GPIO | Note |
 |---|---|---|
 | SDA | 21 | Set in your sketch via `I2C`/`SoftI2C` |

@@ -9,6 +9,8 @@ stack, SD driver or level shifter in your code.
 
 The host owns the bus (``Wire.begin()``), just like any other I²C device.
 
+**Where to buy:** the assembled `I²C microSD Expansion Module <https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/>`_ is available from Unique Discoveries on Tindie.
+
 .. code-block:: cpp
 
    #include <Wire.h>

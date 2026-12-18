@@ -18,6 +18,8 @@ ports with the same API and the same `microSDexp` instance name. The
 [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports
 expose the same wire protocol.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ---
 
 ## Why use this module?

@@ -11,6 +11,8 @@ Python program opens files, writes and reads bytes, lists directories, queries
 card health and drives the module's expansion pins and bit-bang engine over
 plain I²C — with no FAT/exFAT stack, SD driver or level shifter in your code.
 
+**Where to buy:** the assembled `I²C microSD Expansion Module <https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/>`_ is available from Unique Discoveries on Tindie.
+
 .. code-block:: python
 
    import qwiic_sd_expansion_py

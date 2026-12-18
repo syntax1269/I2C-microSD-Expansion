@@ -41,3 +41,7 @@ layout); `microsdexp_bitbang_set_mode()` selects one.
 ## Next
 
 `samples/pins` for the WS2812B frame profile.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

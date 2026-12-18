@@ -8,6 +8,8 @@ The protocol is the same on every hardware revision and in every host port —
 only the host side differs. If you have used the Arduino, ESP-IDF or Python
 library, the file API, error codes and behaviour will feel familiar.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## Start here
 
 - [[Getting-Started]] — add the module, wire it, build and flash a sample.

@@ -10,6 +10,8 @@ stack, SD driver or level shifter in your firmware.
 The driver is plain C, configured through devicetree and Kconfig, with no heap
 allocation, no global state and no C++ requirement.
 
+**Where to buy:** the assembled `I²C microSD Expansion Module <https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/>`_ is available from Unique Discoveries on Tindie.
+
 .. code-block:: c
 
    #include <zephyr/kernel.h>

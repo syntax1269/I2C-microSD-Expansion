@@ -30,3 +30,7 @@ label if your board does not use the one in the sample overlay.
 ## Next
 
 `samples/files` for streaming I/O and directory listings.
+
+---
+
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

@@ -14,6 +14,8 @@ Arduino, CircuitPython, Qwiic Python, MicroPython, ESP-IDF, Zephyr and ESPHome
 each have a library written for that ecosystem's conventions. All seven speak
 the same wire protocol, revision 2, to the same module.
 
+**Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
+
 ## What the module gives you
 
 **microSD storage.** Create, open, read, write, append and close files; create,
