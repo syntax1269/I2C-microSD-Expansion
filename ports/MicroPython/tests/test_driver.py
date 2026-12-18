@@ -47,7 +47,7 @@ from i2c_microsd import (  # noqa: E402
     CMD_BITBANG_CLEAR, CMD_CLOSE_FLUSH, CMD_FORMAT, CMD_REBOOT, CMD_CAPABILITIES,
     CMD_SEEK, CMD_TELL, CMD_OPEN_RDWR, CMD_FILE_SIZE64, CMD_OPEN_WRITE,
     SEEK_ORIGIN_START, CAP_FEAT_SEEK, CAP_FEAT_TELL,
-    PIN_PA4, PIN_PB2, PIN_PB3, ST_ERR_CARD, ST_ERR_OPEN, ST_ERROR,
+    PIN_PA4, PIN_PB2, PIN_PB3, ST_COMPLETE, ST_ERR_CARD, ST_ERR_OPEN, ST_ERROR,
 )
 
 
@@ -171,6 +171,7 @@ class _FakeBus:
 
     def __init__(self, responses=None, status_seq=None, nack_cmds=None):
         self.writes = []
+        self.reads = []
         self.responses = dict(responses or {})
         # begin() now asks for the banner as part of its probe.
         self.responses.setdefault(
@@ -183,6 +184,7 @@ class _FakeBus:
         self.nack_cmds = list(nack_cmds or [])
 
     def readfrom_mem(self, addr, cmd, n, addrsize=8):
+        self.reads.append(cmd)
         if cmd == CMD_STATUS and self.status_seq:
             if len(self.status_seq) > 1:
                 return self.status_seq.pop(0)[:n]
@@ -776,6 +778,32 @@ def test_async_open_read_prime_nack_is_not_success():
     assert sd.last_error == MicroSDExpError.NO_FILE
     # The module's one open file was released, not left behind.
     assert any(w[0] == CMD_CLOSE_FLUSH for w in bus.writes)
+
+
+def test_pending_async_refuses_legacy_queries():
+    """While an async op is pending, legacy queries refuse locally."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=5)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/PENDING.TXT", op)
+    assert sd.poll_op(op) == ASYNC_BUSY
+    before = (len(bus.writes), len(bus.reads))
+    assert sd.exists_checked("/X.TXT") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.is_directory_checked("/X.TXT") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size_checked("/X.TXT") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size64_checked("/X.TXT") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.list_dir("/") == []
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert (len(bus.writes), len(bus.reads)) == before
+    assert sd._async_pending
+    # The held op is still the one that completes; its latch is intact.
+    bus.status_seq = [_status_frame(op_done=6, state=ST_COMPLETE)]
+    assert sd.poll_op(op) == ASYNC_OK
+    assert not sd._async_pending and sd.file_open
 
 
 def test_format_mode_is_validated():

@@ -293,7 +293,9 @@ Main class
    .. method:: write_now(data) / read_now(n) / committed_bytes()
 
       Non-blocking moves for the async file core. A return of ``0`` means
-      "would block", not failure.
+      "would block", not failure. While an async operation is pending,
+      synchronous queries and ``list_dir()`` are refused locally with
+      ``INVALID`` and send no bus traffic.
 
    .. method:: open(path, mode="r")
 

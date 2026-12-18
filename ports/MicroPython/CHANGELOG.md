@@ -2,6 +2,14 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.16] - 2026-12-18
+
+### Fixed
+
+- Legacy queries (`exists`, `is_directory`, `file_size`, `file_size64`,
+  `list_dir`) refuse locally with `INVALID` while an async operation is pending;
+  they no longer interleave a command with the pending operation.
+
 ## [1.0.15] - 2026-12-18
 
 ### Fixed

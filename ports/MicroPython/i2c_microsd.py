@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.15"
+__version__ = "1.0.16"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -1532,6 +1532,9 @@ class I2CmicroSD:
 
     def _legacy_op(self, cmd, path, want_result=False):
         """Legacy op: FILENAME write, cmd write, poll until opDone advances."""
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return (104, 0)   # local refusal: async operation pending
         payload = self._path_bytes(path)
         if payload is None:
             return (100, 0)
@@ -1632,6 +1635,9 @@ class I2CmicroSD:
         """
         if self._reject_raw_mode():
             return (False, 0)
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return (False, 0)
         payload = self._path_bytes(path)
         if payload is None:
             return (False, 0)
@@ -1678,6 +1684,9 @@ class I2CmicroSD:
         Stream: 'F'/'D' + NUL basename + 4 B size LE; 0xFF terminates.
         Returns a list of DirEntry (capped at max_entries)."""
         if self._reject_raw_mode():
+            return []
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
             return []
         payload = self._path_bytes(path)
         if payload is None or max_entries == 0:
