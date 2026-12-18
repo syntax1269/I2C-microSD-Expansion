@@ -67,8 +67,8 @@ that ran the file-position bench. Arduino 0.1.69 documents `writePushes()` and
 `writeNacks()` and resets those counters in `begin()`; it was checked with the
 Arduino build, an ESP32 hardware test and the fast gate. CircuitPython 1.0.26,
 Qwiic Python 1.0.27 and MicroPython 1.0.15 keep an open file when
-`set_block_mode()` is a no-op; they were checked with the port suites and a
-MicroPython ESP32 hardware test.
+`set_block_mode()` is a no-op; the three ports were checked with the port
+suites, and MicroPython also with an ESP32 hardware test.
 
 ## Wave bench — the 0.1.60+ wave
 

@@ -36,7 +36,7 @@ rate; there is no per-module bus speed.
 | `last_error` / `sticky_error` / `clear_error()` | Last result / first failure since clear / reset both |
 | `file_open` | `True` while a file is open |
 | `read_status()` | Raw 12-byte `StatusFrame` |
-| `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches; a no-op when already in that mode leaves an open file open |
+| `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches; when already in that mode, the call is a no-op and leaves an open file open |
 | `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | Read (returns 512-byte `bytes` or `None`) or write (`True`/`False`) one raw sector; raw mode only |
 | `capabilities()` | Parsed capability frame (CRC-checked), including `pin_name_scheme`, `pin_valid_modes` and `current_storage_mode`, or `None` if unsupported/unreadable |
 | `supports(bit)` | `True` if the module advertises that feature bit: below `1 << 16` tests bitmap A, at or above it tests bitmap B shifted down by 16 |
