@@ -85,7 +85,9 @@ runs and returns `MICROSDEXP_ASYNC_BUSY`, `MICROSDEXP_ASYNC_OK`,
 operation pending; a finished token is latched, so later polls return the same
 result without reading STATUS.
 `microsdexp_write_now` / `microsdexp_read_now` never sleep; zero means "try again
-later". Only one async operation may be pending at a time. See `samples/async`.
+later". Only one async operation may be pending at a time. While an async
+operation is pending, synchronous queries and `microsdexp_list_dir()` are
+refused locally with `MICROSDEXP_INVALID` and send no bus traffic. See `samples/async`.
 
 ## Formatting
 

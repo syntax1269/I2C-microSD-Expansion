@@ -22,7 +22,7 @@ tier:
 | Qwiic Python | Python | 1.0.28 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.16 | Python package |
 | ESP-IDF | C++ | 0.1.11 | ESP Component Registry |
-| Zephyr | C | 1.0.10 | Zephyr module |
+| Zephyr | C | 1.0.11 | Zephyr module |
 | ESPHome | C++ | 0.1.6 | ESPHome external component |
 
 ## Protocol

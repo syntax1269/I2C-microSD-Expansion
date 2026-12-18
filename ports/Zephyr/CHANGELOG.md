@@ -4,6 +4,12 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.11
+
+- Legacy queries (`exists`, `is_dir`, `file_size`, `list_dir`) refuse locally
+  with `MICROSDEXP_INVALID` while an async operation is pending; they no longer
+  interleave a command with the pending operation.
+
 ## v1.0.10
 
 - **Bitmap-B vocabulary and constants aligned to the protocol reference.**

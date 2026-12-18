@@ -479,6 +479,10 @@ static int legacy_op(struct microsdexp_dev *d, uint8_t cmd, const char *path,
 	if (result_out != NULL) {
 		*result_out = 0;
 	}
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return -2;
+	}
 	if (!read_op_done(d, &db)) {
 		return 102;
 	}
@@ -1799,6 +1803,11 @@ uint8_t microsdexp_list_dir(struct microsdexp_dev *d, const char *path,
 	LOCK(d);
 	uint8_t count = 0;
 	if (!file_mode_allowed(d)) {
+		UNLOCK(d);
+		return 0;
+	}
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return 0;
 	}

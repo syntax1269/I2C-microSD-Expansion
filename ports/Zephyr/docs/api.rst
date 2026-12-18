@@ -312,7 +312,9 @@ prime is NACKed: the file is closed and the error stays ``MICROSDEXP_NO_FILE``.
 ``microsdexp_write_now(dev, buf, len)`` and ``microsdexp_read_now(dev, buf, len)``
 move only what fits right now. Zero means "try again later", not failure.
 
-Only one async operation may be pending at a time.
+Only one async operation may be pending at a time. While an async operation is
+pending, synchronous queries and ``microsdexp_list_dir()`` are refused locally
+with ``MICROSDEXP_INVALID`` and send no bus traffic.
 
 Structures
 ----------

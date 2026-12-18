@@ -425,7 +425,9 @@ STATUS read, so a later operation's frame cannot answer an earlier token. A
 failed STATUS read returns `MICROSDEXP_ASYNC_IOERR` and leaves the operation
 pending. `microsdexp_write_now()` and `microsdexp_read_now()` move only the
 bytes that fit right now — zero means "try again later", not failure. Only one
-async operation may be pending at a time.
+async operation may be pending at a time. While an async operation is pending,
+synchronous queries and `microsdexp_list_dir()` are refused locally with
+`MICROSDEXP_INVALID` and send no bus traffic.
 
 ---
 
