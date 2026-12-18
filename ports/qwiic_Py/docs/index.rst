@@ -220,7 +220,7 @@ before ``begin()`` (unreadable fields show as ``n/a``) and does not change
 
     Source repository <https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py>
     Qwiic Python (transport) <https://github.com/sparkfun/Qwiic_I2C_Py>
-    Arduino port <https://i2c-microsd-expansion.readthedocs.io/>
+    Arduino port <https://i2c-microsd-expansion-arduino.readthedocs.io/>
     CircuitPython port <https://i2c-microsd-expansion-circuitpython.readthedocs.io/>
     PyPI package <https://pypi.org/project/qwiic-sd-expansion-py/>
 

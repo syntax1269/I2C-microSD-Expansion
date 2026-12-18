@@ -88,8 +88,7 @@ Status and discovery
    ``1 << (16 + N)`` shift and are valid here only. It cannot address bitmap
    A bits 16..31.
 
-``microsdexp_supports_a(dev, a_bit)``
-``microsdexp_supports_b(dev, b_bit)``
+``microsdexp_supports_a(dev, a_bit)`` / ``microsdexp_supports_b(dev, b_bit)``
    Test one bitmap bit by its wire bit number. Bitmap A bits 16..31 are named
    by ``MICROSDEXP_CAPA_*``; bitmap B bits use their wire masks
    (``microsdexp_supports_b(&sd, 1UL << 8)`` tests exFAT and ``1UL << 10``

@@ -101,7 +101,7 @@ Design notes
 
    Source repository <https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr>
    Zephyr documentation <https://docs.zephyrproject.org/>
-   Arduino port <https://i2c-microsd-expansion.readthedocs.io/>
+   Arduino port <https://i2c-microsd-expansion-arduino.readthedocs.io/>
 
 Indices and tables
 ------------------

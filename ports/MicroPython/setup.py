@@ -22,6 +22,12 @@ setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython",
+    project_urls={
+        "Source": "https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython",
+        "Documentation": "https://i2c-microsd-expansion-micropython.readthedocs.io/",
+        "Changelog": "https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/CHANGELOG.md",
+        "Umbrella project": "https://github.com/syntax1269/I2C-microSD-Expansion",
+    },
     license="MIT",
     py_modules=["i2c_microsd"],
     python_requires=">=3.8",
