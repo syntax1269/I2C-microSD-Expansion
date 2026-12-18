@@ -302,6 +302,7 @@ and run `esphome run <file>.yaml`.
 
 ## Documentation
 
+* Published documentation: <https://i2c-microsd-expansion-esphome.readthedocs.io/>
 * [docs/index.md](docs/index.md) — configuration, entities and design notes.
 * [docs/api.md](docs/api.md) — the callable API, for lambdas.
 * `wiki/Protocol-Reference.md` — the wire protocol, for direct I²C work.

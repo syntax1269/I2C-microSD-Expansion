@@ -430,7 +430,7 @@ More detail in the [wiki](wiki/Home.md), especially
 ## Documentation
 
 * API reference and build notes: [docs/index.rst](docs/index.rst) —
-  published at <https://i2c-microsd-expansion.readthedocs.io/>
+  published at <https://i2c-microsd-expansion-esp-idf.readthedocs.io/>
 * Ready-to-run projects: [examples/](examples/)
 * Deeper technical notes: [wiki/Home.md](wiki/Home.md)
 

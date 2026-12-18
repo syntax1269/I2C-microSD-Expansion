@@ -471,7 +471,7 @@ More detail: [wiki/Error-Codes.md](https://github.com/syntax1269/I2C_microSD_Exp
 ## Documentation
 
 - API reference and guides: build [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/tree/main/docs) with Sphinx, or read the
-  published docs at <https://i2c-microsd-expansion.readthedocs.io/>.
+  published docs at <https://i2c-microsd-expansion-micropython.readthedocs.io/>.
 - Deep technical notes: [wiki/Home.md](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Home.md) — including
   [Capability Discovery](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/Capability-Discovery.md),
   [File Operations](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/wiki/File-Operations.md),
