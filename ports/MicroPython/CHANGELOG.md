@@ -2,6 +2,15 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.17] - 2026-12-18
+
+### Fixed
+
+- **Async `begin_open_read()` is lazy like the sync and sibling ports.**
+  `poll_op()` no longer sends `READ` at completion, so `begin_open_read()` →
+  `poll_op()` → `seek()` → `read()` works; the first `read()`/`read_now()`
+  primes the stream and a NACKed prime releases the handle with `NO_FILE`.
+
 ## [1.0.16] - 2026-12-18
 
 ### Fixed

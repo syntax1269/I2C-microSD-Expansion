@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.16"
+__version__ = "1.0.17"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -453,6 +453,7 @@ class I2CmicroSD:
         self._written = 0
         self._read_started = False
         self._read_only = False
+        self._can_read = False
         # Cursor cache: advisory only, the module is authoritative.
         self._cursor = 0
         self._cursor_valid = False
@@ -765,6 +766,7 @@ class I2CmicroSD:
         self._append_mode = False
         self._read_started = False
         self._read_only = False
+        self._can_read = False
         self._written = 0
         self._base_written = 0
         self._append_path = ""
@@ -860,6 +862,7 @@ class I2CmicroSD:
                 self._file_open = True
                 self._read_started = False
                 self._read_only = (cmd == CMD_OPEN_READ)
+                self._can_read = cmd in (CMD_OPEN_READ, CMD_OPEN_RDWR)
                 self._written = 0
                 if cmd == CMD_OPEN_RDWR:
                     # Same path resumes from the preserved cursor, a different
@@ -883,6 +886,11 @@ class I2CmicroSD:
         return self._open_via_cmd(CMD_OPEN_WRITE, path)
 
     def open_read(self, path):
+        """Open a file for reading; the first read() primes the stream.
+
+        Open completes without sending READ, so seek() may run before the
+        first read. A NACKed prime releases the handle with NO_FILE.
+        """
         if self._reject_raw_mode():
             return False
         return self._open_via_cmd(CMD_OPEN_READ, path)
@@ -1070,6 +1078,19 @@ class I2CmicroSD:
             time.sleep_ms(self.flow_poll_ms)
         return sent
 
+    def _prime_read(self):
+        """Prime the read stream; on NACK release and report NO_FILE."""
+        if self._read_started:
+            return True
+        if not self._write(CMD_READ, None, True):
+            self._write(CMD_CLOSE_FLUSH, None, True)
+            self._reset_file_state()
+            self.last_error = MicroSDExpError.NO_FILE
+            return False
+        self._read_started = True
+        self._cursor_valid = False  # prefetch advances the module cursor
+        return True
+
     def read(self, n):
         """Read up to n bytes. Returns bytes (short at EOF).
 
@@ -1084,16 +1105,8 @@ class I2CmicroSD:
             return b""
         if not self._file_open or n == 0:
             return b""
-        if not self._read_started:
-            if not self._write(CMD_READ, None, True):
-                # A NACKed prime is not a primed stream: release the module's
-                # one open file and report the failure, never an empty read.
-                self._write(CMD_CLOSE_FLUSH, None, True)
-                self._reset_file_state()
-                self.last_error = MicroSDExpError.NO_FILE
-                return b""
-            self._read_started = True
-            self._cursor_valid = False  # prefetch advances the module cursor
+        if not self._prime_read():
+            return b""
         out = None
         total = 0
         failed = False
@@ -2173,6 +2186,7 @@ class I2CmicroSD:
         self._written = 0
         self._file_open = kind in (OP_OPEN_WRITE, OP_OPEN_READ)
         self._read_only = (kind == OP_OPEN_READ)
+        self._can_read = kind == OP_OPEN_READ
         if kind == OP_OPEN_WRITE:
             self._cursor = 0
             self._cursor_valid = True
@@ -2258,7 +2272,10 @@ class I2CmicroSD:
         token is single-consumer: polling it again returns the same code and
         reads no further frame, and a later operation's status cannot be
         reported for this one. A STATUS read that fails leaves the operation
-        pending, so the next poll can still see it finish.
+        pending, so the next poll can still see it finish. An OP_OPEN_READ
+        completion leaves the read stream unprimed so seek() can run before
+        the first read; read() or read_now() primes it, and a NACKed prime
+        releases the handle with NO_FILE.
         """
         if op.complete:
             return op.result
@@ -2284,17 +2301,15 @@ class I2CmicroSD:
             self._cursor_valid = True
             self._cursor_ms = time.ticks_ms()
         elif op.kind == OP_OPEN_READ:
+            # The stream is primed by the first read()/read_now(), not here,
+            # so seek() can run between open completion and the first read.
             self._base_written = st.result
-            if not self._write(CMD_READ):
-                # A NACKed prime is not a primed stream. Release the module's
-                # one open file and report the failure -- never ASYNC_OK.
-                self._write(CMD_CLOSE_FLUSH)
-                self._reset_file_state()
-                self.last_error = MicroSDExpError.NO_FILE
-                op.result = ASYNC_IOERR
-                return ASYNC_IOERR
-            self._read_started = True
-            self._cursor_valid = False
+            self._read_only = True
+            self._can_read = True
+            self._read_started = False
+            self._cursor = 0
+            self._cursor_valid = True
+            self._cursor_ms = time.ticks_ms()
         elif op.kind == OP_CLOSE:
             self._reset_file_state()
         if st.error == 0:
@@ -2347,8 +2362,10 @@ class I2CmicroSD:
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             self.last_error = MicroSDExpError.INVALID
             return b""
-        if (n == 0 or not self._file_open or not self._read_started
+        if (n == 0 or not self._file_open or not self._can_read
                 or self._async_pending):
+            return b""
+        if not self._prime_read():
             return b""
         st = self.read_status()
         if st is None:
@@ -2386,6 +2403,7 @@ class I2CmicroSD:
         self._file_open = True
         self._read_started = False
         self._read_only = False
+        self._can_read = False
         self._cursor_valid = False
         self._written = 0
         self.last_error = MicroSDExpError.OK

@@ -765,19 +765,45 @@ def test_poll_op_across_op_done_wraparound():
 
 
 def test_async_open_read_prime_nack_is_not_success():
-    """A NACKed prime in poll_op leaves no stream and reports a failure."""
+    """poll_op opens lazily; a NACKed prime on the first read fails cleanly."""
     bus = _FakeBus(status_seq=[_status_frame(op_done=4),
                                _status_frame(op_done=5, tx_avail=8)])
     sd = I2CmicroSD(bus)
     op = AsyncOp()
     assert sd.begin_open_read("/A.TXT", op)
+    assert sd.poll_op(op) == ASYNC_OK
+    assert sd.file_open and not sd._read_started
+    assert not any(w[0] == CMD_READ for w in bus.writes)
     bus.nack_cmds = [CMD_READ]
-    assert sd.poll_op(op) == ASYNC_IOERR
-    assert op.complete and op.result == ASYNC_IOERR
-    assert not sd.file_open and not sd._read_started
+    assert sd.read(4) == b""
     assert sd.last_error == MicroSDExpError.NO_FILE
-    # The module's one open file was released, not left behind.
+    assert not sd.file_open and not sd._read_started
     assert any(w[0] == CMD_CLOSE_FLUSH for w in bus.writes)
+
+
+def test_async_open_read_poll_is_lazy_and_seekable():
+    """begin_open_read -> poll -> seek -> read works on the async path."""
+    bus = _SeekBus(files={"/R.BIN": b"0123456789AB"})
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_read("/R.BIN", op)
+    assert sd.poll_op(op) == ASYNC_OK
+    assert sd.file_open and not sd._read_started
+    assert not any(w[0] == CMD_READ for w in bus.writes)
+    assert sd.seek(8)
+    assert sd.tell() == 8
+    assert sd.read(4) == b"89AB"
+    assert sd.close()
+
+
+def test_async_read_now_primes_lazily():
+    """read_now primes a lazily completed async read on first use."""
+    bus = _SeekBus(files={"/R.BIN": b"0123456789AB"})
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_read("/R.BIN", op)
+    assert sd.poll_op(op) == ASYNC_OK
+    assert sd.read_now(4) == b"0123"
 
 
 def test_pending_async_refuses_legacy_queries():

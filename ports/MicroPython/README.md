@@ -372,6 +372,9 @@ operation still pending. `write_now()` / `read_now()` move only what fits right
 now, and `committed_bytes()` reports progress. One async operation may be
 pending at a time. While an async operation is pending, synchronous queries and
 `list_dir()` are refused locally with `INVALID` and send no bus traffic.
+`begin_open_read()` completes without sending `READ`; the first `read()` or
+`read_now()` primes the stream, so `seek()` may run after `poll_op()` returns
+`ASYNC_OK`. A NACKed prime releases the handle with `NO_FILE`.
 
 ---
 

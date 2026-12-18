@@ -74,7 +74,9 @@ Main class
       and are rejected locally. A rejected open is cleaned up by the driver
       (it sends CLOSE), so the next open works without a manual recovery step.
       Append mode commits and closes each chunk on the module, so no
-      ``close()`` is needed after appends.
+      ``close()`` is needed after appends. ``open_read()`` completes without
+      sending ``READ``; the first ``read()`` primes the stream, so ``seek()``
+      may run before it. A NACKed prime releases the handle with ``NO_FILE``.
 
    .. method:: write(data)
 
@@ -288,7 +290,10 @@ Main class
    .. method:: poll_op(op)
 
       One STATUS read: ``ASYNC_BUSY``, ``ASYNC_OK``, ``ASYNC_IOERR`` or a
-      module error code.
+      module error code. An ``OP_OPEN_READ`` completion leaves the read stream
+      unprimed so ``seek()`` can run before the first read; ``read()`` or
+      ``read_now()`` primes it, and a NACKed prime releases the handle with
+      ``NO_FILE``.
 
    .. method:: write_now(data) / read_now(n) / committed_bytes()
 
