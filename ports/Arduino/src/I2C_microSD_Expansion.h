@@ -525,12 +525,14 @@ class I2CmicroSD {
   MicroSDExpError lastError() const;   // result of the most recent call
   bool lastCallOk() const { return _lastError == MICROSDEXP_OK; }
 
-  /// Accepted WRITE pushes since begin(). One push carries one chunk
-  /// (I2CMICROSD_CHUNK_BYTES), so this counts chunks, not write() calls.
+  /// Accepted WRITE pushes since the most recent begin(). One push carries one
+  /// chunk (I2CMICROSD_CHUNK_BYTES), so this counts chunks, not write() calls.
+  /// Reset by begin().
   uint32_t writePushes() const { return _writePushes; }
-  /// WRITE pushes the module NACKed since begin(). Each one was retried, so
-  /// the pacing cost shows up here and the byte count never changes. Stays 0
-  /// in the tiny flavor, which does not pace its pushes.
+  /// WRITE pushes the module NACKed since the most recent begin(). Each one
+  /// was retried, so the pacing cost shows up here and the byte count never
+  /// changes. Reset by begin(). Stays 0 in the tiny flavor, which does not
+  /// pace its pushes.
   uint32_t writeNacks() const { return _writeNacks; }
   MicroSDExpError stickyError() const; // first failure since clearError()
   void clearError();                   // reset lastError() and stickyError()

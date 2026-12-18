@@ -598,6 +598,21 @@ The non-blocking API is present in full builds and compiled out of
 ``I2CSDMODULE_MINIMAL`` to save flash; override with ``-DI2CMICROSD_NO_ASYNC=0``
 or ``=1``. The ``Tinyi2cStorage`` flavor does not have it.
 
+Write pacing counters
+---------------------
+
+.. cpp:function:: uint32_t I2CmicroSD::writePushes() const
+.. cpp:function:: uint32_t I2CmicroSD::writeNacks() const
+
+   Count the WRITE pushes made by streamed ``write()`` calls since the most
+   recent ``begin()``. One push carries one chunk (``I2CMICROSD_CHUNK_BYTES``),
+   so ``writePushes()`` counts chunks, not ``write()`` calls.
+   ``writeNacks()`` counts pushes the module NACKed; each one is retried, so
+   the byte count never changes and the pacing cost is visible here. Both
+   counters reset to ``0`` in ``begin()``, so a re-begin starts a new session;
+   the adaptive pacing wait is kept across a reconnect. The ``Tinyi2cStorage``
+   flavor does not pace its pushes and returns ``0`` for both.
+
 Build flavors
 -------------
 

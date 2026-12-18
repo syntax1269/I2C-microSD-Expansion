@@ -56,6 +56,8 @@ pollOp	KEYWORD2
 writeNow	KEYWORD2
 readNow	KEYWORD2
 committedBytes	KEYWORD2
+writePushes	KEYWORD2
+writeNacks	KEYWORD2
 exists	KEYWORD2
 fileSize	KEYWORD2
 fileSize64	KEYWORD2

@@ -5,6 +5,18 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.69] - 2026-12-18
+
+### Fixed
+
+- **`writePushes()` and `writeNacks()` reset in `begin()`.** A re-begin starts
+  a new session, so the counters no longer include pushes and NACKs from a
+  previous connection. `_pushAttempts` resets with them; the adaptive pacing
+  wait is kept across a reconnect.
+- **Write-pacing counters documented.** `docs/api.rst` now describes
+  `writePushes()` and `writeNacks()`, `README.md` mentions them next to
+  `write()`, and `keywords.txt` lists both methods.
+
 ## [0.1.68] - 2026-12-17
 
 ### Added

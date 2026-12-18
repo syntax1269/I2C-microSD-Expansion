@@ -58,12 +58,14 @@ ports were benched at their 0.1.60+ wave versions on 13 December 2026:
 Arduino 0.1.62, CircuitPython 1.0.21, Qwiic Python 1.0.22, ESP-IDF 0.1.5,
 MicroPython 1.0.9 and Zephyr 1.0.5. See the wave bench below.
 
-The current capability-vocabulary releases — Arduino 0.1.68, CircuitPython
-1.0.25, Qwiic Python 1.0.26, MicroPython 1.0.14, ESP-IDF 0.1.10, Zephyr 1.0.10
-and ESPHome 0.1.6 — change capability constants, documentation and Python
+The capability-vocabulary releases — Arduino 0.1.68, CircuitPython 1.0.25,
+Qwiic Python 1.0.26, MicroPython 1.0.14, ESP-IDF 0.1.10, Zephyr 1.0.10 and
+ESPHome 0.1.6 — change capability constants, documentation and Python
 `supports_b()` validation. They were checked with the port suites, compile-time
 tests and toolchain builds; the hardware record above stays at the versions
-that ran the file-position bench.
+that ran the file-position bench. Arduino 0.1.69 documents `writePushes()` and
+`writeNacks()` and resets those counters in `begin()`; it was checked with the
+Arduino build and compile-time tests.
 
 ## Wave bench — the 0.1.60+ wave
 

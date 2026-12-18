@@ -252,6 +252,12 @@ bool I2CmicroSD::begin(uint8_t address, uint32_t clockHz) {
   _cursorPos = 0;
   _cursorValid = false;
 
+  // Write-pacing counters belong to one begin() session; a re-begin starts
+  // them at zero. The adaptive wait (_adaptSleepMs/_adaptDrainMs) is kept.
+  _writePushes = 0;
+  _writeNacks = 0;
+  _pushAttempts = 0;
+
   // A re-begin may follow a module power cycle or reconnect: the module's RAM
   // pin modes are unknown again, so invalidate the dedup cache.
   for (int i = 0; i < 8; i++) {
