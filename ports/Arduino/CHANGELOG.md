@@ -5,6 +5,14 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.70] - 2026-12-18
+
+### Fixed
+
+- Legacy queries (`exists`, `isDirectory`, `fileSize`, `listDir`) refuse
+  locally with `MICROSDEXP_INVALID` while an async operation is pending; they
+  no longer interleave a command with the pending operation.
+
 ## [0.1.69] - 2026-12-18
 
 ### Fixed

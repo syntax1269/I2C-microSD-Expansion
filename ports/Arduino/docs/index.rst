@@ -137,7 +137,9 @@ After ``Failed``, ``lastError()`` names the error.
 ``writeNow()``/``readNow()`` move only the bytes that fit right now (zero means
 "try again later"), and ``committedBytes()`` reports the commit counter.
 
-Only one async operation may be pending at a time. The API is compiled out by
+Only one async operation may be pending at a time. While an async operation is
+pending, synchronous queries and ``listDir()`` are refused locally with
+``MICROSDEXP_INVALID`` and send no bus traffic. The API is compiled out by
 default in ``I2CSDMODULE_MINIMAL`` builds; override with
 ``I2CMICROSD_NO_ASYNC=0/1``. The ``Tinyi2cStorage`` flavor does not include it.
 

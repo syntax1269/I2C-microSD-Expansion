@@ -760,7 +760,9 @@ sampling — the library offers submit/poll primitives. They never sleep: each
 `begin*()` submits one command, and while the operation is pending each
 `pollOp()` call performs a single STATUS read. A finished token is latched, so
 later polls return its result without touching the bus. Only one async
-operation may be pending at a time.
+operation may be pending at a time. While an async operation is pending,
+synchronous queries and `listDir()` are refused locally with
+`MICROSDEXP_INVALID` and send no bus traffic.
 
 ```cpp
 I2CmicroSD microSDexp;

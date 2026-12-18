@@ -514,7 +514,9 @@ sleep.
 .. cpp:function:: bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op)
 
    Submit one operation and return immediately with a token. Only one async
-   operation may be pending at a time.
+   operation may be pending at a time. While an async operation is pending,
+   synchronous queries and ``listDir()`` are refused locally with
+   ``MICROSDEXP_INVALID`` and send no bus traffic.
 
 .. cpp:class:: MicroSDExpOp
 
