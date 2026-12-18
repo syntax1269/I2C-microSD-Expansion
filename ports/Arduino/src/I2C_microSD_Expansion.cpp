@@ -1833,7 +1833,10 @@ bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
   uint32_t waitMs = _adaptSleepMs;
   uint32_t lastWait = 0;
   bool waited = false;
+  const uint32_t start = millis();
+  const uint32_t limit = scaleTimeout(I2CMICROSD_COMMIT_TIMEOUT_MS);
   for (uint16_t attempt = 0; attempt < maxAttempts; attempt++) {
+    if ((millis() - start) >= limit) break;
     // One STATUS read per 16 pushes, not per push: on attempt 0 it ran for
     // every 64 B block and cost about 0.3-0.6 ms of the block's budget.
     if ((_pushAttempts++ & 0x0F) == 0) {
@@ -1863,7 +1866,10 @@ bool I2CmicroSD::pushWriteBlock(const uint8_t *data, size_t len) {
       if (waitMs > 100) waitMs = 100;
     }
     lastWait = waitMs;
-    delay(waitMs);
+    uint32_t elapsed = millis() - start;
+    if (elapsed >= limit) break;
+    uint32_t remaining = limit - elapsed;
+    delay(waitMs < remaining ? waitMs : remaining);
   }
   _lastError = MICROSDEXP_TIMEOUT;
   return false;

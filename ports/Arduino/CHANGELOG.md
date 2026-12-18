@@ -5,6 +5,15 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.71] - 2026-12-18
+
+### Fixed
+
+- **`pushWriteBlock()` has a wall-clock bound.** A write path that keeps
+  NACKing now stops at `scaleTimeout(I2CMICROSD_COMMIT_TIMEOUT_MS)` with
+  `MICROSDEXP_TIMEOUT` instead of retrying through the full 400/1200-attempt
+  schedule; the final wait is clamped to the remaining budget.
+
 ## [0.1.70] - 2026-12-18
 
 ### Fixed
