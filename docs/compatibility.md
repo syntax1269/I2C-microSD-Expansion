@@ -76,7 +76,10 @@ PA0 is digital only; PA1 accepts digital and PWM. A three-pin board advertises
 scheme `0` and masks `1F 0F 0F 00 00 00`: PA5 accepts all modes, PB2 and PB3
 accept digital and PWM, and the remaining slots are absent. Firmware that
 leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses the
-same table by `expansion_pin_count` as a fallback. Host libraries validate pin
+same table by `expansion_pin_count` as a fallback. Any other pin count means
+scheme `0` with all slots absent. With no valid capability frame, hosts use
+scheme `0` and mask `1F` for every slot: every pin ID accepts modes `0`–`4`
+locally, and the module remains the authority. Host libraries validate pin
 modes against these masks before sending a command.
 
 ## File positioning

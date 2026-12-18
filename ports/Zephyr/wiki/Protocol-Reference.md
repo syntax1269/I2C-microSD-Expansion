@@ -588,8 +588,16 @@ must use the fallback table for the frame's `expansion_pin_count`:
 | 3 | `0` | `1F 0F 0F 00 00 00` |
 
 This keeps older firmware usable, including v19.9.50, whose pin table matches
-the six-pin row. When a frame advertises a non-zero mask, the frame is
+the six-pin row. For any other `expansion_pin_count`, the layout is unknown:
+use scheme `0` and all six masks `00` (every slot absent), and refuse pin-mode
+and PWM calls locally. When a frame advertises a non-zero mask, the frame is
 authoritative for all six slots, and the fallback is not used.
+
+**No capability frame.** When `CAPABILITIES` is not implemented (NACK) or the
+frame is discarded as invalid, a host assumes the baseline legacy command set
+and uses scheme `0` with mask `1F` for every slot: every pin ID accepts every
+mode `0..4` locally, and the module remains the authority on whether it
+executes the command.
 
 Bitmap A, the commands the firmware implements (wire bit numbers):
 

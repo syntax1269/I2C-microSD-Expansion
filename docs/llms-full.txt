@@ -898,7 +898,7 @@ Constructor: `I2CmicroSD(i2c, address=0x6E, poll_ms=10, flow_poll_ms=FLOW_POLL_M
 | `card_present()` / `card_info()` / `diagnostics()` | bool / CardInfo or None / str | Check `capabilities().card_detect_present` before `card_present()` |
 | `module_clock_hz()` / `firmware_clock_hz()` | int | Measured CPU Hz; 0 on error; latter deprecated alias |
 | `pin_mode(pin_id)` / `pin_modes()` | int / dict | `0xFF` = absent; `pin_modes()` keys follow `CAPABILITIES.pin_name_scheme` |
-| `pin_names()` / `pin_name(pin_id)` / `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | tuple / str or None / int / bool | Capability pin metadata (fallback by `expansion_pin_count` for old frames) |
+| `pin_names()` / `pin_name(pin_id)` / `pin_mode_mask(pin_id)` / `pin_supports_mode(pin_id, mode)` | tuple / str or None / int / bool | Capability pin metadata (6/3 count fallback for zero-mask frames, other counts absent; no frame allows 0..4 on every pin) |
 | `volume_name()` / `temperature_k()` / `adc_pin(pin)` / `adc_pa5()` | str / int | Label; whole K; 12-bit ADC (`0xFFFF` sentinel); `adc_pin` accepts PA5/PA4 only |
 | `valid_path(path)` / `set_poll_interval(ms)` | bool / — | Length gate / STATUS poll pause |
 | `set_read_chunk_bytes(n)` / `read_chunk_bytes()` / `set_write_chunk_bytes(n)` / `write_chunk_bytes()` | — / int | Clamped 1..1024 / 1..512; auto-size from capabilities unless set |
