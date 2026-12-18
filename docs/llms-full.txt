@@ -485,7 +485,7 @@ Execution stops at `0x00`, at any unrecognized byte, or at the workspace end. Do
 
   Read up to the first NUL, strip trailing whitespace, keep internal newlines. Arduino `version(buf, buflen)` returns 0 with `INVALID` when the buffer cannot hold the full banner (about 72 bytes + NUL — use 96 bytes) and `firmwareBanner()` truncates. Python `version()` returns the full string or `""`.
 - **CLOCK (`0x0E`):** `W [0x0E, year-2000, month, day, hour, minute, second]` (STOP applies); `R [0x0E] ->` the same 6 bytes. Software RTC used for FAT file timestamps; it keeps advancing once set. Year range 2000–2255; month 1–12, day 1–31, hour 0–23, minute/second 0–59. Boot default `2026-11-01 00:00:00` = `[26, 11, 1, 0, 0, 0]`. Host libraries validate locally and reject bad values with `INVALID` without bus traffic; a short read reply is an invalid frame.
-- **MODULE_CLOCK (`0x1B`):** 4 bytes LE measured CPU frequency in Hz (e.g. `20000000`), not the calendar clock. `0` / `0xFFFFFFFF` on error depending on port; `moduleClockHz()`/`module_clock_hz()`/`microsdexp_module_clock_hz()`.
+- **MODULE_CLOCK (`0x1B`):** 4 bytes LE measured CPU frequency in Hz (e.g. `20000000`), not the calendar clock. Numeric host APIs return `0` on error (ESPHome `module_clock_hz(&hz)` returns `false` on failure); `moduleClockHz()`/`module_clock_hz()`/`microsdexp_module_clock_hz()`.
 - **CARD_INFO (`0x29`, 24 bytes, all LE):**
 
   | Offset | Size | Field |
@@ -505,7 +505,7 @@ Execution stops at `0x00`, at any unrecognized byte, or at the workspace end. Do
 - **VOLUME_NAME (`0x1F`):** 16 bytes NUL-terminated FAT volume label (11 characters max); all-zero means no label.
 - **PIN_MODE_READ (`0x1E`):** 6 bytes in wire-slot order PA5, ID 2, ID 3, PA0, PA1, PA4; each byte is mode 0..4 or `0xFF` = absent.
 - **PIN_STATE_READ (`0x1C`):** 1-byte level mask (PA5 bit 0, ID 2 bit 1, ID 3 bit 2, PA4 bit 3, PA0 bit 4, PA1 bit 5).
-- **TEMP_READ (`0x17`):** 2-byte signed-free integer Kelvin LE, rounded to whole K.
+- **TEMP_READ (`0x17`):** 2-byte unsigned little-endian integer Kelvin, rounded to whole K.
 - **ADC_READ_PA5 (`0x18`) / ADC_READ_PA4 (`0x34`):** 12-bit ADC word; `0xFFFF` on error/unavailable. `ADC_READ_PB3` (`0x19`) always returns `0xFF`. PA5 channel has VREF 1.024 V. Only PA5 and PA4 have ADC read commands.
 - **CARD_PRESENT (`0x39`):** 1 byte, `1` while a card is inserted, `0` otherwise. Only modules whose `card_detect_present` capability is `1` implement it; check that field first. Host `card_present()` returns `False` on no card or I/O error.
 - **REBOOT (`0x2F`):** no payload; restarts the module. A reset closes any open file and invalidates the cached capability frame; call `begin()` again afterwards (host libraries do this in `reboot()`/invalidate state).
@@ -540,7 +540,7 @@ It is **never shorter than `base`** (processing time does not track the bus cloc
 
 ## 3. Complete API Reference & Minimal Examples for All 7 Ports
 
-Every port exposes the same protocol revision 2. Feature tiers differ: all seven have the direct file API, directory and query operations, expansion-pin functions and capability discovery; CircuitPython, MicroPython and Qwiic Python add `I2CmicroSDVfs` and raw block access (`set_block_mode()`, raw sector calls, `I2CSDBlockDev`); Arduino, ESP-IDF, Zephyr, CircuitPython, MicroPython and Qwiic Python add a non-blocking submit/poll API; ESPHome is YAML entities plus lambda calls and has no directory listing, NeoPixel or raw-block surface.
+Every port exposes the same protocol revision 2. Feature tiers differ: all seven have the direct file API, query operations, expansion-pin functions and capability discovery; six of the seven (all but ESPHome) add directory listing (`listDir` / `list_dir` / `microsdexp_list_dir`); CircuitPython, MicroPython and Qwiic Python add `I2CmicroSDVfs` and raw block access (`set_block_mode()`, raw sector calls, `I2CSDBlockDev`); Arduino, ESP-IDF, Zephyr, CircuitPython, MicroPython and Qwiic Python add a non-blocking submit/poll API; ESPHome is YAML entities plus lambda calls (with file helpers and `file_exists()`) and has no directory-listing, NeoPixel or raw-block surface.
 
 ### 3.1 Arduino (C++)
 
@@ -677,7 +677,7 @@ void loop() {}
 ```python
 import board
 import busio
-from i2c_microsd_module import I2CmicroSD, I2CmicroSDVfs, I2CSDBlockDev, protocol
+from i2c_microsd_module import I2CmicroSD
 
 i2c = busio.I2C(board.SCL, board.SDA, frequency=400000)   # sketch owns the bus clock
 microSDexp = I2CmicroSD(i2c, address=0x6E)
@@ -981,13 +981,15 @@ Or copy `i2c_microsd_expansion/` into the project's `components/` directory, or 
 
 ```cpp
 #include "I2C_microSD_Expansion.h"
+#include "esp_log.h"
 
 static I2CmicroSD microSDexp;
 
 // First overload creates and owns the I2C master bus on the given pins.
 // begin(sdaPin, sclPin, address = 0x6E, clockHz = 400000, port = I2C_NUM_0)
 if (!microSDexp.begin(21, 22, 0x6E, 400000)) {
-  // lastError() says why
+  ESP_LOGE("sd", "module not found (%d)", (int)microSDexp.lastError());
+  return;
 }
 // Second overload uses a caller-owned bus handle:
 // begin(i2c_master_bus_handle_t bus, uint8_t address = 0x6E, uint32_t clockHz = 400000)
