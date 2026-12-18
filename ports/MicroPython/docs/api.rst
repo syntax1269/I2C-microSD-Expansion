@@ -221,10 +221,12 @@ Main class
 
       Switch between file mode (``0``) and raw block mode (``1``) with
       ``BLOCK_MODE`` (``0x53``). Requires the capability bits ``BLOCK_MODE``
-      (A23) and ``BLOCK_MODE_PERSIST`` (B4). Any open file is closed first;
-      the module flushes, persists the mode in EEPROM, rebuilds the capability
-      frame and reboots. The call waits for the reboot, refreshes the cached
-      capability frame and returns ``True`` when byte 21
+      (A23) and ``BLOCK_MODE_PERSIST`` (B4). Any open file is closed before a
+      real switch; a call with the module already in the requested mode is a
+      no-op and leaves an open file open. The module flushes, persists the
+      mode in EEPROM, rebuilds the capability frame and reboots. The call
+      waits for the reboot, refreshes the cached capability frame and returns
+      ``True`` when byte 21
       (``current_storage_mode``) equals ``mode``. The setting persists across
       power cycles. While raw mode is active the module file API is disabled
       (file calls fail with ``WRONG_MODE``) and the host owns the card; only

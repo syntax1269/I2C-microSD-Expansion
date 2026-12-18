@@ -36,7 +36,7 @@ only to override hosts whose bus cannot report its frequency.
 | `read_status()` | Raw 12-byte `StatusFrame` |
 | `last_error` / `sticky_error` / `clear_error()` | Last result / first failure since clear / reset both |
 | `file_open` | Whether a file is open |
-| `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches |
+| `set_block_mode(mode)` | Switch storage mode: `0` = file, `1` = raw block; persists in EEPROM, reboots, refreshes capabilities; `True` when capability byte 21 matches; a no-op when already in that mode leaves an open file open |
 | `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | Read (returns 512-byte `bytes` or `None`) or write (`True`/`False`) one raw sector; raw mode only |
 | `valid_path(path)` | Length-gate a path without bus traffic |
 

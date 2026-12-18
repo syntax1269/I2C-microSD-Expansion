@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.14"
+__version__ = "1.0.15"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -1329,11 +1329,12 @@ class I2CmicroSD:
 
         The firmware flushes/closes an open file, writes EEPROM slot 7 with a
         bounded wait and reboots only on success. The driver waits for the
-        rebooted module, then refreshes the cached capability frame. While raw
-        mode is active the module file API is disabled and the host owns the
-        card; only one side owns the filesystem at a time. Switch back to file
-        mode only after unmounting and syncing any host filesystem, or when
-        none was mounted.
+        rebooted module, then refreshes the cached capability frame. When the
+        module already reports the requested mode, the call is a no-op and
+        leaves an open file open. While raw mode is active the module file API
+        is disabled and the host owns the card; only one side owns the
+        filesystem at a time. Switch back to file mode only after unmounting
+        and syncing any host filesystem, or when none was mounted.
         """
         if (not isinstance(mode, int) or isinstance(mode, bool)
                 or mode not in (0, 1)):
@@ -1349,12 +1350,12 @@ class I2CmicroSD:
         if self._async_pending:
             self.last_error = MicroSDExpError.INVALID
             return False
-        if self._file_open:
-            if not self.close():
-                return False
         if caps.current_storage_mode == mode:
             self.last_error = MicroSDExpError.OK
             return True
+        if self._file_open:
+            if not self.close():
+                return False
         if self.read_status() is None:
             self.last_error = MicroSDExpError.NO_MODULE
             return False

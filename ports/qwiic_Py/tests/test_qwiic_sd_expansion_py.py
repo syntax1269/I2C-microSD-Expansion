@@ -1964,6 +1964,33 @@ class TestSeekTell(unittest.TestCase):
         self.assertTrue(dev.close())
 
 
+class TestBlockMode(unittest.TestCase):
+    def test_set_block_mode_noop_keeps_open_file(self):
+        """set_block_mode(0) in file mode is a no-op and keeps the open file."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+
+        class _Caps(object):
+            features_a = qwiic_sd_expansion_py.MICROSDEXP_CAP_BLOCK_MODE
+            features_b = qwiic_sd_expansion_py.MICROSDEXP_CAPB_BLOCK_MODE_PERSIST
+            current_storage_mode = 0
+            max_file_name = 255
+
+        dev._caps = _Caps()
+        dev._caps_ok = True
+        self.assertTrue(dev.open_write("KEEP.TXT"))
+        self.assertTrue(dev.file_open)
+        before = bus.microSDexp.transactions
+        self.assertTrue(dev.set_block_mode(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertTrue(dev.file_open)
+        self.assertEqual(bus.microSDexp._open_mode, "w")
+        self.assertEqual(bus.microSDexp._open_path, "KEEP.TXT")
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertEqual(dev.write(b"x"), 1)
+        self.assertTrue(dev.close())
+
+
 class TestRawBlockDev(unittest.TestCase):
     def test_blockdev_mode_bounds_and_roundtrip(self):
         class _FakeSD(object):

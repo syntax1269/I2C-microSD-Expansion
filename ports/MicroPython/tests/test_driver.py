@@ -992,6 +992,30 @@ def test_raw_mode_guard():
     assert sd.close() is True
 
 
+def test_set_block_mode_noop_keeps_open_file():
+    """set_block_mode(0) in file mode is a no-op and keeps the open file."""
+    bus = _SeekBus(files={"/KEEP.TXT": b"abc"})
+    sd = I2CmicroSD(bus)
+
+    class _Caps:
+        features_a = i2c_microsd.CAP_FEAT_BLOCK_MODE
+        features_b = i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST
+        current_storage_mode = 0
+        max_file_name = 255
+
+    sd._caps = _Caps()
+    sd._caps_ok = True
+    assert sd.open_write("/KEEP.TXT")
+    assert sd.file_open
+    bus.writes.clear()
+    assert sd.set_block_mode(0) is True
+    assert sd.last_error == MicroSDExpError.OK
+    assert sd.file_open
+    assert bus.writes == []
+    assert sd.write(b"x") == 1
+    assert sd.close() is True
+
+
 def test_blockdev_raw_mode():
     """I2CSDBlockDev: mode gate, geometry, bounds and sector round trip."""
     class _FakeSD:

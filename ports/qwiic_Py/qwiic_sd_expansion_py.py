@@ -74,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.26"
+__version__ = "1.0.27"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -3365,10 +3365,11 @@ class QwiicSDExpansion(object):
     def set_block_mode(self, mode):
         """Persist file (0) or raw block (1) mode via 0x53 and refresh caps.
 
-        While raw mode is active the module file API is disabled and the host
-        owns the card; only one side owns the filesystem at a time. Switch back
-        to file mode only after unmounting and syncing any host filesystem, or
-        when none was mounted.
+        When the module already reports the requested mode, the call is a
+        no-op and leaves an open file open. While raw mode is active the
+        module file API is disabled and the host owns the card; only one side
+        owns the filesystem at a time. Switch back to file mode only after
+        unmounting and syncing any host filesystem, or when none was mounted.
         """
         if (not isinstance(mode, int) or isinstance(mode, bool)
                 or mode not in (0, 1)):
@@ -3384,13 +3385,13 @@ class QwiicSDExpansion(object):
         if self._async_pending:
             self._last_error = MicroSDExpError.INVALID
             return False
-        if self._file_open:
-            if not self.close():
-                return False
         if caps.current_storage_mode == mode:
             self._sector_count_cache = None
             self._last_error = MicroSDExpError.OK
             return True
+        if self._file_open:
+            if not self.close():
+                return False
         if self.read_status() is None:
             self._last_error = MicroSDExpError.NO_MODULE
             return False

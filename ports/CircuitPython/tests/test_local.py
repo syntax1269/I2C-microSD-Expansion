@@ -1503,6 +1503,29 @@ def test_raw_mode_guard():
     print("test_raw_mode_guard PASS")
 
 
+def test_set_block_mode_noop_keeps_open_file():
+    """set_block_mode(0) in file mode is a no-op and keeps the open file."""
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(
+        features_a=protocol.MICROSDEXP_CAP_BLOCK_MODE,
+        features_b=protocol.MICROSDEXP_CAPB_BLOCK_MODE_PERSIST,
+        storage_mode=0)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_write("KEEP.TXT")
+    assert b.file_open
+    before = dev._op_done
+    assert b.set_block_mode(0) is True
+    assert b.last_error == MicroSDExpError.OK
+    assert b.file_open
+    assert dev._open_mode == "w"
+    assert dev._open_path == "KEEP.TXT"
+    assert dev._op_done == before
+    assert b.write(b"x") == 1
+    assert b.close()
+    print("test_set_block_mode_noop_keeps_open_file PASS")
+
+
 def test_blockdev():
     """I2CSDBlockDev: mode gate, geometry, bounds and sector round trip."""
     class _FakeSD:
@@ -1871,6 +1894,7 @@ if __name__ == "__main__":
     test_supports_b_uses_wire_bits()
     test_lazy_read_open()
     test_raw_mode_guard()
+    test_set_block_mode_noop_keeps_open_file()
     test_blockdev()
     print("ALL PASS")
 

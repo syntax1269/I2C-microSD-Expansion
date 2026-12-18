@@ -2,6 +2,15 @@
 
 All notable changes to the CircuitPython host library are documented here.
 
+## [1.0.26] - 2026-12-18
+
+### Fixed
+
+- **`set_block_mode()` keeps an open file on a no-op.** When the module
+  already reports the requested storage mode, the call returns `True` without
+  closing the open file or sending `BLOCK_MODE`. A real switch still closes
+  the file first. `tests/test_local.py` covers the no-op case.
+
 ## [1.0.25] - 2026-12-17
 
 ### Fixed

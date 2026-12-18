@@ -2,6 +2,15 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.15] - 2026-12-18
+
+### Fixed
+
+- **`set_block_mode()` keeps an open file on a no-op.** When the module
+  already reports the requested storage mode, the call returns `True` without
+  closing the open file or sending `BLOCK_MODE`. A real switch still closes
+  the file first. `tests/test_driver.py` covers the no-op case.
+
 ## [1.0.14] - 2026-12-17
 
 ### Fixed
