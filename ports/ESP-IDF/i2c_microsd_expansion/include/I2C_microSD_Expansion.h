@@ -392,7 +392,9 @@ class I2CmicroSD {
   // ---- Non-blocking API (never sleeps; call from loop) --------------------
   // Each begin*() submits one command and returns immediately; pollOp() reads
   // STATUS while busy and returns the latched result once it completes. Only
-  // one async operation may be pending at a time.
+  // one async operation may be pending at a time. While an async operation is
+  // pending, synchronous queries and listDir() are refused locally with
+  // MICROSDEXP_INVALID and send no bus traffic.
   bool beginOpenWrite(const char *path, MicroSDExpOp &op);
   bool beginOpenRead(const char *path, MicroSDExpOp &op);
   bool beginClose(MicroSDExpOp &op);

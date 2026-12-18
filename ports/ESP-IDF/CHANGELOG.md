@@ -4,6 +4,14 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.11] - 2026-12-18
+
+### Fixed
+
+- Legacy queries (`exists`, `isDirectory`, `fileSize`, `listDir`) refuse
+  locally with `MICROSDEXP_INVALID` while an async operation is pending; they
+  no longer interleave a command with the pending operation.
+
 ## [0.1.10] - 2026-12-17
 
 ### Added

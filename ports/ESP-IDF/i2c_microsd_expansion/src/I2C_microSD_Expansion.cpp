@@ -717,6 +717,13 @@ bool I2CmicroSD::submitFilename(const char *path) {
 // waitForOpComplete -> STATUS.result latch read after completion.
 int I2CmicroSD::legacyOp(uint8_t cmd, const char *path, uint32_t *resultOut) {
   if (!fileModeAllowed()) { if (resultOut) *resultOut = 0; return -2; }
+#if !I2CMICROSD_NO_ASYNC
+  if (_asyncPending) {
+    _lastError = MICROSDEXP_INVALID;
+    if (resultOut) *resultOut = 0;
+    return -2;
+  }
+#endif
   uint8_t doneBefore = 0;
   if (!readOpDone(doneBefore)) { if (resultOut) *resultOut = 0; return 102; }
   if (!submitFilename(path)) return 100;
@@ -1168,6 +1175,12 @@ bool I2CmicroSD::format(uint8_t mode) {
 // 0x23 repeated-START. Names capped at 63 chars (DirEntry.name[64]).
 uint8_t I2CmicroSD::listDir(const char *path, DirEntry *out, uint8_t outCap) {
   if (!fileModeAllowed()) return 0;
+#if !I2CMICROSD_NO_ASYNC
+  if (_asyncPending) {
+    _lastError = MICROSDEXP_INVALID;
+    return 0;
+  }
+#endif
   if (!validPath(path) || !out || outCap == 0) {
     if (!path) _lastError = MICROSDEXP_INVALID;
     return 0;

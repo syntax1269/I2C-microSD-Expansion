@@ -531,7 +531,9 @@ Non-blocking API
 .. cpp:function:: bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op)
 
    Submit one command and return immediately. Only one asynchronous operation
-   may be pending at a time. ``beginFormat()`` accepts the same modes as
+   may be pending at a time. While an async operation is pending, synchronous
+   queries and ``listDir()`` are refused locally with ``MICROSDEXP_INVALID`` and
+   send no bus traffic. ``beginFormat()`` accepts the same modes as
    :cpp:func:`I2CmicroSD::format`: ``0`` auto, ``1`` force FAT, ``2`` force
    exFAT; other values are rejected locally.
 
