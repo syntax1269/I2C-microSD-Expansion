@@ -299,8 +299,6 @@ jobs:
       - validate-zephyr
       - validate-esphome
     if: always() && !inputs.dry_run && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    outputs:
-      created: ${{ steps.release.outputs.created }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -309,7 +307,6 @@ jobs:
           path: dist/${{ needs.export.outputs.name }}
 
       - name: Push exported tree
-        id: release
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           REPOSITORY: ${{ needs.export.outputs.repository }}
@@ -394,26 +391,21 @@ jobs:
           }
 
           git add -A
-          created=false
           if git diff --cached --quiet; then
             echo "content already at ${VERSION}; verifying the tag is published"
           else
             git commit -m "Release ${VERSION}"
             push_with_retry "HEAD:${BRANCH}" "branch ${BRANCH}"
-            created=true
           fi
 
           if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
             echo "tag v${VERSION} already present"
           else
             git tag -a "v${VERSION}" -m "v${VERSION}"
-            created=true
           fi
-          echo "created=${created}" >> "${GITHUB_OUTPUT}"
           push_with_retry "refs/tags/v${VERSION}" "tag v${VERSION}"
 
       - name: Create GitHub release
-        if: steps.release.outputs.created == 'true'
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           REPOSITORY: ${{ needs.export.outputs.repository }}
@@ -455,7 +447,7 @@ jobs:
     needs:
       - export
       - publish
-    if: always() && needs.export.outputs.pypi_package != '' && (needs.publish.result == 'success' || inputs.dry_run) && (needs.publish.outputs.created == 'true' || inputs.dry_run)
+    if: always() && needs.export.outputs.pypi_package != '' && (needs.publish.result == 'success' || inputs.dry_run)
     uses: ./.github/workflows/publish-pypi.yml
     with:
       port: ${{ inputs.port }}
