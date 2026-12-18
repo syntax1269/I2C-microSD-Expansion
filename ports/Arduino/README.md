@@ -221,7 +221,8 @@ microSDexp.close();
 `write()` flow-paces automatically: if the module's buffers fill, it waits and
 retries instead of dropping bytes. `writePushes()` and `writeNacks()` report
 the streamed-write push count and NACK count since the most recent `begin()`;
-both counters reset in `begin()`. `read()` returns `0` at end of file.
+append-mode writes use APPEND and are not counted. Both counters reset in
+`begin()`. `read()` returns `0` at end of file.
 `close()` on an append handle is a no-op — the module commits and closes each
 append chunk as it arrives.
 

@@ -606,7 +606,8 @@ Write pacing counters
 
    Count the WRITE pushes made by streamed ``write()`` calls since the most
    recent ``begin()``. One push carries one chunk (``I2CMICROSD_CHUNK_BYTES``),
-   so ``writePushes()`` counts chunks, not ``write()`` calls.
+   so ``writePushes()`` counts chunks, not ``write()`` calls. Append-mode
+   writes use the legacy APPEND command and are not counted.
    ``writeNacks()`` counts pushes the module NACKed; each one is retried, so
    the byte count never changes and the pacing cost is visible here. Both
    counters reset to ``0`` in ``begin()``, so a re-begin starts a new session;

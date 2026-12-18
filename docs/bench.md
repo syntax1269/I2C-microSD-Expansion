@@ -65,7 +65,7 @@ ESPHome 0.1.6 — change capability constants, documentation and Python
 tests and toolchain builds; the hardware record above stays at the versions
 that ran the file-position bench. Arduino 0.1.69 documents `writePushes()` and
 `writeNacks()` and resets those counters in `begin()`; it was checked with the
-Arduino build and compile-time tests.
+Arduino build, an ESP32 hardware test and the fast gate.
 
 ## Wave bench — the 0.1.60+ wave
 
