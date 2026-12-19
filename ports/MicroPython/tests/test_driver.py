@@ -1333,6 +1333,7 @@ class _SeekBus:
         self.tells = 0
         self.size64_snapshot = b"\x00" * 8
         self.size_override = {}
+        self.append_path = ""
 
     def _finish(self, error=0):
         self.op_done = (self.op_done + 1) & 0xFF
@@ -1396,7 +1397,14 @@ class _SeekBus:
             return 0
         cmd = data[0]
         rest = bytes(data[1:])
-        if cmd == CMD_CLOSE_FLUSH:
+        if cmd == i2c_microsd.CMD_FILENAME:
+            self.append_path = rest.split(b"\x00")[0].decode()
+        elif cmd == i2c_microsd.CMD_APPEND_FILE:
+            f = self.files.setdefault(self.append_path, bytearray())
+            f.extend(rest)
+            self.result += len(rest)
+            self._finish(0)
+        elif cmd == CMD_CLOSE_FLUSH:
             if self.file_open:
                 self._close_current()  # cursor and cursor_path preserved
             self._finish(0)
@@ -1922,6 +1930,156 @@ def test_no_retired_pin_names_or_scheme_tables():
         for pin in range(6):
             for bad in retired:
                 assert caps.pin_name(pin) != bad, (scheme, pin)
+
+
+# ---- Shared conformance scenarios (tests/conformance/run.py) --------------
+
+def test_scenario_status_failed_short():
+    """status-failed-short: a failed STATUS read aborts the operation and is not success."""
+    test_status_preread_failure_aborts_instead_of_using_zero()
+
+
+def test_scenario_nack_during_write():
+    """nack-during-write: a failed WRITE retries safely and commits a valid file."""
+    bus = _SeekBus()
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.open_write("/NACK.TXT")
+    bus.nack_cmds = [i2c_microsd.CMD_WRITE]
+    assert sd.write(b"abc") == 3
+    assert sd.close()
+    assert bytes(bus.files["/NACK.TXT"]) == b"abc"
+
+
+def test_scenario_interrupted_append():
+    """interrupted-append: a failed append leaves the committed prefix and later retry succeeds."""
+    bus = _SeekBus()
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.write_file("/AP.TXT", b"abc")
+    assert sd.open_append("/AP.TXT")
+    bus.nack_cmds = [i2c_microsd.CMD_APPEND_FILE]
+    assert sd.write(b"def") == 0
+    assert sd.last_error != MicroSDExpError.OK
+    assert sd.close()
+    assert sd.open_read("/AP.TXT")
+    assert sd.read(16) == b"abc"
+    assert sd.close()
+    assert sd.open_append("/AP.TXT")
+    assert sd.write(b"def") == 3
+    assert sd.close()
+    assert sd.open_read("/AP.TXT")
+    assert sd.read(16) == b"abcdef"
+    assert sd.close()
+
+
+def test_scenario_repeated_close_sync():
+    """repeated-close-sync: sync and close are idempotent and preserve committed bytes."""
+    bus = _SeekBus()
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.open_write("/CS.TXT")
+    assert sd.write(b"hi") == 2
+    assert sd.sync()
+    assert sd.sync()
+    assert sd.close()
+    assert sd.close()
+    assert sd.sync()
+    assert sd.open_read("/CS.TXT")
+    assert sd.read(8) == b"hi"
+    assert sd.close()
+
+
+def test_scenario_seek_eof_read():
+    """seek-eof-read: seek past EOF on a read handle is allowed and reads empty."""
+    test_seek_tell_offset_read_write_roundtrip()
+
+
+def test_scenario_mixed_read_write():
+    """mixed-read-write: read/write handle seeks, overwrites and preserves other bytes."""
+    test_open_read_write_resume_clamp_and_new_path()
+
+
+def test_scenario_capability_reserved():
+    """capability-reserved: truncated or reserved capability frames fail cleanly."""
+    test_capability_malformed_and_reserved()
+
+
+def test_scenario_reboot_pending():
+    """reboot-pending: reboot clears open-file state and invalidates cached capabilities."""
+    bus = _SeekBus(files={"/P.TXT": b"abc"})
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.open_write("/P.TXT")
+    assert sd.reboot()
+    assert not sd.file_open
+    assert sd._caps_ok is False
+    test_async_open_read_poll_is_lazy_and_seekable()
+
+
+def test_scenario_mode_switch():
+    """mode-switch: storage-mode guard refuses file calls and same-mode switch is a no-op."""
+    test_raw_mode_guard()
+    test_set_block_mode_noop_keeps_open_file()
+
+
+def test_scenario_multiple_addresses():
+    """multiple-addresses: modules at other runtime addresses keep independent state."""
+    bus1 = _SeekBus()
+    bus2 = _SeekBus()
+    sd1 = I2CmicroSD(bus1, address=0x6E)
+    sd2 = I2CmicroSD(bus2, address=0x6C)
+    sd1._plausible = lambda: True
+    sd2._plausible = lambda: True
+    assert sd1.begin()
+    assert sd2.begin()
+    assert sd1.address == 0x6E
+    assert sd2.address == 0x6C
+    assert sd1.write_file("/ONE.TXT", b"one")
+    assert sd2.write_file("/TWO.TXT", b"two")
+    assert bytes(bus1.files["/ONE.TXT"]) == b"one"
+    assert "/TWO.TXT" not in bus1.files
+    assert bytes(bus2.files["/TWO.TXT"]) == b"two"
+    assert "/ONE.TXT" not in bus2.files
+    assert sd1.open_read("/ONE.TXT")
+    assert sd1.read(8) == b"one"
+    assert sd1.close()
+    assert sd2.open_read("/TWO.TXT")
+    assert sd2.read(8) == b"two"
+    assert sd2.close()
+
+
+def test_scenario_timeout_retry():
+    """timeout-retry: a wait timeout reports TIMEOUT and a later wait succeeds."""
+    sd = I2CmicroSD(_FakeBus())
+
+    class _St:
+        state = ST_COMPLETE
+
+        def __init__(self, done):
+            self.op_done = done
+            self.error = 0
+
+    state = [_St(0)]
+    sd.read_status = lambda: state[0]
+    assert sd._wait_op(0, timeout_ms=0) == -1
+    assert sd.last_error == MicroSDExpError.TIMEOUT
+    state[0] = _St(7)
+    assert sd._wait_op(0, timeout_ms=50) == 0
+
+
+def test_scenario_malformed_stream():
+    """malformed-stream: a short stream frame fails with INVALID via the capability check."""
+    test_capability_malformed_and_reserved()
+    bus = _FakeBus(responses={CMD_CLOCK: b"\x01\x02"})
+    sd = I2CmicroSD(bus)
+    assert sd.read_clock() is None
+    assert sd.last_error == MicroSDExpError.INVALID
+
+
+def test_scenario_unexpected_bus_response():
+    """unexpected-bus-response: a wrong-answer device is rejected and not adopted."""
+    test_begin_rejects_bad_banner()
 
 
 if __name__ == "__main__":

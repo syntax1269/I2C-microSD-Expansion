@@ -2,25 +2,28 @@
 
 The I²C microSD Expansion is tested on physical hardware: the module, a FAT
 card and one board per host library. This page summarises the record. It is a
-product summary, not a release log.
+product summary, not a release log. Record new runs with the
+[hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md). Keep
+current-revision results separate from lifetime aggregates: the totals below
+span several firmware releases, boards and cards.
 
 ## Results
 
-| Measure | Result |
-|---|---|
-| Bench runs | 944 (664 structured runs + 280 log-only runs) |
-| Test executions | 5,569 |
-| Passed | 5,326 |
-| Failed, kept in the record | 243 |
-| Lifetime pass rate | 95.6% |
-| Full-suite runs (25 or more tests) | 95 |
-| Full-suite pass rate | 99.7% |
-| Latest full run | 31 / 31 (17 December 2026, firmware v19.11.00) |
-| Last 12 full-suite runs | 361 / 363 (99.4%) |
-| Latest full-run firmware | v19.11.00 (91 builds in the record) |
-| Latest full-run peak write / read | 54.8 / 50.7 KB/s |
-| Host-suite checks | 125, zero failures |
-| Board-matrix cells | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
+| Measure | Scope | Result |
+|---|---|---|
+| Bench runs | Lifetime aggregate (several firmware releases, boards and cards) | 944 (664 structured runs + 280 log-only runs) |
+| Test executions | Lifetime aggregate | 5,569 |
+| Passed | Lifetime aggregate | 5,326 |
+| Failed, kept in the record | Lifetime aggregate | 243 |
+| Lifetime pass rate | Lifetime aggregate | 95.6% |
+| Full-suite runs (25 or more tests) | Lifetime aggregate | 95 |
+| Full-suite pass rate | Lifetime aggregate | 99.7% |
+| Latest full run | Current revision at 17 December 2026, firmware v19.11.00 | 31 / 31 |
+| Last 12 full-suite runs | Aggregate at 17 December 2026, firmware span v19.11.00 and earlier | 361 / 363 (99.4%) |
+| Latest full-run firmware | Current revision at 17 December 2026 | v19.11.00 (91 builds in the record) |
+| Latest full-run peak write / read | Current revision at 17 December 2026, firmware v19.11.00 | 54.8 / 50.7 KB/s |
+| Host-suite checks | Record aggregate | 125, zero failures |
+| Board-matrix cells | Record aggregate | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
 
 A run is one execution of a named suite. A test passes only when its assertion
 holds. A full-suite run has 25 or more tests. A failed test stays in the record;

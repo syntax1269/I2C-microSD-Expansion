@@ -4,34 +4,50 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's existing desktop mock through the same ten
+One runner drives each port's desktop mock through the same thirteen shared
 scenarios:
 
-1. failed pre-read        - a failed STATUS read must never baseline on 0
-2. prime NACK             - a NACKed read prime is a failure, not a stream
-3. card error mid-stream  - a failed drain must not report OK
-4. NACK then retry        - a failed mode change must not poison the cache
-5. decoy device           - a wrong-answer device must not be adopted
-6. absent file            - a missing path is a clean failure, not success
-7. async token latch      - a finished token answers the same on every poll and
-                            reads no second frame; a failed STATUS read leaves
-                            the operation pending, not complete
-8. pending query refusal  - a query during a held async op refuses locally and
-                            sends no transaction
-9. positioning            - lazy read prime with seek before read, and a
-                            refused non-zero seek origin
-10. storage-mode guard    - cached raw storage mode refuses file-tier calls
-                            locally before any bus traffic
+- ``status-failed-short``: a failed STATUS read aborts the operation and is
+  never treated as success.
+- ``nack-during-write``: a NACKed WRITE fails safely or retries, and data
+  committed after the retry stays valid.
+- ``interrupted-append``: a failed append leaves the committed prefix and a
+  later retry succeeds.
+- ``repeated-close-sync``: repeated sync and close calls are idempotent and
+  preserve committed bytes.
+- ``seek-eof-read``: seek past EOF on a read handle is allowed and reads
+  empty.
+- ``mixed-read-write``: a read/write handle seeks, overwrites and preserves
+  the other bytes.
+- ``capability-reserved``: truncated or reserved capability frames fail
+  cleanly without enabling optional features.
+- ``reboot-pending``: reboot and abandoned async state clear pending work and
+  invalidate cached capabilities.
+- ``mode-switch``: the storage-mode guard refuses file calls locally and a
+  same-mode switch is a no-op that keeps the open handle.
+- ``multiple-addresses``: modules at other runtime addresses keep independent
+  state and handles.
+- ``timeout-retry``: a wait timeout reports TIMEOUT and a later wait
+  succeeds.
+- ``malformed-stream``: a short stream frame fails with INVALID and discards
+  the partial data.
+- ``unexpected-bus-response``: a wrong-answer device is rejected and never
+  adopted.
 
 The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
 their own native suites, not this runner, are their gate. They are shown as
-``native`` in the matrix and are never counted as a mock pass.
+``unsupported: no native mock suite (see 4.1)`` in the matrix and are never
+counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
-Exit status: 0 when all 30 mock-driven cells pass, 1 otherwise.
+Use ``--summary`` to print the seven-port Markdown status matrix.
+Exit status: 0 when all 39 mock-driven cells pass, 1 otherwise.
 """
 
+import argparse
+import contextlib
 import importlib
+import io
 import pathlib
 import sys
 import traceback
@@ -39,6 +55,22 @@ import traceback
 PUBLIC = pathlib.Path(__file__).resolve().parents[2]
 PORTS = ("CircuitPython", "qwiic_Py", "MicroPython")
 NATIVE = ("Arduino", "ESP-IDF", "Zephyr", "ESPHome")
+
+SCENARIO_IDS = (
+    "status-failed-short",
+    "nack-during-write",
+    "interrupted-append",
+    "repeated-close-sync",
+    "seek-eof-read",
+    "mixed-read-write",
+    "capability-reserved",
+    "reboot-pending",
+    "mode-switch",
+    "multiple-addresses",
+    "timeout-retry",
+    "malformed-stream",
+    "unexpected-bus-response",
+)
 
 
 def _load(port, module):
@@ -53,200 +85,101 @@ q = _load("qwiic_Py", "test_qwiic_sd_expansion_py")
 m = _load("MicroPython", "test_driver")
 
 
-# ---- CircuitPython ---------------------------------------------------------
-def cp_failed_preread():
-    cp.test_done_before_aborts_on_status_failure()
+def _cp_check(scenario_id):
+    name = "test_scenario_" + scenario_id.replace("-", "_")
+    return getattr(cp, name)
 
 
-def cp_prime_nack():
-    cp.test_open_read_prime_nack_is_not_success()
+def _q_check(scenario_id):
+    method = "test_scenario_" + scenario_id.replace("-", "_")
+
+    def check():
+        case = q.TestSharedScenarios(method)
+        getattr(case, method)()
+
+    return check
 
 
-def cp_card_error():
-    cp.test_read_now_keeps_card_error()
+def _m_check(scenario_id):
+    name = "test_scenario_" + scenario_id.replace("-", "_")
+    return getattr(m, name)
 
 
-def cp_retry():
-    cp.test_pin_mode_retries_after_nack()
-
-
-def cp_decoy():
-    cp.test_begin_rejects_decoy()
-
-
-def cp_absent():
-    b = cp.make_microSDexp()
-    assert b.begin()
-    assert b.open_read("NO-SUCH.TXT") is False
-    assert b.last_error != cp.MicroSDExpError.OK
-
-
-def cp_token_latch():
-    # Poll twice: the second poll answers from the token and opens no frame.
-    cp.test_poll_op_is_single_consumer()
-    # A failed STATUS read leaves the op pending, so the next poll can still
-    # see it finish -- the other half of the same contract.
-    cp.test_poll_op_status_read_failure_keeps_op_pending()
-
-
-# ---- qwiic_Py --------------------------------------------------------------
-def _q(cls, method):
-    case = getattr(q, cls)(method)
-    getattr(case, method)()
-
-
-def q_failed_preread():
-    _q("TestCompletionBaseline", "test_done_before_aborts_on_status_failure")
-
-
-def q_prime_nack():
-    _q("TestReadCompletion", "test_open_read_prime_nack_is_not_success")
-
-
-def q_card_error():
-    _q("TestReadCompletion", "test_read_now_keeps_card_error")
-
-
-def q_retry():
-    _q("TestPinCacheOrder", "test_pin_mode_retries_after_nack")
-
-
-def q_decoy():
-    _q("TestQwiicContract", "test_begin_rejects_decoy")
-
-
-def q_absent():
-    dev, _bus = q.make_device()
-    assert dev.open_read("NO-SUCH.TXT") is False
-    assert dev.last_error != q.qwiic_sd_expansion_py.MicroSDExpError.OK
-
-
-def q_token_latch():
-    _q("TestAsyncStateConsistency", "test_poll_op_is_single_consumer")
-    _q("TestAsyncStateConsistency", "test_poll_op_status_read_failure_keeps_op_pending")
-
-
-# ---- MicroPython -----------------------------------------------------------
-def m_failed_preread():
-    m.test_status_preread_failure_aborts_instead_of_using_zero()
-
-
-def m_prime_nack():
-    bus = m._FakeBus(nack_cmds=[m.i2c_microsd.CMD_OPEN_READ])
-    sd = m.I2CmicroSD(bus)
-    assert sd.open_read("PRIME.TXT") is False
-
-
-def m_card_error():
-    # The barrier, pre-read, OPEN completion and result latch each read STATUS.
-    bus = m._FakeBus(status_seq=[
-        m._status_frame(op_done=0),
-        m._status_frame(op_done=1, state=m.i2c_microsd.ST_COMPLETE),
-        m._status_frame(op_done=1, state=m.i2c_microsd.ST_COMPLETE),
-        m._status_frame(op_done=2, state=m.i2c_microsd.ST_COMPLETE),
-        m._status_frame(op_done=2, state=m.i2c_microsd.ST_COMPLETE),
-    ])
-    sd = m.I2CmicroSD(bus)
-    assert sd.open_read("CARD.TXT") is True, sd.last_error
-    bus.nack_cmds = [m.CMD_READ]
-    assert sd.read(4) == b""
-    assert sd.last_error != m.MicroSDExpError.OK
-
-
-def m_retry():
-    m.test_pin_mode_retries_after_nack()
-
-
-def m_decoy():
-    m.test_begin_finds_module_after_nack_scan()
-
-
-def m_absent():
-    bus = m._FakeBus(status_seq=[m._status_frame(state=m.i2c_microsd.ST_ERROR)])
-    sd = m.I2CmicroSD(bus)
-    assert sd.open_read("NO-SUCH.TXT") is False
-    assert sd.last_error == m.MicroSDExpError.OPEN_FAIL
-
-
-def m_token_latch():
-    m.test_poll_op_is_single_consumer()
-    m.test_poll_op_status_read_failure_keeps_op_pending()
-
-
-def cp_pending_query():
-    cp.test_pending_async_refuses_legacy_queries()
-
-
-def q_pending_query():
-    _q("TestAsyncStateConsistency", "test_pending_async_refuses_legacy_queries")
-
-
-def m_pending_query():
-    m.test_pending_async_refuses_legacy_queries()
-
-
-def cp_positioning():
-    cp.test_seek_tell_open_read_write()
-
-
-def q_positioning():
-    _q("TestSeekTell", "test_seek_then_read_primes_once")
-    _q("TestSeekTell", "test_seek_refusals")
-
-
-def m_positioning():
-    m.test_seek_tell_offset_read_write_roundtrip()
-    m.test_seek_local_and_module_refusals()
-
-
-def cp_storage_mode():
-    cp.test_raw_mode_guard()
-
-
-def q_storage_mode():
-    _q("TestFileApi", "test_raw_mode_guard")
-
-
-def m_storage_mode():
-    m.test_raw_mode_guard()
-
-
-SCENARIOS = (
-    ("failed pre-read", cp_failed_preread, q_failed_preread, m_failed_preread),
-    ("prime NACK", cp_prime_nack, q_prime_nack, m_prime_nack),
-    ("card error mid-stream", cp_card_error, q_card_error, m_card_error),
-    ("NACK then retry", cp_retry, q_retry, m_retry),
-    ("decoy device", cp_decoy, q_decoy, m_decoy),
-    ("absent file", cp_absent, q_absent, m_absent),
-    ("async token latch", cp_token_latch, q_token_latch, m_token_latch),
-    ("pending query refusal", cp_pending_query, q_pending_query, m_pending_query),
-    ("positioning", cp_positioning, q_positioning, m_positioning),
-    ("storage-mode guard", cp_storage_mode, q_storage_mode, m_storage_mode),
+SCENARIOS = tuple(
+    (scenario_id, _cp_check(scenario_id), _q_check(scenario_id),
+     _m_check(scenario_id))
+    for scenario_id in SCENARIO_IDS
 )
 
+SUMMARY_COLUMNS = (
+    ("Arduino", None),
+    ("CircuitPython", "CircuitPython"),
+    ("Qwiic Python", "qwiic_Py"),
+    ("MicroPython", "MicroPython"),
+    ("ESP-IDF", None),
+    ("Zephyr", None),
+    ("ESPHome", None),
+)
+COMPILED_STATUS = "unsupported: no native mock suite (see 4.1)"
 
-def main():
-    print("Shared conformance matrix - three mock-driven Python ports")
-    print(f"{'scenario':<24}{'CircuitPython':<15}{'qwiic_Py':<11}{'MicroPython':<12}")
-    print("-" * 62)
+
+def _collect():
+    rows = []
     failures = []
     for name, *checks in SCENARIOS:
         cells = []
         for port, check in zip(PORTS, checks):
             try:
-                check()
+                with contextlib.redirect_stdout(io.StringIO()):
+                    check()
             except Exception:
-                cells.append("FAIL")
+                cells.append("fail")
                 failures.append((name, port, traceback.format_exc()))
             else:
-                cells.append("PASS")
-        print(f"{name:<24}{cells[0]:<15}{cells[1]:<11}{cells[2]:<12}")
+                cells.append("pass")
+        rows.append((name, cells))
+    return rows, failures
+
+
+def _print_default(rows, failures):
+    print("Shared conformance matrix - three mock-driven Python ports")
+    print(f"{'scenario':<24}{'CircuitPython':<15}{'qwiic_Py':<11}{'MicroPython':<12}")
     print("-" * 62)
-    print(f"{len(SCENARIOS) * len(PORTS)} mock-driven cells: "
-          f"{len(SCENARIOS) * len(PORTS) - len(failures)} passed, {len(failures)} failed")
+    for name, cells in rows:
+        print(f"{name:<24}{cells[0].upper():<15}{cells[1].upper():<11}{cells[2].upper():<12}")
+    print("-" * 62)
+    total = len(SCENARIOS) * len(PORTS)
+    print(f"{total} mock-driven cells: {total - len(failures)} passed, {len(failures)} failed")
     print("native suites (not mock-driven, not counted here): " + ", ".join(NATIVE))
+
+
+def _print_summary(rows):
+    header = "| Scenario | " + " | ".join(label for label, _ in SUMMARY_COLUMNS) + " |"
+    print(header)
+    print("|" + "---|" * (len(SUMMARY_COLUMNS) + 1))
+    for name, cells in rows:
+        by_port = dict(zip(PORTS, cells))
+        out = []
+        for _label, key in SUMMARY_COLUMNS:
+            out.append(by_port[key] if key is not None else COMPILED_STATUS)
+        print(f"| `{name}` | " + " | ".join(out) + " |")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="print the seven-port Markdown status matrix",
+    )
+    args = parser.parse_args(argv)
+    rows, failures = _collect()
+    if args.summary:
+        _print_summary(rows)
+    else:
+        _print_default(rows, failures)
     for name, port, detail in failures:
-        print(f"\nFAIL {name} / {port}\n{detail}")
+        print(f"\nFAIL {name} / {port}\n{detail}", file=sys.stderr)
     return 1 if failures else 0
 
 

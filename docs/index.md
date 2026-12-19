@@ -53,6 +53,9 @@ raw-block-mode
 bench
 ```
 
+Validation records: [hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
+and [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md).
+
 ```{toctree}
 :caption: Protocol
 :maxdepth: 2

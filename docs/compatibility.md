@@ -27,7 +27,8 @@ authority for firmware-dependent features.
 
 ESPHome exposes file and query helpers but no directory listing; use
 `file_exists()` per path instead of listing. "Hardware-tested" points to the
-validation records rather than claiming a test level here.
+[validation records](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md) rather than claiming
+a test level here.
 
 ## Baseline and optional capabilities
 

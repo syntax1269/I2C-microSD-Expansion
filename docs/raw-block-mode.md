@@ -138,6 +138,9 @@ direct `BLOCK_MODE`, `RAW_READ_SECTOR` and `RAW_WRITE_SECTOR` frames; always
 re-read `CAPABILITIES` byte 21 after a switch before issuing file or raw
 calls.
 
+The bench matrix for validating raw mode on physical hardware is in
+[the raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md).
+
 ## 8. Warnings
 
 - Raw block mode is destructive by design: it bypasses the filesystem and can

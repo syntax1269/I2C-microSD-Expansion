@@ -2252,5 +2252,133 @@ class TestCapabilityAndPathContract(unittest.TestCase):
         self.assertEqual(bus.microSDexp.transactions, before)
 
 
+class TestSharedScenarios(unittest.TestCase):
+    """Shared conformance scenarios mapped by tests/conformance/run.py."""
+
+    def _run(self, cls_name, method):
+        case = globals()[cls_name](method)
+        getattr(case, method)()
+
+    def test_scenario_status_failed_short(self):
+        """status-failed-short: a failed STATUS read aborts the operation and is not success."""
+        self._run("TestCompletionBaseline", "test_done_before_aborts_on_status_failure")
+
+    def test_scenario_nack_during_write(self):
+        """nack-during-write: a failed WRITE retries safely and commits a valid file."""
+        self._run("TestFileApi", "test_write_retries_after_nack")
+
+    def test_scenario_interrupted_append(self):
+        """interrupted-append: a failed append leaves the committed prefix and later retry succeeds."""
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_file("AP.TXT", b"abc"))
+        self.assertTrue(dev.open_append("AP.TXT"))
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_APPEND_FILE]
+        self.assertEqual(dev.write(b"def"), 0)
+        self.assertNotEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("AP.TXT"))
+        self.assertEqual(dev.read(16), b"abc")
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_append("AP.TXT"))
+        self.assertEqual(dev.write(b"def"), 3)
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("AP.TXT"))
+        self.assertEqual(dev.read(16), b"abcdef")
+        self.assertTrue(dev.close())
+
+    def test_scenario_repeated_close_sync(self):
+        """repeated-close-sync: sync and close are idempotent and preserve committed bytes."""
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("CS.TXT"))
+        self.assertEqual(dev.write(b"hi"), 2)
+        self.assertTrue(dev.sync())
+        self.assertTrue(dev.sync())
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.sync())
+        self.assertTrue(dev.open_read("CS.TXT"))
+        self.assertEqual(dev.read(8), b"hi")
+        self.assertTrue(dev.close())
+
+    def test_scenario_seek_eof_read(self):
+        """seek-eof-read: seek past EOF on a read handle is allowed and reads empty."""
+        self._run("TestSeekTell", "test_seek_tell_read_back")
+        self._run("TestSeekTell", "test_seek_past_eof_on_read_handle")
+
+    def test_scenario_mixed_read_write(self):
+        """mixed-read-write: read/write handle seeks, overwrites and preserves other bytes."""
+        self._run("TestSeekTell", "test_rdwr_read_then_reseek_after_eof")
+        self._run("TestSeekTell", "test_open_read_write_resume_clamp_and_other_path")
+
+    def test_scenario_capability_reserved(self):
+        """capability-reserved: truncated or reserved capability frames fail cleanly."""
+        self._run("TestCapabilityAndPathContract", "test_capability_malformed_and_reserved")
+
+    def test_scenario_reboot_pending(self):
+        """reboot-pending: reboot and abandoned async state clear pending work and caps."""
+        self._run("TestQwiicContract", "test_reboot_invalidates_capability_cache")
+        self._run("TestQwiicContract", "test_async_abandonment_recovers")
+
+    def test_scenario_mode_switch(self):
+        """mode-switch: storage-mode guard refuses file calls and same-mode switch is a no-op."""
+        self._run("TestBlockMode", "test_set_block_mode_noop_keeps_open_file")
+        self._run("TestFileApi", "test_raw_mode_guard")
+
+    def test_scenario_multiple_addresses(self):
+        """multiple-addresses: modules at other runtime addresses keep independent state."""
+        bus1 = mock_qwiic.MockI2CDriver(address=0x6E)
+        bus2 = mock_qwiic.MockI2CDriver(address=0x6C)
+        dev1 = QwiicSDExpansion(i2c_driver=bus1)
+        dev2 = QwiicSDExpansion(address=0x6C, i2c_driver=bus2)
+        self.assertTrue(dev1.begin())
+        self.assertTrue(dev2.begin())
+        self.assertEqual(dev1.address, 0x6E)
+        self.assertEqual(dev2.address, 0x6C)
+        self.assertTrue(dev1.write_file("ONE.TXT", b"one"))
+        self.assertTrue(dev2.write_file("TWO.TXT", b"two"))
+        self.assertTrue(dev1.open_read("ONE.TXT"))
+        self.assertEqual(dev1.read(8), b"one")
+        self.assertTrue(dev1.close())
+        self.assertTrue(dev2.open_read("TWO.TXT"))
+        self.assertEqual(dev2.read(8), b"two")
+        self.assertTrue(dev2.close())
+
+    def test_scenario_timeout_retry(self):
+        """timeout-retry: a wait timeout reports TIMEOUT and a later wait succeeds."""
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+
+        class _St:
+            state = qwiic_sd_expansion_py.MICROSDEXP_ST_COMPLETE
+
+            def __init__(self, done):
+                self.op_done = done
+                self.error = 0
+                self.result = 0
+
+        state = [_St(0)]
+        dev.read_status = lambda: state[0]
+        self.assertEqual(dev.wait_for_op_complete(0, timeout_ms=0), -1)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.TIMEOUT)
+        state[0] = _St(7)
+        self.assertEqual(dev.wait_for_op_complete(0, timeout_ms=50), 0)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
+
+    def test_scenario_malformed_stream(self):
+        """malformed-stream: a short stream frame fails with INVALID via the capability check."""
+        self._run("TestCapabilityAndPathContract", "test_capability_malformed_and_reserved")
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        bus.microSDexp._clock_read_len = 2
+        self.assertIsNone(dev.read_clock())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+
+    def test_scenario_unexpected_bus_response(self):
+        """unexpected-bus-response: a wrong-answer device is rejected and not adopted."""
+        self._run("TestQwiicContract", "test_begin_rejects_decoy")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,61 @@ their fallback rules) are defined in
 The [compatibility matrix](../docs/compatibility.md) lists the public feature
 surface of all seven ports.
 
+## Validation levels and minimum suites
+
+Validation has three distinct levels. A result at one level never implies a
+result at another:
+
+| Port | Unit/mock suite | Static/build check | Integration/hardware |
+|---|---|---|---|
+| Arduino | None (compile only) | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
+| CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
+| Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
+| MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
+| ESP-IDF | None (tracked gap: host-side error tests in the ESP-IDF port plan) | `idf.py build` basic example | Manual bench |
+| Zephyr | None (tracked gap: native tests in the Zephyr port plan) | `west build` quickstart | Manual bench |
+| ESPHome | None | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
+
+Minimum required suite for every change: the port's compile/build check must
+pass; for the three Python ports the mock suite must also pass. A change that
+touches storage, metadata or recovery also requires the hardware checks below
+with a record in [validation/HARDWARE-TEST-LOG.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md);
+hardware-dependent steps stay open until they are executed. Host-side error
+tests added by the ESP-IDF or Zephyr port plans count as unit tests and update
+this table.
+
+A `pass` in the shared summary means the mock cell ran and passed. Compiled
+ports never receive `pass` from a build: a build check is `build-only`, and a
+scenario with no native mock suite is
+`unsupported: no native mock suite (see 4.1)`.
+
+## Shared conformance scenarios
+
+The shared runner drives these thirteen scenarios in each of the three
+mock-driven Python ports. Each scenario has an owning test with the same ID in
+its docstring and name; the runner maps the port columns to those tests.
+
+| Scenario | Expected behaviour | CircuitPython | Qwiic Python | MicroPython |
+|---|---|---|---|---|
+| `status-failed-short` | A failed STATUS read aborts the operation or leaves it pending; it is never treated as success. | `test_scenario_status_failed_short` | `TestSharedScenarios.test_scenario_status_failed_short` | `test_scenario_status_failed_short` |
+| `nack-during-write` | A NACKed WRITE fails safely or retries; a later retry commits valid bytes and length. | `test_scenario_nack_during_write` | `TestSharedScenarios.test_scenario_nack_during_write` | `test_scenario_nack_during_write` |
+| `interrupted-append` | A failed append reports an error, leaves the committed prefix readable and lets a retry succeed. | `test_scenario_interrupted_append` | `TestSharedScenarios.test_scenario_interrupted_append` | `test_scenario_interrupted_append` |
+| `repeated-close-sync` | Repeated sync and close calls are idempotent and keep the committed bytes intact. | `test_scenario_repeated_close_sync` | `TestSharedScenarios.test_scenario_repeated_close_sync` | `test_scenario_repeated_close_sync` |
+| `seek-eof-read` | Seek past EOF on a read handle is allowed; the next read returns empty with OK. | `test_scenario_seek_eof_read` | `TestSharedScenarios.test_scenario_seek_eof_read` | `test_scenario_seek_eof_read` |
+| `mixed-read-write` | A read/write handle seeks, overwrites the selected range and preserves all other bytes. | `test_scenario_mixed_read_write` | `TestSharedScenarios.test_scenario_mixed_read_write` | `test_scenario_mixed_read_write` |
+| `capability-reserved` | Truncated or reserved capability frames fail cleanly; reserved bits never enable features. | `test_scenario_capability_reserved` | `TestSharedScenarios.test_scenario_capability_reserved` | `test_scenario_capability_reserved` |
+| `reboot-pending` | Reboot or abandonment clears pending work and invalidates cached capabilities. | `test_scenario_reboot_pending` | `TestSharedScenarios.test_scenario_reboot_pending` | `test_scenario_reboot_pending` |
+| `mode-switch` | Cached raw mode refuses file calls locally; a same-mode switch is a no-op that keeps the handle. | `test_scenario_mode_switch` | `TestSharedScenarios.test_scenario_mode_switch` | `test_scenario_mode_switch` |
+| `multiple-addresses` | Modules at other runtime addresses keep independent state, handles and files. | `test_scenario_multiple_addresses` | `TestSharedScenarios.test_scenario_multiple_addresses` | `test_scenario_multiple_addresses` |
+| `timeout-retry` | A wait timeout reports TIMEOUT; a later wait against advancing completion succeeds. | `test_scenario_timeout_retry` | `TestSharedScenarios.test_scenario_timeout_retry` | `test_scenario_timeout_retry` |
+| `malformed-stream` | A short stream frame fails with INVALID and discards the partial data. | `test_scenario_malformed_stream` | `TestSharedScenarios.test_scenario_malformed_stream` | `test_scenario_malformed_stream` |
+| `unexpected-bus-response` | A wrong-answer device is rejected and never adopted as the module. | `test_scenario_unexpected_bus_response` | `TestSharedScenarios.test_scenario_unexpected_bus_response` | `test_scenario_unexpected_bus_response` |
+
+The runner counts 39 mock-driven cells (13 scenarios times 3 ports). Compiled
+ports appear in the summary as
+`unsupported: no native mock suite (see 4.1)` and are never counted as mock
+passes.
+
 ## Required behaviour
 
 | Area | Requirement |
@@ -36,7 +91,7 @@ surface of all seven ports.
 | Errors | Map module error codes to the port's public error type; no silent success on a short frame |
 | Timeouts | Scale with the bus clock, never below the base; `FORMAT` uses its own budget |
 
-## Port validation table
+## Port validation commands and what they prove
 
 | Port | Directory | Native validation command | What it proves |
 |---|---|---|---|
@@ -48,10 +103,26 @@ surface of all seven ports.
 | Zephyr | `ports/Zephyr` | `west build -p always -b <board> ports/Zephyr/samples/quickstart -- -DZEPHYR_EXTRA_MODULES=$PWD/ports/Zephyr` | Compile/build check only; no host mock suite. |
 | ESPHome | `ports/ESPHome` | `cd ports/ESPHome && esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Schema/config validity and compile only; does not prove runtime storage behaviour. |
 
+### Not covered by automated checks
+
+- **Arduino:** no host-side behavioural suite. Runtime timing, close/sync ordering,
+  two-instance isolation, shared-bus clock ownership and non-reentrancy need a
+  board and the module.
+- **ESP-IDF:** no host-side behavioural suite. Only the basic example compiles;
+  error mapping, timeouts and storage recovery need a board and the module.
+- **Zephyr:** no native test suite yet. Only the quickstart sample builds;
+  error paths, recovery and timing need a board and the module.
+- **ESPHome:** schema and compile checks only. Discovery, capability handling,
+  entity updates, disconnect/reconnect and storage operations need a board and
+  the module.
+- **All ports:** the mock suites do not prove physical bus timing, card media
+  behaviour, power loss or the electrical limits of the module.
+
 ## Hardware checks
 
 The host-side suites use a mock module. For a change that touches storage,
-metadata or recovery, run these checks on a real module and card:
+metadata or recovery, run these checks on a real module and card and record
+the result in [validation/HARDWARE-TEST-LOG.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md):
 
 - 64 KB write/read round trip with CRC verification.
 - Seek/tell round trip: write a file, reopen, seek to a known offset, read

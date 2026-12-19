@@ -2021,6 +2021,162 @@ def test_pending_async_refuses_legacy_queries():
     print("test_pending_async_refuses_legacy_queries PASS")
 
 
+# ---- Shared conformance scenarios (tests/conformance/run.py) --------------
+
+def test_scenario_status_failed_short():
+    """status-failed-short: a failed STATUS read aborts the operation and is not success."""
+    test_done_before_aborts_on_status_failure()
+    test_poll_op_status_read_failure_keeps_op_pending()
+
+
+def test_scenario_nack_during_write():
+    """nack-during-write: a failed WRITE reports an error and a retry commits cleanly."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.open_write("NACK.TXT")
+    dev = b._device
+    dev.nack_cmds = [protocol.MICROSDEXP_CMD_WRITE]
+    dev._state = protocol.MICROSDEXP_ST_ERROR
+    dev._error = protocol.MICROSDEXP_ERR_CARD
+    assert b.write(b"abc") == 0
+    assert b.last_error == MicroSDExpError.CARD_ERR
+    assert not b.file_open
+    dev._state = protocol.MICROSDEXP_ST_COMPLETE
+    dev._error = protocol.MICROSDEXP_ERR_NONE
+    assert b.write_file("NACK.TXT", b"retry")
+    assert b.open_read("NACK.TXT")
+    assert b.read(16) == b"retry"
+    assert b.close()
+
+
+def test_scenario_interrupted_append():
+    """interrupted-append: a failed append leaves the committed prefix and later retry succeeds."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.write_file("AP.TXT", b"abc")
+    assert b.open_append("AP.TXT")
+    b._device.nack_cmds = [protocol.MICROSDEXP_CMD_APPEND_FILE]
+    assert b.write(b"def") == 0
+    assert b.last_error != MicroSDExpError.OK
+    assert b.close()
+    assert b.open_read("AP.TXT")
+    assert b.read(16) == b"abc"
+    assert b.close()
+    assert b.open_append("AP.TXT")
+    assert b.write(b"def") == 3
+    assert b.close()
+    assert b.open_read("AP.TXT")
+    assert b.read(16) == b"abcdef"
+    assert b.close()
+
+
+def test_scenario_repeated_close_sync():
+    """repeated-close-sync: sync and close are idempotent and preserve committed bytes."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.open_write("CS.TXT")
+    assert b.write(b"hi") == 2
+    assert b.sync()
+    assert b.sync()
+    assert b.close()
+    assert b.close()
+    assert b.sync()
+    assert b.open_read("CS.TXT")
+    assert b.read(8) == b"hi"
+    assert b.close()
+
+
+def test_scenario_seek_eof_read():
+    """seek-eof-read: seek past EOF on a read handle is allowed and reads empty."""
+    test_seek_tell_open_read_write()
+    test_read_eof()
+
+
+def test_scenario_mixed_read_write():
+    """mixed-read-write: read/write handle seeks, overwrites and preserves other bytes."""
+    test_seek_tell_open_read_write()
+
+
+def test_scenario_capability_reserved():
+    """capability-reserved: truncated or reserved capability frames fail cleanly."""
+    test_capability_malformed_and_reserved()
+
+
+def test_scenario_reboot_pending():
+    """reboot-pending: reboot and abandoned async state clear pending work and caps."""
+    test_async_abandonment_recovers()
+    test_reboot_invalidates_capability_cache()
+
+
+def test_scenario_mode_switch():
+    """mode-switch: storage-mode guard refuses file calls and same-mode switch is a no-op."""
+    test_raw_mode_guard()
+    test_set_block_mode_noop_keeps_open_file()
+
+
+def test_scenario_multiple_addresses():
+    """multiple-addresses: modules at other runtime addresses keep independent state."""
+    d1 = MockI2CDevice(0x6E)
+    d2 = MockI2CDevice(0x6C)
+    b1 = I2CmicroSD(d1, scl_hz=400000)
+    b2 = I2CmicroSD(d2, scl_hz=400000)
+    assert b1.begin()
+    assert b2.begin()
+    assert d1.device_address == 0x6E
+    assert d2.device_address == 0x6C
+    assert b1.write_file("ONE.TXT", b"one")
+    assert b2.write_file("TWO.TXT", b"two")
+    assert b1.open_read("ONE.TXT")
+    assert b1.read(8) == b"one"
+    assert b1.close()
+    assert b2.open_read("TWO.TXT")
+    assert b2.read(8) == b"two"
+    assert b2.close()
+
+
+def test_scenario_timeout_retry():
+    """timeout-retry: a wait timeout reports TIMEOUT and a later wait succeeds."""
+    b = make_microSDexp()
+    assert b.begin()
+
+    class _St:
+        def __init__(self, done):
+            self.op_done = done
+            self.state = protocol.MICROSDEXP_ST_COMPLETE
+            self.error = 0
+            self.result = 0
+
+    state = [_St(0)]
+    b.read_status = lambda: state[0]
+    assert b.wait_for_op_complete(0, timeout_ms=1, scale=False) == -1
+    assert b.last_error == MicroSDExpError.TIMEOUT
+    state[0] = _St(7)
+    assert b.wait_for_op_complete(0, timeout_ms=50, scale=False) == 0
+    assert b.last_error == MicroSDExpError.OK
+
+
+def test_scenario_malformed_stream():
+    """malformed-stream: a short stream frame fails with INVALID and sends nothing else."""
+    test_capability_malformed_and_reserved()
+    b = make_microSDexp()
+    assert b.begin()
+    orig = b._write_then_read
+
+    def short_clock(payload, n, out):
+        if payload[0] == protocol.MICROSDEXP_CMD_CLOCK:
+            return 0
+        return orig(payload, n, out)
+
+    b._write_then_read = short_clock
+    assert b.read_clock() is None
+    assert b.last_error == MicroSDExpError.INVALID
+
+
+def test_scenario_unexpected_bus_response():
+    """unexpected-bus-response: a wrong-answer device is rejected and not adopted."""
+    test_begin_rejects_decoy()
+
+
 if __name__ == "__main__":
     test_begin()
     test_roundtrip_64k()
@@ -2083,6 +2239,19 @@ if __name__ == "__main__":
     test_blockdev()
     test_pending_async_refuses_legacy_queries()
     test_capability_missing_frame_baseline()
+    test_scenario_status_failed_short()
+    test_scenario_nack_during_write()
+    test_scenario_interrupted_append()
+    test_scenario_repeated_close_sync()
+    test_scenario_seek_eof_read()
+    test_scenario_mixed_read_write()
+    test_scenario_capability_reserved()
+    test_scenario_reboot_pending()
+    test_scenario_mode_switch()
+    test_scenario_multiple_addresses()
+    test_scenario_timeout_retry()
+    test_scenario_malformed_stream()
+    test_scenario_unexpected_bus_response()
     print("ALL PASS")
 
 
