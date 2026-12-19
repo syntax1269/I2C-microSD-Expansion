@@ -8,8 +8,6 @@
 # discover it. It is not authored, published or endorsed by SparkFun
 # Electronics.
 #
-# More information on qwiic is at https://www.sparkfun.com/qwiic
-#
 #==================================================================================
 # Copyright (c) 2026 I2C microSD Expansion contributors
 #
@@ -51,7 +49,7 @@ setup(
     # Versions should comply with PEP440.  For a discussion on single-sourcing
     # the version across setup.py and the project code, see
     # http://packaging.python.org/en/latest/tutorial.html#version
-    version='1.0.30',
+    version='1.0.31',
 
     description='Qwiic Python driver for the I2C microSD Expansion module',
     long_description_content_type='text/markdown',
@@ -81,11 +79,8 @@ setup(
 
     # See https://pypi.python.org/pypi?%3Aaction=list_classifiers
     classifiers=[
-        # How mature is this project? Common values are
-        #   3 - Alpha
-        #   4 - Beta
-        #   5 - Production/Stable
-        'Development Status :: 5 - Production/Stable',
+        # Independent driver packaging: Beta, not a vendor-vetted stable claim.
+        'Development Status :: 4 - Beta',
 
         # Indicate who your project is intended for
         'Intended Audience :: Developers',

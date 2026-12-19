@@ -4,11 +4,12 @@ A port is conformant when it implements the behaviour in
 [`Protocol-Reference.md`](Protocol-Reference.md) and its own suite covers the
 requirements below. The tests are language-native; the requirements are shared.
 The shared mock runner (`tests/conformance/run.py`) indexes the shared mock
-scenarios across CircuitPython, Qwiic Python and MicroPython. Mock tests,
-compile checks and hardware checks are separate validation levels: the port
-table below classifies what each entry point proves, and the validation records
-list what was actually run. Compiled ports without a host mock are built by
-their native toolchain checks; they are never counted as mock passes.
+scenarios across CircuitPython, Qwiic Python and MicroPython. Mock tests, host
+stub tests, compile checks and hardware checks are separate validation levels:
+the port table below classifies what each entry point proves, and the
+validation records list what was actually run. Compiled ports with host stub
+tests report only the scenarios those tests cover; native builds and stub tests
+are never counted as mock passes.
 
 The mandatory baseline requirements and the optional capability bits (with
 their fallback rules) are defined in
@@ -27,22 +28,27 @@ result at another:
 | CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
-| ESP-IDF | None (tracked gap: host-side error tests in the ESP-IDF port plan) | `idf.py build` basic example | Manual bench |
-| Zephyr | None (tracked gap: native tests in the Zephyr port plan) | `west build` quickstart | Manual bench |
+| ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 8 tests): transport error/timeout mapping, failed and malformed frame handling, recovery, two-instance independence, capability gates | `idf.py build` basic example | Manual bench |
+| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 8 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates | `west build` quickstart | Manual bench |
 | ESPHome | None | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
 
 Minimum required suite for every change: the port's compile/build check must
 pass; for the three Python ports the mock suite must also pass. A change that
 touches storage, metadata or recovery also requires the hardware checks below
 with a record in [validation/HARDWARE-TEST-LOG.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md);
-hardware-dependent steps stay open until they are executed. Host-side error
-tests added by the ESP-IDF or Zephyr port plans count as unit tests and update
-this table.
+hardware-dependent steps stay open until they are executed. The ESP-IDF and
+Zephyr host stub tests count as unit tests and are listed in this table.
 
 A `pass` in the shared summary means the mock cell ran and passed. Compiled
 ports never receive `pass` from a build: a build check is `build-only`, and a
 scenario with no native mock suite is
-`unsupported: no native mock suite (see 4.1)`.
+`unsupported: no native mock suite (see 4.1)`. A compiled-port cell proven by
+a port's host stub tests is shown as
+`unit-pass: host stub tests (not mock)`; it is not counted as a mock pass.
+The current host stub coverage is:
+
+- **ESP-IDF:** `status-failed-short`, `capability-reserved`, `multiple-addresses`.
+- **Zephyr:** `status-failed-short`, `capability-reserved`, `multiple-addresses`, `timeout-retry`.
 
 ## Shared conformance scenarios
 
@@ -99,8 +105,8 @@ passes.
 | CircuitPython | `ports/CircuitPython` | `cd ports/CircuitPython && python tests/test_local.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
-| ESP-IDF | `ports/ESP-IDF` | `cd ports/ESP-IDF/examples/basic && idf.py set-target esp32 && idf.py build` | Compile/build check only; no host mock suite. |
-| Zephyr | `ports/Zephyr` | `west build -p always -b <board> ports/Zephyr/samples/quickstart -- -DZEPHYR_EXTRA_MODULES=$PWD/ports/Zephyr` | Compile/build check only; no host mock suite. |
+| ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_MicroSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (8 cases) for transport errors, frames, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
+| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (8 cases) for transport errors, frames, polling, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
 | ESPHome | `ports/ESPHome` | `cd ports/ESPHome && esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Schema/config validity and compile only; does not prove runtime storage behaviour. |
 
 ### Not covered by automated checks
@@ -108,10 +114,14 @@ passes.
 - **Arduino:** no host-side behavioural suite. Runtime timing, close/sync ordering,
   two-instance isolation, shared-bus clock ownership and non-reentrancy need a
   board and the module.
-- **ESP-IDF:** no host-side behavioural suite. Only the basic example compiles;
-  error mapping, timeouts and storage recovery need a board and the module.
-- **Zephyr:** no native test suite yet. Only the quickstart sample builds;
-  error paths, recovery and timing need a board and the module.
+- **ESP-IDF:** host stub tests cover transport error mapping, failed STATUS and
+  malformed capability frames, recovery, two-instance state and local
+  capability gates. There is no full mock suite; storage operations, timing and
+  card recovery need a board and the module.
+- **Zephyr:** host stub tests cover transport error mapping, malformed frames,
+  STATUS-poll timeout and retry, recovery, two-instance state and local
+  capability gates. There is no full mock suite; storage operations, timing and
+  card recovery need a board and the module.
 - **ESPHome:** schema and compile checks only. Discovery, capability handling,
   entity updates, disconnect/reconnect and storage operations need a board and
   the module.

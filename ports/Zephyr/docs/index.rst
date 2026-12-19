@@ -45,7 +45,9 @@ allocation, no global state and no C++ requirement.
 Requirements
 ------------
 
-* Zephyr 3.7 LTS or newer, with the matching Zephyr SDK.
+* Zephyr 3.7 LTS or newer, with the matching Zephyr SDK. ``samples/quickstart``
+  is build-checked for ``nucleo_f103rb`` and
+  ``esp32s3_devkitc/esp32s3/procpu``.
 * A board with an I²C controller (``CONFIG_I2C=y``).
 * An I²C microSD Expansion module with a microSD card. FAT16, FAT32 and exFAT
   are supported, and an unformatted or unknown card can be formatted in place.
@@ -68,6 +70,20 @@ library target:
 
    target_include_directories(app PRIVATE ${MICROSDEXP_INCLUDE_DIR})
    target_link_libraries(app PRIVATE microsdexp)
+
+Version and verification
+------------------------
+
+``ports.json`` at the repository root is the authoritative release version for
+this port. ``zephyr/module.yml`` identifies the module but has no version
+field; ``docs/conf.py`` and ``CHANGELOG.md`` mirror the ``ports.json`` number.
+
+The driver is C11 standard plain C with no C++ dependency and no writable global state:
+all state lives in the caller-owned ``struct microsdexp_dev``. Host-side error
+tests (``tests/host/test_microsdexp_errors.c``, 8 tests) compile the real
+driver as C against stub Zephyr headers; see ``tests/host/README.md`` for the
+command and what they prove. They do not replace a ``west build`` or a bench
+run with a module.
 
 Design notes
 ------------

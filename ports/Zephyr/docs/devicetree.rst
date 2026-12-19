@@ -50,9 +50,11 @@ Overlay example
   it. The ``label`` string property is deprecated in Zephyr, so these
   examples do not use it.
 
-Each sample ships a ``boards/nucleo_f103rb.overlay`` demonstrating this wiring.
-For another board, copy that file to ``boards/<your-board>.overlay`` in the
-sample or application directory and change the bus label.
+Each sample ships a ``boards/nucleo_f103rb.overlay`` demonstrating this wiring;
+``quickstart`` is build-checked for ``nucleo_f103rb`` and
+``esp32s3_devkitc/esp32s3/procpu``. For another board, copy that file to
+``boards/<your-board>.overlay`` in the sample or application directory and
+change the bus label.
 
 Initialisation
 --------------

@@ -88,13 +88,26 @@ Full pinout and board notes: [docs/wiring.md](https://github.com/syntax1269/I2C_
 
 ## Install
 
-Copy the driver to the board's filesystem:
+`ports.json` in the umbrella repository is the authoritative release manifest.
+`setup.py`, `i2c_microsd.py` (`__version__`), `docs/conf.py` and `CHANGELOG.md`
+mirror it and are checked by `scripts/validate_versions.py`.
+
+The primary install path for a MicroPython board is the single driver file.
+Copy only `i2c_microsd.py` to the board's filesystem:
 
 ```sh
 mpremote connect <PORT> fs cp i2c_microsd.py :i2c_microsd.py
 ```
 
-Or add the repository to your `mip`/`manifest.py` dependencies.
+It has no dependency on any other file in this repository. For a host-side
+Python environment or to build the docs, install the package from the port
+directory:
+
+```sh
+pip install .
+```
+
+Optionally add the repository to your `mip`/`manifest.py` dependencies.
 
 Verify it landed:
 
@@ -438,13 +451,21 @@ mpremote connect <PORT> run examples/ex0_quickstart.py
 ## Tests
 
 The driver's pure-Python logic is covered by host-side tests that need no
-hardware:
+hardware. From `ports/MicroPython` run:
 
 ```sh
-python -m pytest tests
+PYTHONPATH=. python tests/test_driver.py
+PYTHONPATH=. python -m unittest tests/test_single_file_install.py -v
 ```
 
-The suite stubs `machine` and `time`, so it runs on desktop CPython.
+The driver suite stubs `machine` and `time`, so it runs on desktop CPython.
+It covers capability fallback and raw-mode guards, timeout scaling and retry,
+status and recovery paths, file positioning, append and one-shot helpers, the
+VFS facade, raw block-device access, pins and bit-bang commands. The
+single-file test copies only `i2c_microsd.py` into a clean temporary directory,
+imports it in a subprocess with a minimal `machine` stub and checks the
+version and public entry points. The shared scenario names are mapped by
+`tests/conformance/run.py`; see `protocol/conformance.md`.
 
 ---
 

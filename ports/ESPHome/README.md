@@ -66,8 +66,9 @@ publish workflow, not by a bench run.
 
 ## Requirements
 
-* ESPHome **2026.11 or newer** (the component is built and validated against
-  2026.11.3), on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
+* ESPHome **2026.12.1** (the tested release; `esphome config` validates every
+example and the test configs for ESP8266, ESP32 and ESP32-C3), on an ESP32,
+  ESP32-S3, ESP32-C3 or ESP8266.
 * An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
   (the module can format a card in place).
 * SDA, SCL, GND and power. SDA/SCL pass through an on-module level translator
@@ -76,6 +77,13 @@ publish workflow, not by a bench run.
   module fits 3.3 kΩ pull-ups.
 * Expansion pins are direct 3.3 V MCU pins and are not 5 V tolerant; the
   absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V).
+
+## Version source
+
+`ports.json` in the umbrella repository is the authoritative release manifest.
+This external component has no manifest version field; `docs/conf.py` and
+`CHANGELOG.md` mirror the manifest version and are checked by
+`scripts/validate_versions.py`. The tested ESPHome release is `2026.12.1`.
 
 ## Wiring
 

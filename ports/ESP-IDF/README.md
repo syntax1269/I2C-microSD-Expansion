@@ -10,8 +10,8 @@ FAT/exFAT stack or a level shifter in your application.
 This component is the native ESP-IDF host library for the
 [I²C microSD Expansion](https://github.com/syntax1269/I2C-microSD-Expansion)
 module. It talks to the module
-through `driver/i2c_master.h`, needs **ESP-IDF 5.2 or newer**, and has no
-Arduino framework dependency. The same API family is available for
+through `driver/i2c_master.h`, needs **ESP-IDF 5.2 or newer** (tested on
+ESP-IDF 5.4.5), and has no Arduino framework dependency. The same API family is available for
 [Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino),
 [CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython),
 [MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) and
@@ -61,8 +61,8 @@ or the bus (the HTTP examples rely on the server task serializing handlers).
 
 ## Requirements
 
-* **ESP-IDF 5.2 or newer**, C++17, and an ESP32, ESP32-S3, ESP32-C3 or other
-  ESP32-family target.
+* **ESP-IDF 5.2 or newer** (tested on ESP-IDF 5.4.5), C++17, and an ESP32,
+  ESP32-S3, ESP32-C3 or other ESP32-family target.
 * An **I²C microSD Expansion module** with a microSD card — FAT16, FAT32 or
   exFAT, or a card the module can format in place (no PC required).
 * Two signal wires plus power. No external level shifter, no external pull-ups.
@@ -443,11 +443,26 @@ More detail in the [wiki](wiki/Home.md), especially
 
 This port has no raw-sector API. When the cached capability frame reports raw block mode (`storage_mode == 1`), file, directory, query, format and positioning calls are refused locally with `MICROSDEXP_WRONG_MODE` (`11`) before bus traffic. See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode contract and warnings.
 
+## Version and verification
+
+`ports.json` at the repository root is the authoritative release version for
+this port. `i2c_microsd_expansion/idf_component.yml` is the package and
+registry manifest synchronized with it by `scripts/validate_versions.py`;
+`docs/conf.py` and `CHANGELOG.md` mirror the same number.
+
+Declared minimum: ESP-IDF 5.2, the first release with the `driver/i2c_master.h`
+API used here. Tested version: ESP-IDF 5.4.5. Host-side error-path tests
+(`tests/host/test_transaction_errors.cpp`, 8 tests) run with a host C++17
+compiler against stub headers; see [tests/host/README.md](tests/host/README.md)
+for the command and what they prove. They do not replace an ESP-IDF build or a
+bench run with a module.
+
 ## Documentation
 
 * API reference and build notes: [docs/index.rst](docs/index.rst) —
   published at <https://i2c-microsd-expansion-esp-idf.readthedocs.io/>
 * Ready-to-run projects: [examples/](examples/)
+* Host tests: [tests/host/README.md](tests/host/README.md)
 * Deeper technical notes: [wiki/Home.md](wiki/Home.md)
 
 Build the docs locally with:

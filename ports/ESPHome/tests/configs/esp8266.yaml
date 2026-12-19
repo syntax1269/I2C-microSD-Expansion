@@ -1,0 +1,32 @@
+# Config-validation fixture: ESP8266 target, non-default bus pins, fixed address.
+esphome:
+  name: microsd-esp8266-test
+
+esp8266:
+  board: d1_mini
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO4
+  scl: GPIO5
+  frequency: 100kHz
+  scan: false
+
+i2c_microsd_expansion:
+  id: microsd
+  address: 0x6C
+  update_interval: 60s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_free_space
+    name: "Test free space"

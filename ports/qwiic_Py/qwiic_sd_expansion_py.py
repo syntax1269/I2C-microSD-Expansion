@@ -10,7 +10,6 @@
 # sparkfun_qwiic_i2c transport and follows the Qwiic driver conventions.
 # It is not authored, published or endorsed by SparkFun Electronics.
 #
-# More information on Qwiic is at https://www.sparkfun.com/qwiic
 #===============================================================================
 # Copyright (c) 2026 I2C microSD Expansion contributors
 #
@@ -53,11 +52,8 @@ This package plugs into the Qwiic Python ecosystem (`Qwiic_Py
 <https://github.com/sparkfun/Qwiic_Py>`_) through the ``sparkfun_qwiic_i2c``
 transport, and can be used with or without the ``qwiic`` package.
 
-New to Qwiic? Take a look at the Qwiic ecosystem
-<https://www.sparkfun.com/qwiic>
-
-This is an independent driver: not authored, published or endorsed by SparkFun
-Electronics.
+Qwiic is SparkFun's connector and driver ecosystem; this is an independent
+driver, not authored, published or endorsed by SparkFun Electronics.
 
 Uses protocol revision 2 for the file API, pin/bit-bang and buffered-frame
 NeoPixel output. ``version()`` reports what the
@@ -73,7 +69,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.30"
+__version__ = "1.0.31"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed

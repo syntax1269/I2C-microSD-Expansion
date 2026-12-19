@@ -17,8 +17,10 @@ west build -p always -b <board> samples/quickstart \
 west flash
 ```
 
-Copy a file from `boards/` to `boards/<your-board>.overlay` and change the bus
-label if your board does not use the one in the sample overlay.
+This sample is build-checked for `nucleo_f103rb` and
+`esp32s3_devkitc/esp32s3/procpu`. Copy a file from `boards/` to
+`boards/<your-board>.overlay` and change the bus label if your board does not
+use the one in the sample overlay.
 
 ## What you will see
 

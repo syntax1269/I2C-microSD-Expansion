@@ -1,0 +1,34 @@
+# Config-validation fixture: ESP32-C3 target, non-default bus pins, fixed address.
+esphome:
+  name: microsd-esp32c3-test
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO8
+  scl: GPIO9
+  frequency: 400kHz
+  scan: false
+
+i2c_microsd_expansion:
+  id: microsd
+  address: 0x6D
+  update_interval: 60s
+
+binary_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: card_present
+    name: "Test card present"

@@ -2,6 +2,17 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.31] - 2026-12-19
+
+### Changed
+
+- **Package metadata is project-owned.** Author and maintainer are
+  `syntax1269 <syntax1269@users.noreply.github.com>`, the development-status
+  classifier is `4 - Beta`, repository URLs point to the Qwiic driver
+  repository and the umbrella project, and vendor template URLs/support
+  addresses were removed. The README and headers state that this is an
+  independent driver, not authored, published or endorsed by SparkFun.
+
 ## [1.0.30] - 2026-12-19
 
 ### Changed
@@ -402,9 +413,8 @@ All notable changes to the Qwiic Python driver are documented here.
 ### Changed
 
 - **The package metadata no longer claims SparkFun authorship.** Author and
-  maintainer are now `syntax1269 <syntax1269@gmail.com>`; the previous
-  `info@sparkfun.com` contact came from SparkFun's own driver template, not from
-  this project.
+  maintainer are now `syntax1269 <syntax1269@gmail.com>`; the previous vendor
+  support contact came from SparkFun's driver template, not from this project.
 - **Distribution name is `qwiic_sd_expansion_py`** (was
   `sparkfun_qwiic_sd_expansion_py`). The module that is imported was already
   `qwiic_sd_expansion_py`, so no code changes: imports, examples and the Qwiic

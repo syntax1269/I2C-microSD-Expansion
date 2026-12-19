@@ -6,9 +6,9 @@
 
 import datetime
 
-extensions = ["sphinxcontrib.jquery"]
+extensions = ["sphinxcontrib.jquery", "myst_parser"]
 
-source_suffix = {".rst": "restructuredtext"}
+source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 master_doc = "index"
 
 project = "I2C microSD Expansion Arduino Library"
@@ -24,7 +24,7 @@ version = "0.1.73"
 release = "0.1.73"
 
 language = "en"
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", ".env", "CODE_OF_CONDUCT.md"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", ".env", "CODE_OF_CONDUCT.md", "protocol.md", "wiring.md"]
 pygments_style = "sphinx"
 todo_include_todos = False
 

@@ -12,6 +12,7 @@ The suite drives the real driver against an in-memory module
 Qwiic discovery metadata and the file/pin APIs.
 """
 
+import os
 import random
 import unittest
 from unittest import mock
@@ -54,6 +55,22 @@ class _DecoyDriver(mock_qwiic.MockI2CDriver):
 
 
 class TestQwiicContract(unittest.TestCase):
+    def test_package_metadata_is_project_owned(self):
+        """setup.py names this project, uses Beta status and has no vendor contact."""
+        setup_path = os.path.join(os.path.dirname(__file__), "..", "setup.py")
+        with open(setup_path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("author='syntax1269'", text)
+        self.assertIn("author_email='syntax1269@users.noreply.github.com'", text)
+        self.assertIn("'Development Status :: 4 - Beta'", text)
+        self.assertNotIn("Development Status :: 5 - Production/Stable", text)
+        self.assertIn("https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py", text)
+        self.assertIn("https://github.com/syntax1269/I2C-microSD-Expansion", text)
+        self.assertNotIn("sparkfun" + ".com", text.lower())
+        self.assertNotIn("info@" + "sparkfun", text.lower())
+        self.assertNotIn("don" + "ate", text.lower())
+        self.assertNotIn("don" + "ation", text.lower())
+
     def test_discovery_metadata(self):
         dev = QwiicSDExpansion
         self.assertEqual(dev.device_name, "I2C microSD Expansion")

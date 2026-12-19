@@ -77,6 +77,7 @@ Design notes
     :maxdepth: 3
 
     api
+    verification
 
 .. toctree::
     :caption: Examples

@@ -54,11 +54,26 @@ class SummaryContract(unittest.TestCase):
             for port, status in zip(PORT_COLUMNS, cells[1:]):
                 if port in ("CircuitPython", "Qwiic Python", "MicroPython"):
                     self.assertEqual(status, "pass", (sid, port))
+                elif sid in run.HOST_UNIT_COVERAGE.get(port, set()):
+                    self.assertEqual(status, run.HOST_UNIT_STATUS, (sid, port))
                 else:
                     self.assertTrue(
                         status.startswith("unsupported: "), (sid, port, status))
                     self.assertNotEqual(status, "pass")
                     self.assertNotEqual(status, "build-only")
+
+    def test_host_unit_coverage_is_explicit_and_non_mock(self):
+        self.assertTrue(run.HOST_UNIT_STATUS.startswith("unit-pass: "))
+        self.assertIn("not mock", run.HOST_UNIT_STATUS)
+        for port, covered in run.HOST_UNIT_COVERAGE.items():
+            self.assertIn(port, PORT_COLUMNS)
+            self.assertTrue(covered, port)
+            self.assertTrue(covered <= set(run.SCENARIO_IDS), port)
+        self.assertIn(("ESP-IDF", "status-failed-short"), [
+            (port, sid) for port, covered in run.HOST_UNIT_COVERAGE.items()
+            for sid in covered
+        ])
+        self.assertIn("timeout-retry", run.HOST_UNIT_COVERAGE["Zephyr"])
 
     def test_summary_exits_nonzero_when_a_mock_cell_fails(self):
         original = run.SCENARIOS

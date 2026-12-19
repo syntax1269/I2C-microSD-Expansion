@@ -30,6 +30,24 @@ ESPHome exposes file and query helpers but no directory listing; use
 [validation records](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md) rather than claiming
 a test level here.
 
+## Automated test coverage
+
+Automated checks differ by port and do not imply hardware testing:
+
+| Port | Automated checks in CI |
+|---|---|
+| Arduino | Compiles three flavours with PlatformIO; no host mock suite. |
+| CircuitPython | Mock driver suite and all 13 shared conformance scenarios. |
+| Qwiic Python | Mock driver unittest suite and all 13 shared conformance scenarios. |
+| MicroPython | Mock driver suite and all 13 shared conformance scenarios. |
+| ESP-IDF | 8 host stub tests for transport errors, frames, recovery, instances and capability gates; basic example build check. |
+| Zephyr | 8 host stub tests for transport errors, frames, polling, recovery, instances and capability gates; quickstart build check. |
+| ESPHome | `esphome config` on all examples and test configs, plus quickstart compile. |
+
+Hardware behaviour and timing remain pending until recorded in the validation
+records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the
+per-scenario validation matrix.
+
 ## Baseline and optional capabilities
 
 The protocol has a mandatory revision-2 baseline and optional
@@ -44,7 +62,7 @@ documented baseline path.
 |---|---|---|---|
 | Arduino | C++ | 0.1.73 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.29 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.30 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| Qwiic Python | Python | 1.0.31 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.19 | Python package |
 | ESP-IDF | C++ | 0.1.14 | ESP Component Registry |
 | Zephyr | C | 1.0.13 | Zephyr module |

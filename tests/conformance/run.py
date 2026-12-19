@@ -35,8 +35,10 @@ scenarios:
   adopted.
 
 The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
-their own native suites, not this runner, are their gate. They are shown as
-``unsupported: no native mock suite (see 4.1)`` in the matrix and are never
+their own native suites, not this runner, are their gate. Compiled-port cells
+proven by the ESP-IDF or Zephyr host stub tests are shown as
+``unit-pass: host stub tests (not mock)``. The remaining compiled-port cells
+are shown as ``unsupported: no native mock suite (see 4.1)``. Neither status is
 counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
@@ -121,6 +123,20 @@ SUMMARY_COLUMNS = (
     ("ESPHome", None),
 )
 COMPILED_STATUS = "unsupported: no native mock suite (see 4.1)"
+HOST_UNIT_STATUS = "unit-pass: host stub tests (not mock)"
+HOST_UNIT_COVERAGE = {
+    "ESP-IDF": frozenset({
+        "status-failed-short",
+        "capability-reserved",
+        "multiple-addresses",
+    }),
+    "Zephyr": frozenset({
+        "status-failed-short",
+        "capability-reserved",
+        "multiple-addresses",
+        "timeout-retry",
+    }),
+}
 
 
 def _collect():
@@ -160,8 +176,13 @@ def _print_summary(rows):
     for name, cells in rows:
         by_port = dict(zip(PORTS, cells))
         out = []
-        for _label, key in SUMMARY_COLUMNS:
-            out.append(by_port[key] if key is not None else COMPILED_STATUS)
+        for label, key in SUMMARY_COLUMNS:
+            if key is not None:
+                out.append(by_port[key])
+            elif name in HOST_UNIT_COVERAGE.get(label, ()):
+                out.append(HOST_UNIT_STATUS)
+            else:
+                out.append(COMPILED_STATUS)
         print(f"| `{name}` | " + " | ".join(out) + " |")
 
 

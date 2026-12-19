@@ -10,8 +10,10 @@ Each sample is a complete Zephyr application. Build one with:
    west flash
 
 Every sample ships board overlays for ``nucleo_f103rb`` and
-``esp32_devkitc_wroom``. Copy one to ``boards/<your-board>.overlay`` and adapt
-the bus label for your hardware.
+``esp32_devkitc_wroom``; ``quickstart`` is build-checked for
+``nucleo_f103rb`` and ``esp32s3_devkitc/esp32s3/procpu``. Copy one overlay to
+``boards/<your-board>.overlay`` and adapt the bus label for your hardware; the
+other overlays are adaptation examples.
 
 Quickstart
 ----------

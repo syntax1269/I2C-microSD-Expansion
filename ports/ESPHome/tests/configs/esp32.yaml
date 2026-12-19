@@ -1,0 +1,34 @@
+# Config-validation fixture: ESP32 target, non-default bus pins, fixed address.
+esphome:
+  name: microsd-esp32-test
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO25
+  scl: GPIO26
+  frequency: 100kHz
+  scan: false
+
+i2c_microsd_expansion:
+  id: microsd
+  address: 0x6B
+  update_interval: 60s
+
+text_sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd
+    type: firmware_version
+    name: "Test firmware"

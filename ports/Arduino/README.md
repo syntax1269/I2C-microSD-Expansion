@@ -912,7 +912,7 @@ This port has no raw-sector API. When the cached capability frame reports raw bl
 
 ## Documentation
 
-Full API documentation is published at https://i2c-microsd-expansion-arduino.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`.
+Full API documentation is published at https://i2c-microsd-expansion-arduino.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`. The documented contract, build-only CI coverage and pending bench checks for `close()`, `sync()`, append chunking, two-instance state, shared-bus clock ownership and non-reentrancy are listed in [docs/verification.md](docs/verification.md).
 
 ---
 

@@ -72,6 +72,50 @@ jobs:
       - name: Shared host checks
         run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
 
+  host-ports:
+    name: ESP-IDF and Zephyr host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ESP-IDF host tests
+        working-directory: ports/ESP-IDF
+        run: |
+          g++ -std=c++17 -Wall -Wextra -DI2CSD_HOST_TEST \
+            -Itests/host/stubs -Ii2c_microsd_expansion/include \
+            tests/host/test_transaction_errors.cpp \
+            i2c_microsd_expansion/src/I2C_MicroSD_Expansion.cpp \
+            -o "$RUNNER_TEMP/i2csd_idf_host"
+          "$RUNNER_TEMP/i2csd_idf_host"
+      - name: Zephyr host tests
+        working-directory: ports/Zephyr
+        run: |
+          gcc -std=iso9899:2011 -Wall -Wextra \
+            -Itests/host/stubs -Iinclude -Isrc \
+            tests/host/test_microsdexp_errors.c src/microsdexp.c \
+            -o "$RUNNER_TEMP/zephyr_microsdexp_host"
+          "$RUNNER_TEMP/zephyr_microsdexp_host"
+
+  esphome:
+    name: ESPHome config validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        run: |
+          pip install "esphome==2026.12.1"
+          esphome version
+      - name: Validate examples and test configs
+        run: |
+          set -euo pipefail
+          for f in examples/quickstart.yaml examples/*/*.yaml tests/configs/*.yaml; do
+            echo "Validating $f"
+            esphome config "$f"
+          done
+        working-directory: ports/ESPHome
+
   arduino:
     name: Arduino compile flavours
     runs-on: ubuntu-latest

@@ -34,7 +34,7 @@ The hub is designed to need as little YAML as possible:
 
 ## Requirements
 
-* ESPHome 2026.11 or newer, on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
+* ESPHome 2026.12.1 (tested release), on an ESP32, ESP32-S3, ESP32-C3 or ESP8266. `ports.json` is the authoritative release version; the external component has no manifest version field and `docs/conf.py`/`CHANGELOG.md` mirror it.
 * An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
   (the module can format a card in place).
 * SDA, SCL, GND and one supply on VIN — 3.3 V or 5 V, never both. SDA/SCL are

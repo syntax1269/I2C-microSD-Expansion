@@ -311,8 +311,13 @@ jobs:
             fi
           done
         working-directory: dist/${{ needs.export.outputs.name }}
-      - name: Validate the example configuration
-        run: esphome config examples/quickstart.yaml
+      - name: Validate all example and test configurations
+        run: |
+          set -euo pipefail
+          for f in examples/quickstart.yaml examples/*/*.yaml tests/configs/*.yaml; do
+            echo "Validating $f"
+            esphome config "$f"
+          done
         working-directory: dist/${{ needs.export.outputs.name }}
       - name: Compile the example
         run: esphome compile examples/quickstart.yaml
