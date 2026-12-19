@@ -478,7 +478,7 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
   bool anyMask = false;
   for (uint8_t i = 0; i < 6; ++i) {
     c.pinValidModes[i] = _scratch[24 + i] & 0x1F;
-    if (_scratch[24 + i] != 0) anyMask = true;
+    if (c.pinValidModes[i] != 0) anyMask = true;
   }
   if (!anyMask) {
     // Pre-extension frame: derive the board layout from the pin count.
