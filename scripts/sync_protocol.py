@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the authoritative protocol page into each port's wiki, or check drift."""
+"""Copy the protocol page into each port's wiki and llms text into docs/, or check drift."""
 
 from __future__ import annotations
 
