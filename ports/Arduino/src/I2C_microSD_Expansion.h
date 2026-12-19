@@ -263,8 +263,10 @@ class I2CmicroSD {
   bool supportsB(CapBBit bit) const;         // bitmap B 0..15 (wire numbering)
   // Board pin name and valid-mode mask, resolved from CAPABILITIES bytes 23..29.
   // pinName() writes "PA5"-style text and needs a buffer of at least 4 bytes.
-  // When the frame leaves bytes 23..29 zero, the pin-count fallback applies;
-  // without a capability frame the baseline allows modes 0..4 on every ID.
+  // When the frame leaves bytes 23..29 zero, the pin-count fallback applies:
+  // counts 6 and 3 use their tables and any other count reports every pin
+  // absent. Without a capability frame, scheme 0 and mask 0x1F on every slot
+  // allow modes 0..4 locally.
   // pinModeMask() returns 0 for absent/unknown pins.
   bool pinName(uint8_t pin, char *buf, uint8_t buflen);
   uint8_t pinModeMask(uint8_t pin) const;

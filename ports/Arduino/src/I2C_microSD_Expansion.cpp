@@ -477,7 +477,7 @@ static uint8_t fallbackPinModeMask(uint8_t pinCount, uint8_t slot) {
       default: return 0;
     }
   }
-  return slot < pinCount ? 0x1F : 0;
+  return 0;
 }
 
 static uint8_t resolvedPinScheme(bool capsOk, const Capabilities &c) {

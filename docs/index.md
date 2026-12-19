@@ -67,7 +67,7 @@ independently; the protocol revision is what they share.
 
 | Library | Language | Version | Documentation | Repository |
 |---|---|---|---|---|
-| Arduino | C++ | 0.1.71 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
+| Arduino | C++ | 0.1.72 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
 | CircuitPython | Python | 1.0.28 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
 | Qwiic Python | Python | 1.0.29 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
 | MicroPython | Python | 1.0.18 | [Read the Docs](https://i2c-microsd-expansion-micropython.readthedocs.io/) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |

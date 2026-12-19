@@ -129,9 +129,11 @@ Bytes 23–29 advertise the board's pin names and valid modes: byte 23 is
 `pinNameScheme` (`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4)
 and bytes 24–29 are one mode bitmask per wire slot in `PIN_MODE_READ` order.
 Bits 0–4 map to modes 0–4; `0` means the pin is absent. An all-zero mask block
-is a pre-extension frame and uses the pin-count fallback. The Arduino library
-stores these fields in `Capabilities` and exposes `pinName()`, `pinModeMask()`
-and `pinSupportsMode()`.
+is a pre-extension frame and uses the pin-count fallback: 6 or 3 pins use their
+layout masks, and any other count reports scheme 0 and every pin absent. Without
+a valid capability frame, scheme 0 and mask `1F` for every slot allow modes 0..4
+locally. The Arduino library stores these fields in `Capabilities` and exposes
+`pinName()`, `pinModeMask()` and `pinSupportsMode()`.
 
 ## Timeouts and clock
 

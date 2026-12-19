@@ -5,6 +5,15 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.72] - 2026-12-18
+
+### Fixed
+
+- **Pin fallback corners follow the protocol reference.** `fallbackPinModeMask()`
+  now reports every pin absent for a zero-mask pre-extension frame whose pin
+  count is not 3 or 6; a missing capability frame and other pin counts keep
+  scheme 0 with mask `1F` on every slot.
+
 ## [0.1.71] - 2026-12-18
 
 ### Fixed

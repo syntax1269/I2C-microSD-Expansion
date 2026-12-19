@@ -355,7 +355,10 @@ The `CAPABILITIES` frame reports `pinNameScheme` and `pinValidModes[6]`; the
 library validates `setPinMode()`, `pwmWrite()` and `adcPin()` against those
 masks before sending a command. `pinName()`, `pinModeMask()` and
 `pinSupportsMode()` expose the resolved values; frames that leave bytes 23–29
-zero use a pin-count fallback matching the tables above.
+zero use a pin-count fallback: 6 or 3 pins use the tables above, and any other
+count reports every pin absent. Without a valid capability frame, scheme 0 and
+mask `1F` for every slot allow modes 0..4 locally, and the module remains the
+authority.
 
 `PB2_SET_MODE` / `PB3_SET_MODE` are legacy command names for logical IDs 2 and
 3; on a six-pin layout they address PA6 and PA7. ID `7` is reserved.

@@ -292,7 +292,8 @@ Expansion pins and bit-bang
 
    Mode ``0`` is digital output; a nonzero ``writePin`` value means high.
    The valid modes are board-specific and come from the ``CAPABILITIES`` frame
-   (bytes 23–29, with a pin-count fallback when those bytes are zero).
+   (bytes 23–29, with a pin-count fallback when those bytes are zero: 3 or 6
+   pins use their tables and any other count reports every pin absent).
    On a three-pin layout PA5 supports all five modes, PB2 and PB3 support
    digital and PWM, and PA0/PA1/PA4 are absent. On a six-pin layout PA5 and
    PA4 support all five modes, PA6 and PA7 support digital and analog input
@@ -498,7 +499,8 @@ caches the answer, so a sketch can adapt instead of failing.
    from the pin-count fallback when those bytes are zero. ``pinModeMask()``
    returns ``0`` for an absent or unknown pin; ``pinSupportsMode()`` returns
    ``false`` for an out-of-range mode or a mode the pin does not advertise.
-   Without a capability frame the baseline allows modes 0..4 on every ID.
+   Without a valid capability frame, scheme 0 and mask ``1F`` for every slot
+   allow modes 0..4 locally.
 
 Non-blocking API
 ----------------
