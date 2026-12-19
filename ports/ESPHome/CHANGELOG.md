@@ -4,6 +4,22 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.9 - 2026-12-19
+
+### Fixed
+
+- **Automatic clock sync now retries until the time source is valid.** At
+  boot the SNTP time source is not valid yet. The component tried the sync
+  once, left its sync timestamp at zero, and then waited a full hour before
+  trying again while the module kept its default date. The component now tracks
+  a successful sync separately, retries on following polls until the time
+  source is valid, and records the hourly interval only after a successful
+  `set_clock()`. Rediscovery of a module also clears the synced state, so a
+  module reboot is followed by a fresh clock sync instead of leaving the
+  default date in place until the next hourly sync. A failed discovery scan
+  now restores the previously known address, so the diagnostic warning names
+  the configured address instead of the last candidate it probed.
+
 ## 0.1.8 - 2026-12-19
 
 ### Changed

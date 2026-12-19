@@ -104,7 +104,7 @@ documented baseline path.
 | MicroPython | Python | 1.0.19 | Python package |
 | ESP-IDF | C++ | 0.1.14 | ESP Component Registry |
 | Zephyr | C | 1.0.13 | Zephyr module |
-| ESPHome | C++ | 0.1.8 | ESPHome external component |
+| ESPHome | C++ | 0.1.9 | ESPHome external component |
 
 ## Protocol
 

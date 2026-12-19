@@ -204,7 +204,7 @@ void I2CMicroSDExpansion::update() {
   this->failures_ = 0;
 
   if (this->sync_time_ && this->time_ != nullptr &&
-      (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs) {
+      (!this->clock_synced_ || (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs)) {
     this->sync_clock_from_time();
   }
   this->publish_card_();
@@ -238,6 +238,7 @@ void I2CMicroSDExpansion::dump_config() {
 // ---------------------------------------------------------------------------
 
 bool I2CMicroSDExpansion::discover_() {
+  const uint8_t previous_address = this->address_;
   uint8_t candidates[8];
   size_t count = 0;
   if (this->address_fixed_ || this->found_) {
@@ -267,6 +268,9 @@ bool I2CMicroSDExpansion::discover_() {
     this->found_ = true;
     this->failures_ = 0;
     this->discovery_warned_ = false;
+    // A module that just restarted has its clock back at the default date.
+    // Force the next poll to set it again from the time source.
+    this->clock_synced_ = false;
     if (this->read_capabilities_()) {
       ESP_LOGI(TAG, "Capabilities: path %u B, write block %u B, read block %u B",
                static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
@@ -278,6 +282,10 @@ bool I2CMicroSDExpansion::discover_() {
     this->publish_features_();
     return true;
   }
+
+  // A failed probe leaves address_ on the last candidate it tried. Restore the
+  // previous address so the warning and module_address() are not misleading.
+  this->address_ = previous_address;
 
   // Say what to check the first time discovery fails, then keep the log quiet
   // until the module answers again: a node without a module must not print the
@@ -1223,8 +1231,12 @@ bool I2CMicroSDExpansion::sync_clock_from_time() {
     ESP_LOGD(TAG, "Time source is not valid yet");
     return false;
   }
-  this->last_clock_sync_ = millis();
-  return this->set_clock(now.year, now.month, now.day_of_month, now.hour, now.minute, now.second);
+  const bool ok = this->set_clock(now.year, now.month, now.day_of_month, now.hour, now.minute, now.second);
+  if (ok) {
+    this->last_clock_sync_ = millis();
+    this->clock_synced_ = true;
+  }
+  return ok;
 #else
   ESP_LOGD(TAG, "No time component is configured; the module clock is left alone");
   return false;

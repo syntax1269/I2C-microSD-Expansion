@@ -323,6 +323,7 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool address_fixed_{false};
   bool found_{false};
   bool sync_time_{true};
+  bool clock_synced_{false};
   uint8_t last_error_{ERR_NONE};
   uint8_t failures_{0};
   bool file_open_{false};

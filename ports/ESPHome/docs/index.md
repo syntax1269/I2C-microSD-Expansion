@@ -72,7 +72,7 @@ line is needed.
 | `address` | I²C address | discovered | Probe this address first, then scan `0x6A`–`0x6F` |
 | `update_interval` | time | `60s` | Poll period for card, temperature and clock readings |
 | `time_id` | ID | — | Time source for the module's FAT timestamp clock |
-| `sync_time` | boolean | `true` | Set the module clock from `time_id` at start-up and hourly |
+| `sync_time` | boolean | `true` | Set the module clock from `time_id` on the next poll after start-up (within one `update_interval`), after rediscovery and hourly; retries on each poll until the time source is valid |
 
 ### Sensors
 

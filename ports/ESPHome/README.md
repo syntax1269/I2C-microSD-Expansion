@@ -167,7 +167,7 @@ i2c_microsd_expansion:
 |---|---|---|
 | `address` | — | Probe this address first, then continue scanning. Use it when a module was moved outside `0x6A`–`0x6F`, or to reach a specific module first. |
 | `update_interval` | `60s` | Poll period for card, temperature and clock readings. |
-| `time_id` | — | An ESPHome `time` source. The module clock is set from it at start-up and once an hour. |
+| `time_id` | — | An ESPHome `time` source. The module clock is set from it on the next poll after start-up (within one `update_interval`), after the module is rediscovered, and once an hour. Set-up retries on each poll until the time source is valid. |
 | `sync_time` | `true` | Set to `false` to keep the module's own clock. |
 
 ### Entities
