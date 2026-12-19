@@ -2,6 +2,15 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.29] - 2026-12-18
+
+### Fixed
+
+- **Pin fallback corners follow the protocol reference.** Without a
+  CAPABILITIES frame every pin allows modes 0..4 locally (scheme 0, masks
+  `1F`); a zero-mask pre-extension frame with a pin count other than 3 or 6
+  reports every pin absent.
+
 ## [1.0.28] - 2026-12-18
 
 ### Fixed

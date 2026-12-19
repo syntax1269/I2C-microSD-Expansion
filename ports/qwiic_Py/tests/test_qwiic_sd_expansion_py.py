@@ -782,7 +782,8 @@ class TestFileApi(unittest.TestCase):
     def test_capability_frame_fallbacks_and_missing_caps(self):
         from qwiic_sd_expansion_py import (
             Capabilities, MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2,
-            MICROSDEXP_PIN_PB3,
+            MICROSDEXP_PIN_PB3, MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1,
+            MICROSDEXP_PIN_PA4,
         )
 
         # Pre-extension frame: bytes 23..29 all zero, pin count decides.
@@ -797,6 +798,31 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(caps.pin_name_scheme, 0)
         self.assertEqual(caps.pin_valid_modes, (0x1F, 0x0F, 0x0F, 0, 0, 0))
         self.assertEqual(caps.pin_name(MICROSDEXP_PIN_PB3), "PB3")
+
+        for count in (0, 4, 5):
+            bus.microSDexp.set_pin_layout(count, 1, (0, 0, 0, 0, 0, 0))
+            caps = Capabilities(bus.microSDexp._caps_bytes())
+            self.assertEqual(caps.pin_name_scheme, 0, count)
+            self.assertEqual(caps.pin_valid_modes, (0, 0, 0, 0, 0, 0), count)
+            self.assertFalse(caps.pin_supports_mode(MICROSDEXP_PIN_PA5, 0))
+
+        # No CAPABILITIES frame: baseline allows all modes on every pin.
+        nf_bus = mock_qwiic.MockI2CDriver()
+        nf_bus.microSDexp.set_pin_layout(6, 1, (0x1F,) * 6)
+        nf_bus.microSDexp.nack_read_cmds = [
+            qwiic_sd_expansion_py.MICROSDEXP_CMD_CAPABILITIES
+        ]
+        nf = QwiicSDExpansion(i2c_driver=nf_bus)
+        self.assertTrue(nf.begin())
+        self.assertFalse(nf._caps_ok)
+        for pin in (MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+                    MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4):
+            for mode in range(5):
+                self.assertTrue(nf.pin_supports_mode(pin, mode), (pin, mode))
+        self.assertTrue(nf.set_pin_mode(MICROSDEXP_PIN_PA0, 1))
+        self.assertTrue(nf.pwm_write(MICROSDEXP_PIN_PA0, 128))
+        self.assertTrue(nf.set_pin_mode(MICROSDEXP_PIN_PB2, 4))
+        self.assertEqual(nf.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK)
 
         # Old firmware that NACKs 0x45 still works with safe legacy defaults.
         dev, bus = make_device()

@@ -154,6 +154,9 @@ read commands exist for PA5 and PA4 only.
 The ``CAPABILITIES`` frame reports ``pin_name_scheme`` and a valid-mode mask for
 every pin. ``pin_names()``, ``pin_name()`` and ``pin_supports_mode()`` expose
 that data, and the driver rejects an invalid mode before any bus traffic.
+Without a valid capability frame, scheme ``0`` and mask ``1F`` for every slot
+allow modes 0..4 locally; a zero-mask pre-extension frame with a pin count
+other than 3 or 6 reports every pin absent.
 
 .. code-block:: python
 

@@ -335,7 +335,10 @@ have PWM; PA6 and PA7 (logical IDs 2 and 3) and PA0 do not. On a three-pin
 board, PA5, PB2 and PB3 have PWM; PB3 is a threshold output, not a smooth timer
 PWM. The `CAPABILITIES` frame reports each pin's valid modes, and
 `set_pin_mode()` / `pwm_write()` reject a mode the pin does not advertise
-before any bus traffic.
+before any bus traffic. Without a valid capability frame, scheme `0` and mask
+`1F` for every slot allow modes 0..4 locally, and the module remains the
+authority. A zero-mask pre-extension frame with a pin count other than 3 or 6
+reports every pin absent.
 
 `read_clock()` returns the module's software RTC date/time as
 `(year, month, day, hour, minute, second)`, or `None` on a failed read. It is the

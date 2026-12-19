@@ -74,7 +74,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.28"
+__version__ = "1.0.29"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -417,11 +417,8 @@ class Capabilities(object):
             self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3
             self.pin_valid_modes = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
         else:
-            self.pin_name_scheme = 1 if b[23] == 1 else 0
-            count = min(self.expansion_pin_count, 6)
-            self.pin_valid_modes = tuple(
-                0x1F if i < count else 0 for i in range(6)
-            )
+            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3
+            self.pin_valid_modes = (0, 0, 0, 0, 0, 0)
 
     def pin_names(self):
         """Pin labels for wire slots 0..5, in PIN_MODE_READ order."""
@@ -618,12 +615,6 @@ _PIN_MODE_NAMES = (
     "INPUT_PULLUP",
     "ANALOG_INPUT",
 )
-# Legacy fallback PWM pins when CAPABILITIES is unavailable. When the frame is
-# present, the per-pin valid-mode mask is authoritative.
-_PWM_PINS = frozenset((
-    MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
-    MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
-))
 # Pins the bit-bang engine can drive. Its workspace and profiles are wired for
 # these three only; the other expansion pins have no engine path.
 _BITBANG_PINS = frozenset((
@@ -3036,7 +3027,7 @@ class QwiicSDExpansion(object):
         if caps is not None:
             pwm_ok = caps.pin_supports_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)
         else:
-            pwm_ok = pin in _PWM_PINS
+            pwm_ok = pin in _PIN_CONTROL_CMD
         if (not pwm_ok or not isinstance(duty, int) or isinstance(duty, bool)
                 or not (0 <= duty <= 255)):
             self._last_error = MicroSDExpError.INVALID
