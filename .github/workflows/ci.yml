@@ -19,6 +19,7 @@ jobs:
           python-version: "3.12"
       - run: python scripts/sync_protocol.py --check
       - run: python scripts/check_port_inventory.py
+      - run: python -m unittest tests/test_check_port_inventory.py -v
       - run: python scripts/check_repository_urls.py
 
   versions:

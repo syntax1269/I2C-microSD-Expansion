@@ -49,6 +49,7 @@ without a logic analyzer.
 
 architecture
 compatibility
+raw-block-mode
 bench
 ```
 

@@ -535,6 +535,10 @@ PWM and bit-bang support are compiled in unconditionally.
 | Strip stays dark | Wrong data pin or pin mode | Use PA5 after `microsdexp_set_pin_mode(PA5, DIGITAL_OUTPUT)`; check the strip's DIN |
 | Last pixels show an old colour | I²C traffic during a frame | Wait a frame time after `microsdexp_show_neopixels()` |
 
+## Raw block mode
+
+This port has no raw-sector API. When the cached capability frame reports raw block mode (`storage_mode == 1`), file, directory, query, format and positioning calls are refused locally with `ERR_WRONG_MODE` (`11`) before bus traffic. See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode contract and warnings.
+
 ## Documentation
 
 - API reference and guides: [`docs/`](docs/index.rst), built with Sphinx.

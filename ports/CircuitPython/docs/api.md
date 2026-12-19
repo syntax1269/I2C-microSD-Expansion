@@ -118,6 +118,8 @@ accepts the same three modes.
 
 ### VFS facade and raw block mode
 
+See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode-switch contract, destructive-write warnings and recovery.
+
 `I2CmicroSDVfs(microSDexp)` is imported from `i2c_microsd_module` and exposes
 `mount()`, `umount()`, `open()`, `ilistdir()`, `listdir()`, `stat()`,
 `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()` and `ioctl()` over the

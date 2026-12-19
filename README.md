@@ -54,7 +54,9 @@ expansion pins and the LED-strip bit-banging.
   Python libraries: the direct file API, a VFS-style facade (`I2CmicroSDVfs`),
   and raw 512-byte sector access (`I2CSDBlockDev`) when the module advertises
   raw block mode. Capability byte 21 reports whether the module is in file mode
-  (`0`) or raw block mode (`1`). In raw block mode the module file API is
+  (`0`) or raw block mode (`1`). See the
+  [raw block mode guide](docs/raw-block-mode.md) for commands, safety and
+  examples. In raw block mode the module file API is
   disabled (`WRONG_MODE`) and the host owns the card; only one side owns the
   filesystem at a time. Raw mode persists in EEPROM, so switch back to file
   mode only after unmounting and syncing any host filesystem, or when none was

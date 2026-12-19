@@ -432,6 +432,10 @@ More detail in the [wiki](wiki/Home.md), especially
 
 ---
 
+## Raw block mode
+
+This port has no raw-sector API. When the cached capability frame reports raw block mode (`storage_mode == 1`), file, directory, query, format and positioning calls are refused locally with `MICROSDEXP_WRONG_MODE` (`11`) before bus traffic. See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode contract and warnings.
+
 ## Documentation
 
 * API reference and build notes: [docs/index.rst](docs/index.rst) —

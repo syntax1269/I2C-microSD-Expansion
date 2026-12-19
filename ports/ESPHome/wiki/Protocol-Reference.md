@@ -190,6 +190,8 @@ completion.
 The module can present the card as a raw 512-byte-sector block device instead
 of mounting a filesystem. Raw block mode is selected with `BLOCK_MODE` and is
 reported in `CAPABILITIES` byte 21 (`0` = file mode, `1` = raw block mode).
+See the [raw block mode guide](../docs/raw-block-mode.md) for the user-facing
+workflow, safety warnings and examples.
 
 | Cmd | Name | Dir | Payload / response |
 |---|---|---|---|
@@ -663,6 +665,55 @@ knows keeps working against newer firmware. A reserved bit can still arrive
 set (v18.12.80 set bitmap B bit 6), so never infer "unsupported" from a bit you
 do not understand.
 
+### Baseline requirements versus optional capabilities
+
+**Mandatory for every protocol-revision-2 implementation (baseline):**
+
+- Command framing and the one-command-per-transaction rule in §1–§2.
+- STATUS parsing, `opDone`/`result` handling, error mapping and timeout
+  scaling in §3, §8 and §9.
+- File, directory and query commands in the reference command table that are
+  marked baseline; they do not depend on an optional capability bit.
+- `CAPABILITIES` (`0x45`) with CRC-16 when the firmware advertises the
+  command, including the documented fallback when the frame is absent or
+  invalid.
+- Length and syntax checks before I2C, including empty and overlong path
+  rejection, and the path rules in §9.
+
+**Optional or firmware/hardware-dependent:** every capability bit listed in
+bitmap A and bitmap B below is optional. A host must not infer one from
+`revision == 2`; test the specific bit and use its fallback when it is clear.
+
+| Capability | Fallback when the bit is clear |
+|---|---|
+| `RENAME` (A0), `ATOMIC_REPLACE` (A1) | Refuse the helper locally with `UNSUPPORTED` before bus traffic; use the baseline remove/create sequence only where the application accepts its non-atomic result. |
+| `SEEK` (A2), `TELL` (A3) | Refuse positioning helpers locally with `UNSUPPORTED`; close and reopen a file for sequential access. `SEEK` also gates `OPEN_RDWR` and `FILE_SIZE64`. |
+| `CRC16` (A4), `CRC32` (A25), `FILE_CRC32` (B1), `PKT_CRC16` (B0) | Refuse the checksum helper locally with `UNSUPPORTED` or compute a checksum over data the host already reads; baseline frames are unchanged. |
+| `RAW_READ_SECTOR` (A20), `RAW_WRITE_SECTOR` (A21), `BLOCK_MODE` (A23), `BLOCK_MODE_PERSIST` (B4) | Refuse raw helpers locally with `UNSUPPORTED` or `WRONG_MODE`; raw mode requires all four bits together. Use file mode only. |
+| `CARD_PRESENT` (A24) | Treat card presence as unavailable; rely on STATUS/CARD_INFO errors from baseline commands. |
+| `COPY_PROGRESS` (A27) | Do not report copy progress; wait for completion with the baseline STATUS polling path. |
+| `BLOCK_ERASE_IOCTL` (B5, not advertised) | Refuse block erase ioctl locally; do not send an unadvertised command. |
+| `UTF8_NAMES` (B6) | Treat names as byte-ASCII; host passes bytes unchanged and expects `OPEN`/`ERR_OPEN` for non-ASCII names the module cannot handle. |
+| `TWO_OPEN_FILES` (B7) | Keep one file open at a time; refuse a second open locally. |
+| `EXFAT` (B8) | Refuse `FORMAT` mode `2` locally with `UNSUPPORTED`; use FAT modes. |
+| `NEO_LOOP` (B10) | Refuse the loop profile locally with `UNSUPPORTED`; refresh NeoPixel frames from the host. |
+
+**Missing, malformed or future capability frames:** a NACK, a short frame, a
+bad CRC, an unsupported `rev` (other than `2`), an out-of-range `storage_mode`
+or a zero `max_name_bytes` discards the frame and uses the documented baseline
+fallback (in particular, no optional feature is enabled). Reserved bits read
+`0` and are ignored; a reserved bit set in a frame never enables a feature.
+Unknown capability revisions are treated as revision 2 baseline plus only the
+bits defined by this reference.
+
+**Mutually exclusive storage modes:** file and raw storage modes are exclusive;
+see the [raw block mode guide](../docs/raw-block-mode.md). Host libraries with a
+raw API refuse file calls locally with `WRONG_MODE` when cached capability
+byte 21 is `1`, and refuse raw calls in file mode with `WRONG_MODE` or
+`UNSUPPORTED` before bus traffic. Host libraries without a raw API still refuse
+file, directory, query, format and positioning calls when cached byte 21
+reports raw mode.
+
 `UTF8_NAMES` (bitmap B bit 6) reports whether the module's FAT layer accepts
 non-ASCII bytes as UTF-8. No firmware sets it: v18.12.81 and v19.9.2 clear it (frames up to v18.12.80 set it without implementing the
 path), and while it is clear a path containing a byte ≥ 0x80 fails `OPEN`
@@ -723,13 +774,14 @@ no case folding, no separator rewriting, no short-name generation.
 
 | Rule | Behaviour |
 |---|---|
-| Separator | `/` only. A backslash is an ordinary filename character, never a separator. |
-| Root | Implicit, and a leading `/` is optional: `DIR/FILE` and `/DIR/FILE` address the same entry. |
-| Directory marker | A trailing `/` means directory: `LOGS` and `LOGS/` address the same directory. |
-| Length | At most the module's reported `max_path` — 259 bytes on current firmware — not counting the NUL. Hosts reject an overlong path before any I²C traffic. |
-| Encoding | Hosts pass bytes through untouched and never transliterate or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 6) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
-| Empty path | Rejected by the host (`OPEN`/`INVALID`) without bus traffic. |
-| Dot segments | `.` and `..` are not resolved by the host and are not part of the contract; build paths from the card root. |
+| Separator | `/` only. A backslash is an ordinary filename character, never a separator, and is passed through unchanged. |
+| Root | Implicit, and a leading `/` is optional: `DIR/FILE` and `/DIR/FILE` address the same entry. `/` alone is the root path. |
+| Directory marker | A trailing `/` means directory: `LOGS` and `LOGS/` address the same directory. A leading or trailing `/` is preserved on the wire. |
+| Length | At most the module's reported `max_path` — 259 bytes on current firmware — counted in encoded bytes, not characters, and not counting the NUL. A 259-byte path is accepted; a 260-byte path is rejected before any I²C traffic. |
+| Encoding | Hosts pass bytes through untouched and never transliterate, fold case or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 6) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
+| Empty path | Rejected by the host (`OPEN`/`INVALID`) with zero bus writes. |
+| Dot segments | `.` and `..` are sent unchanged and are not resolved or normalised by the host; they are not part of the guaranteed contract, so build absolute paths from the card root. |
+| Invalid components | Hosts validate length and NUL bytes before I²C; other component content is sent unchanged and the module answers `OPEN`/`INVALID` as defined. |
 
 ### 9.2 Two names per entry
 

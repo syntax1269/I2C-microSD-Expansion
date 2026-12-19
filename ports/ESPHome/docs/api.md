@@ -136,8 +136,8 @@ until you press `save_config` or call it.
 | `pin_supports_mode(pin, mode)` | `bool` | True when the pin exists and its mask allows the mode |
 | `last_error()` | `uint8_t` | Protocol error of the last failed call: `0` none, `1` no file, `2` open failed, `3` card, `4` queue full, `5` invalid, `6` overflow |
 
-`capabilities().storage_mode` is capability byte 21: `0` = file mode, `1` =
-raw block mode. While raw mode is active the module file API is disabled and
+See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the full mode-switch contract and safety warnings. `capabilities().storage_mode` is capability byte 21: `0` = file mode, `1` =
+raw block mode. This component has no raw-sector calls; in cached raw mode it refuses file calls locally with `ERR_WRONG_MODE` (11). While raw mode is active the module file API is disabled and
 the host owns the card; only one side owns the filesystem at a time. Raw mode
 persists in EEPROM; switch back to file mode only after unmounting and syncing
 any host filesystem, or when none was mounted.

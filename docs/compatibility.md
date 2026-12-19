@@ -2,18 +2,42 @@
 
 All seven host libraries implement the same wire protocol, revision 2: the same
 command set definition, STATUS frame, error codes, path rules and timeout
-scaling. They differ in host language, package layout, API naming and feature
-tier:
+scaling. They differ in host language, package layout, API naming and exposed
+feature surface.
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 
-| Feature tier | Libraries |
-|---|---|
-| Direct file API, directory and query operations, expansion-pin functions and capability discovery | All seven |
-| VFS-style facade (`I2CmicroSDVfs`) | CircuitPython, MicroPython, Qwiic Python |
-| Raw block access (`set_block_mode()`, raw sector calls, `I2CSDBlockDev`) | CircuitPython, MicroPython, Qwiic Python |
-| Non-blocking submit/poll API | Arduino, ESP-IDF, Zephyr, CircuitPython, MicroPython, Qwiic Python |
-| Latched async completion token | All six non-blocking libraries |
+## Feature-by-port matrix
+
+Cells name the public API surface (`Yes`), an absent feature (`No`), or a
+feature the port deliberately does not expose (`Not exposed`). The
+[capability frame](Protocol-Reference.md#capabilities-0x45) remains the wire
+authority for firmware-dependent features.
+
+| Feature | Arduino | CircuitPython | Qwiic Python | MicroPython | ESP-IDF | Zephyr | ESPHome |
+|---|---|---|---|---|---|---|---|
+| File/dir/query | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Positioning (SEEK/TELL/OPEN_RDWR/FILE_SIZE64) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Async submit/poll | Yes | Yes | Yes | Yes | Yes | Yes | No |
+| VFS facade | No | Yes | Yes | Yes | No | No | No |
+| Raw block access | Not exposed | Yes | Yes | Yes | Not exposed | Not exposed | Not exposed |
+| Bit-bang/NeoPixel | Yes | Yes | Yes | Yes | Yes | Yes | No |
+| Capability discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Hardware-tested | see validation records | see validation records | see validation records | see validation records | see validation records | see validation records | see validation records |
+
+ESPHome exposes file and query helpers but no directory listing; use
+`file_exists()` per path instead of listing. "Hardware-tested" points to the
+validation records rather than claiming a test level here.
+
+## Baseline and optional capabilities
+
+The protocol has a mandatory revision-2 baseline and optional
+firmware-dependent capabilities. See [baseline requirements versus optional
+capabilities](Protocol-Reference.md#baseline-requirements-versus-optional-capabilities)
+for the normative lists and fallback rules. A capability bit that is clear, or
+a missing or malformed capability frame, is never treated as an optional
+feature; the host either refuses locally with `UNSUPPORTED` or uses the
+documented baseline path.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
@@ -95,7 +119,8 @@ frame layout and protocol revision are unchanged (revision 2).
 
 ## Raw block mode
 
-The module reports the active storage mode in `CAPABILITIES` byte 21: `0` = file
+See the [raw block mode guide](raw-block-mode.md) for commands, persistence,
+recovery, warnings and examples. The module reports the active storage mode in `CAPABILITIES` byte 21: `0` = file
 mode, `1` = raw block mode. Firmware that sets capability bits A20
 (`RAW_READ_SECTOR`, `0x50`), A21 (`RAW_WRITE_SECTOR`, `0x51`), A23
 (`BLOCK_MODE`, `0x53`) and B4 (`BLOCK_MODE_PERSIST`) can switch modes with
@@ -120,7 +145,10 @@ mounted.
 
 Paths are FAT names: `/` separates components, an entry can carry an 8.3 short
 name and a long name at once, and a component is limited to the module's reported
-`max_name_bytes` (protocol reference §9.1–§9.2).
+`max_name_bytes` counted in bytes (protocol reference §9.1–§9.2). Leading `/`
+is optional, a trailing `/` marks a directory, and `/` alone is the root path.
+Hosts reject empty or overlong paths before bus traffic and send all other bytes
+unchanged; see the path contract in [§9.1](Protocol-Reference.md#91-syntax).
 
 The module's FAT layer is byte-ASCII, so host and module do not agree on the full
 character set while `UTF8_NAMES` (bitmap B bit 6) is clear — which is the case

@@ -220,6 +220,8 @@ Main class
       value is rejected locally with ``INVALID``. Destructive, takes tens of
       seconds, and uses its own 300 s timeout budget.
 
+   See the `raw block mode guide <https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md>`__ for the mode-switch contract, destructive-write warnings and recovery.
+
    .. method:: set_block_mode(mode) / set_storage_mode(mode)
 
       Switch between file mode (``0``) and raw block mode (``1``) with

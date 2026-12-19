@@ -344,6 +344,102 @@ def test_non_ascii_path_roundtrip():
     print("test_non_ascii_path_roundtrip PASS")
 
 
+def test_shared_path_semantics():
+    """Path bytes reach the bus unchanged; bad paths never reach it."""
+    class _RecordingDevice(MockI2CDevice):
+        def __init__(self):
+            super().__init__()
+            self.sent = []
+
+        def write(self, payload, start=0, end=None):
+            if end is None:
+                end = len(payload)
+            self.sent.append(bytes(payload[start:end]))
+            return super().write(payload, start=start, end=end)
+
+    dev = _RecordingDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+
+    def last_filename_frame(path):
+        return bytes([protocol.MICROSDEXP_CMD_FILENAME]) + path.encode("utf-8") + b"\x00"
+
+    for bad in ("", "/" + "a" * 259):
+        before = len(dev.sent)
+        assert b.exists(bad) is False
+        assert b.last_error == MicroSDExpError.INVALID
+        assert len(dev.sent) == before, (bad[:8], dev.sent[before:])
+
+    paths = (
+        "/DIR/Sub/",
+        "DIR\\SUB\\FILE.TXT",
+        "/" + "a" * 258,
+        "MixedCase-Long-File.Txt",
+        "./A.TXT",
+        "../B.TXT",
+        "/",
+    )
+    for path in paths:
+        before = len(dev.sent)
+        b.exists(path)
+        frame = last_filename_frame(path)
+        assert frame in dev.sent[before:], (path, dev.sent[before:])
+    print("test_shared_path_semantics PASS")
+
+
+def test_capability_malformed_and_reserved():
+    """Bad frames fall back to baseline; reserved bits never enable features."""
+    # Short frame and bad CRC are discarded.
+    for frame in (
+        build_caps_frame(6, 1, SIX_PIN_MASKS)[:20],
+        bytes(bytearray(build_caps_frame(6, 1, SIX_PIN_MASKS)[:30])
+              + bytearray(b"\x00\x00")),
+    ):
+        dev = MockI2CDevice()
+        dev._caps_frame = frame
+        b = I2CmicroSD(dev, scl_hz=400000)
+        assert b.begin()
+        assert b.capabilities() is None
+        assert b.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 4)
+
+    # Reserved bitmap bits and high pin-mask bits do not change known bits.
+    dev = MockI2CDevice()
+    reserved_frame = build_caps_frame(
+        6, 1, tuple(0x80 | m for m in SIX_PIN_MASKS),
+        features_a=1 << 31, features_b=1 << 31)
+    dev._caps_frame = reserved_frame
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    caps = b.capabilities()
+    assert caps is not None
+    assert caps.pin_valid_modes == SIX_PIN_MASKS, caps.pin_valid_modes
+    assert not caps.features_a & (1 << 2)
+    assert not caps.features_b & (1 << 4)
+    assert not b.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+
+    # Absent optional bit refuses raw access locally, with no bus write.
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(
+        6, 1, SIX_PIN_MASKS, storage_mode=0, features_a=0)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    before = dev.transactions
+    assert b.raw_read_sector(0) is None
+    assert b.last_error == MicroSDExpError.WRONG_MODE
+    assert dev.transactions == before
+
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(
+        6, 1, SIX_PIN_MASKS, storage_mode=1, features_a=0)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    before = dev.transactions
+    assert b.raw_read_sector(0) is None
+    assert b.last_error == MicroSDExpError.UNSUPPORTED
+    assert dev.transactions == before
+    print("test_capability_malformed_and_reserved PASS")
+
+
 def test_pins_and_bitbang():
     dev = MockI2CDevice()
     b = I2CmicroSD(dev, scl_hz=400000)

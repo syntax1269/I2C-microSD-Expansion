@@ -129,6 +129,8 @@ of at least 512 MiB.
 
 ### VFS facade and raw block mode
 
+See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode-switch contract, destructive-write warnings and recovery.
+
 `I2CmicroSDVfs(microSDexp)` exposes `mount()`, `umount()`, `open()`, `ilistdir()`,
 `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `sync()`
 and `ioctl()` over the same driver. Its file handles are context managers. One

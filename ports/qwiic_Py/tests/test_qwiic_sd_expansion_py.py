@@ -2102,5 +2102,118 @@ class TestRawBlockDev(unittest.TestCase):
 
 
 
+class _RecordingDriver(mock_qwiic.MockI2CDriver):
+    """Mock driver that records every STOP write payload."""
+
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+
+    def writeBlock(self, address, commandCode, value):
+        self.sent.append(bytes([commandCode]) + bytes(bytearray(value)))
+        return super().writeBlock(address, commandCode, value)
+
+    def writeCommand(self, address, commandCode):
+        self.sent.append(bytes([commandCode]))
+        return super().writeCommand(address, commandCode)
+
+
+class TestCapabilityAndPathContract(unittest.TestCase):
+    """Capability fallback, reserved bits and exact path bytes on the wire."""
+
+    def test_shared_path_semantics(self):
+        driver = _RecordingDriver()
+        dev = QwiicSDExpansion(i2c_driver=driver)
+        self.assertTrue(dev.begin())
+        cmd = qwiic_sd_expansion_py.MICROSDEXP_CMD_FILENAME
+        invalid = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+
+        for bad in ("", "/" + "a" * 259):
+            before = len(driver.sent)
+            self.assertFalse(dev.exists(bad))
+            self.assertEqual(dev.last_error, invalid)
+            self.assertEqual(len(driver.sent), before)
+
+        paths = (
+            "/DIR/Sub/",
+            "DIR\\SUB\\FILE.TXT",
+            "/" + "a" * 258,
+            "MixedCase-Long-File.Txt",
+            "./A.TXT",
+            "../B.TXT",
+            "/",
+        )
+        for path in paths:
+            before = len(driver.sent)
+            dev.exists(path)
+            expected = bytes([cmd]) + path.encode("utf-8") + b"\x00"
+            self.assertIn(expected, driver.sent[before:])
+
+    def test_capability_malformed_and_reserved(self):
+        # Short frame and bad CRC are discarded, leaving permissive baseline.
+        bus = mock_qwiic.MockI2CDriver()
+        good = bus.microSDexp._caps_bytes()
+        for frame in (good[:20], good[:30] + b"\x00\x00"):
+            bus = mock_qwiic.MockI2CDriver()
+            bus.microSDexp._caps_bytes = lambda frame=frame: frame
+            dev = QwiicSDExpansion(i2c_driver=bus)
+            self.assertTrue(dev.begin())
+            self.assertIsNone(dev.capabilities())
+            self.assertTrue(dev.pin_supports_mode(
+                qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, 4))
+
+        # Reserved bitmap bits and high mask bits never enable features.
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.set_pin_layout(6, 1, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+        frame = bytearray(bus.microSDexp._caps_bytes())
+        frame[4:8] = (1 << 31).to_bytes(4, "little")
+        frame[8:12] = (1 << 31).to_bytes(4, "little")
+        for i in range(6):
+            frame[24 + i] |= 0xE0
+        crc = qwiic_sd_expansion_py._caps_crc16(frame[:30])
+        frame[30] = crc & 0xFF
+        frame[31] = (crc >> 8) & 0xFF
+        bus.microSDexp._caps_bytes = lambda: bytes(frame)
+        dev = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(dev.begin())
+        caps = dev.capabilities()
+        self.assertIsNotNone(caps)
+        self.assertEqual(caps.pin_valid_modes, (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+        self.assertFalse(dev.supports_b(1 << 4))
+        self.assertFalse(caps.pin_supports_mode(
+            qwiic_sd_expansion_py.MICROSDEXP_PIN_PB2, 1))
+
+        # Absent optional bits refuse raw access locally with no bus write.
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.storage_mode = 0
+        frame = bytearray(bus.microSDexp._caps_bytes())
+        frame[4:8] = (0).to_bytes(4, "little")
+        crc = qwiic_sd_expansion_py._caps_crc16(frame[:30])
+        frame[30] = crc & 0xFF
+        frame[31] = (crc >> 8) & 0xFF
+        bus.microSDexp._caps_bytes = lambda: bytes(frame)
+        dev = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(dev.begin())
+        before = bus.microSDexp.transactions
+        self.assertIsNone(dev.raw_read_sector(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.WRONG_MODE)
+        self.assertEqual(bus.microSDexp.transactions, before)
+
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.storage_mode = 1
+        frame = bytearray(bus.microSDexp._caps_bytes())
+        frame[4:8] = (0).to_bytes(4, "little")
+        crc = qwiic_sd_expansion_py._caps_crc16(frame[:30])
+        frame[30] = crc & 0xFF
+        frame[31] = (crc >> 8) & 0xFF
+        bus.microSDexp._caps_bytes = lambda: bytes(frame)
+        dev = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(dev.begin())
+        before = bus.microSDexp.transactions
+        self.assertIsNone(dev.raw_read_sector(0))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.UNSUPPORTED)
+        self.assertEqual(bus.microSDexp.transactions, before)
+
+
 if __name__ == "__main__":
     unittest.main()

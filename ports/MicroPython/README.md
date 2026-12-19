@@ -210,7 +210,7 @@ It keeps the single-open-file rule, raises `OSError` on failure and rejects
 calls while the module reports raw storage mode. `mkfs` and `rename` raise
 `ENOTSUP`.
 
-**3. Raw block mode** — firmware with `RAW_READ_SECTOR (0x50)`,
+**3. Raw block mode** — see the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for commands, persistence, recovery and warnings. Firmware with `RAW_READ_SECTOR (0x50)`,
 `RAW_WRITE_SECTOR (0x51)` and `BLOCK_MODE (0x53)` can expose the card as
 512-byte sectors instead of a filesystem. Read capability byte 21 first:
 `0` is file mode, `1` is raw block mode. While raw mode is active, the

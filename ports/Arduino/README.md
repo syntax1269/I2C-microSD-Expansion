@@ -897,6 +897,10 @@ The three banner lines are printed verbatim, one per row, with no extra prefix.
 `diagnostics()` at all. It is safe to call when `begin()` failed; unreadable
 fields show as `n/a`.
 
+## Raw block mode
+
+This port has no raw-sector API. When the cached capability frame reports raw block mode (`storage_mode == 1`), file, directory, query, format and positioning calls are refused locally with `MICROSDEXP_WRONG_MODE` (`11`) before bus traffic. See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode contract and warnings.
+
 ## Documentation
 
 Full API documentation is published at https://i2c-microsd-expansion-arduino.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`.

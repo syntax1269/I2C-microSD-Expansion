@@ -1833,6 +1833,75 @@ def test_open_file_wrapper_seek_tell():
     assert f.seek(0) is False  # closed wrapper
 
 
+def test_capability_malformed_and_reserved():
+    """Bad frames fall back to baseline; reserved bits never enable features."""
+    good = build_frame(pin_count=6, pin_name_scheme=1,
+                       pin_masks=(0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+    for frame in (good[:20], good[:30] + b"\x00\x00"):
+        bus = _FakeBus(responses={CMD_CAPABILITIES: frame})
+        sd = I2CmicroSD(bus)
+        assert sd.capabilities() is None
+        assert sd.pin_supports_mode(PIN_PB2, PIN_MODE_ANALOG_INPUT)
+
+    reserved_frame = build_frame(
+        features_a=1 << 31, features_b=1 << 31, pin_count=6,
+        pin_name_scheme=1,
+        pin_masks=tuple(0x80 | m for m in (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)))
+    bus = _FakeBus(responses={CMD_CAPABILITIES: reserved_frame})
+    sd = I2CmicroSD(bus)
+    caps = sd.capabilities()
+    assert caps is not None
+    assert caps.pin_valid_modes == (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
+    assert not caps.features_a & (1 << 2)
+    assert not caps.features_b & (1 << 4)
+    assert caps.pin_supports_mode(PIN_PB2, PIN_MODE_PWM_OUTPUT) is False
+
+    # Absent optional bits refuse raw access locally with no bus write.
+    for mode, expected in ((0, MicroSDExpError.WRONG_MODE),
+                           (1, MicroSDExpError.UNSUPPORTED)):
+        frame = build_frame(features_a=0, features_b=0, pin_count=6,
+                            pin_name_scheme=1,
+                            pin_masks=(0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F),
+                            storage_mode=mode)
+        bus = _FakeBus(responses={CMD_CAPABILITIES: frame})
+        sd = I2CmicroSD(bus)
+        assert sd.capabilities() is not None
+        bus.writes.clear()
+        assert sd.raw_read_sector(0) is None
+        assert sd.last_error == expected
+        assert bus.writes == []
+
+
+def test_shared_path_semantics():
+    """Path bytes reach the bus unchanged; bad paths never reach it."""
+    bus = _FakeBus(responses={CMD_CAPABILITIES: build_frame(
+        pin_count=6, pin_name_scheme=1,
+        pin_masks=(0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))})
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+
+    for bad in ("", "/" + "a" * 259):
+        bus.writes.clear()
+        assert sd.exists(bad) is False
+        assert sd.last_error == MicroSDExpError.INVALID
+        assert bus.writes == []
+
+    paths = (
+        "/DIR/Sub/",
+        "DIR\\SUB\\FILE.TXT",
+        "/" + "a" * 258,
+        "MixedCase-Long-File.Txt",
+        "./A.TXT",
+        "../B.TXT",
+        "/",
+    )
+    for path in paths:
+        bus.writes.clear()
+        sd.exists(path)
+        expected = bytes([i2c_microsd.CMD_FILENAME]) + path.encode("utf-8") + b"\x00"
+        assert expected in bus.writes, (path, bus.writes)
+
+
 if __name__ == "__main__":
     # The publish workflow runs this file directly (no pytest on the job), so
     # discover and call every test_* function here and fail the job loudly.

@@ -305,6 +305,10 @@ and run `esphome run <file>.yaml`.
 | `append_file()` fails mid-record | Bus or card error during a block | Treat the file as a valid prefix; add a checksum per line |
 | Module unresponsive after bad traffic | Out-of-order or invalid command latched the state | Press the `reboot` button; retrying alone will not clear it |
 
+## Raw block mode
+
+This port has no raw-sector API. When the cached capability frame reports raw block mode (`storage_mode == 1`), file, directory, query, format and positioning calls are refused locally with `ERR_WRONG_MODE` (`11`) before bus traffic. See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode contract and warnings.
+
 ## Documentation
 
 * Published documentation: <https://i2c-microsd-expansion-esphome.readthedocs.io/>
