@@ -179,8 +179,9 @@ Publishing is reproducible from this repository:
 - [`scripts/export_port.py`](scripts/export_port.py) — writes a clean standalone
   tree for one port or all seven, with the license and the authoritative protocol
   page.
-- [`scripts/sync_protocol.py`](scripts/sync_protocol.py) — checks that every
-  port's protocol copy still matches the canonical one.
+- [`scripts/sync_protocol.py`](scripts/sync_protocol.py) — copies the canonical
+  protocol page into each port's wiki and the root `llms.txt` /
+  `llms-full.txt` into `docs/`; `--check` reports drift in either.
 - [`.github/workflows/publish-port.yml`](.github/workflows/publish-port.yml) —
   workflow that exports the port, builds and tests it for its ecosystem, then
   pushes the tree with a `v<version>` tag and release. For a port with a `pypi`

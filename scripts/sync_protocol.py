@@ -11,6 +11,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "ports.json"
 SOURCE = ROOT / "protocol" / "Protocol-Reference.md"
+TEXT_COPIES = ("llms.txt", "llms-full.txt")
+TEXT_ROOT = ROOT
+TEXT_DOCS = ROOT / "docs"
+
+
+def sync_file(source: Path, destination: Path, label: str, check: bool,
+              drifted: list[str]) -> None:
+    if not source.is_file():
+        raise SystemExit(f"missing documentation text: {source}")
+    expected = source.read_bytes()
+    current = destination.read_bytes() if destination.is_file() else None
+    if current == expected:
+        print(f"ok      {label}: {destination.relative_to(ROOT)}")
+        return
+    if check:
+        drifted.append(label)
+        print(f"drifted {label}: {destination.relative_to(ROOT)}")
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(expected)
+    print(f"updated {label}: {destination.relative_to(ROOT)}")
 
 
 def main() -> int:
@@ -49,9 +70,12 @@ def main() -> int:
         destination.write_bytes(expected)
         print(f"updated {key}: {destination.relative_to(ROOT)}")
 
+    for name in TEXT_COPIES:
+        sync_file(TEXT_ROOT / name, TEXT_DOCS / name, name, args.check, drifted)
+
     if drifted:
         print(
-            "protocol copies are stale; run python scripts/sync_protocol.py",
+            "protocol or docs text copies are stale; run python scripts/sync_protocol.py",
             file=sys.stderr,
         )
         return 1
