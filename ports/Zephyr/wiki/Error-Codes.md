@@ -15,7 +15,7 @@ Three accessors cover error state:
 | `MICROSDEXP_OPEN_FAIL` | Open rejected | Check the path; a missing directory fails the open |
 | `MICROSDEXP_CARD_ERR` | Card or filesystem error | Check the card is seated and has space |
 | `MICROSDEXP_QUEUE_FULL` | Module request queue full | Retry after the current operation completes |
-| `MICROSDEXP_INVALID` | Invalid argument or malformed request | Check lengths, modes and dates |
+| `MICROSDEXP_INVALID` | Invalid argument, malformed request, or rejected/NACKed transaction | Check lengths, modes, dates and bus wiring |
 | `MICROSDEXP_OVERFLOW` | Module buffers full | Write in smaller chunks or slow down |
 | `MICROSDEXP_TIMEOUT` | Operation timed out | Lower the bus speed; timeouts scale with the clock |
 | `MICROSDEXP_NO_CARD` | No card inserted | Insert a card; `card_present()` reports it |

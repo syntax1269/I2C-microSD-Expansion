@@ -49,6 +49,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tests/conformance/run.py
+      - name: Conformance summary test
+        run: python tests/conformance/test_summary.py
       - name: Add conformance summary
         run: python tests/conformance/run.py --summary >> "$GITHUB_STEP_SUMMARY"
 
@@ -68,6 +70,9 @@ jobs:
         working-directory: ports/qwiic_Py
       - name: MicroPython suite
         run: PYTHONPATH=. python tests/test_driver.py
+        working-directory: ports/MicroPython
+      - name: MicroPython single-file install
+        run: PYTHONPATH=. python -m unittest tests/test_single_file_install.py -v
         working-directory: ports/MicroPython
       - name: Shared host checks
         run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v

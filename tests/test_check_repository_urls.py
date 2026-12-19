@@ -15,13 +15,13 @@ import check_repository_urls as cru  # noqa: E402
 
 UMBRELLA = "syntax1269/I2C-microSD-Expansion"
 PORTS = {
-    "arduino": ("Arduino", "I2C-microSD-Expansion_Arduino"),
-    "circuitpython": ("CircuitPython", "I2C_microSD_Expansion_CircuitPython"),
-    "qwiic_py": ("qwiic_Py", "I2C_microSD_Expansion_Qwiic_Py"),
-    "micropython": ("MicroPython", "I2C_microSD_Expansion_MicroPython"),
-    "esp_idf": ("ESP-IDF", "I2C_microSD_Expansion_ESP-IDF"),
-    "zephyr": ("Zephyr", "I2C_microSD_Expansion_Zephyr"),
-    "esphome": ("ESPHome", "I2C-microSD-Expansion_ESPHome"),
+    "arduino": ("Arduino", "Arduino", "I2C-microSD-Expansion_Arduino"),
+    "circuitpython": ("CircuitPython", "CircuitPython", "I2C_microSD_Expansion_CircuitPython"),
+    "qwiic_py": ("qwiic_Py", "Qwiic Python", "I2C_microSD_Expansion_Qwiic_Py"),
+    "micropython": ("MicroPython", "MicroPython", "I2C_microSD_Expansion_MicroPython"),
+    "esp_idf": ("ESP-IDF", "ESP-IDF", "I2C_microSD_Expansion_ESP-IDF"),
+    "zephyr": ("Zephyr", "Zephyr", "I2C_microSD_Expansion_Zephyr"),
+    "esphome": ("ESPHome", "ESPHome", "I2C-microSD-Expansion_ESPHome"),
 }
 
 
@@ -41,31 +41,47 @@ class UrlCheck(unittest.TestCase):
                     "repository": f"syntax1269/{repo}",
                     "version": "1.0.0",
                 }
-                for key, (directory, repo) in PORTS.items()
+                for key, (directory, _display, repo) in PORTS.items()
             }
         }
         write(self.root / "ports.json", json.dumps(manifest))
-        links = "\n".join(f"https://github.com/syntax1269/{repo}" for _d, repo in PORTS.values())
-        write(self.root / "README.md", links + "\n")
-        write(self.root / "docs/index.md", links + f"\nhttps://github.com/{UMBRELLA}\n")
+        rows = ["| Library | Repository |", "|---|---|"]
+        rows += [
+            f"| {display} | [repo](https://github.com/syntax1269/{repo}) |"
+            for _key, (_directory, display, repo) in PORTS.items()
+        ]
+        table = "\n".join(rows) + f"\nUmbrella: https://github.com/{UMBRELLA}\n"
+        write(self.root / "README.md", table)
+        write(self.root / "docs/index.md", table)
+        write(self.root / "docs/compatibility.md",
+              f"See [guide](https://github.com/{UMBRELLA}/blob/main/docs/raw-block-mode.md).\n")
         write(self.root / "ports/Arduino/library.properties",
-              "url=https://github.com/syntax1269/I2C-microSD-Expansion_Arduino\n"
-              f"# {UMBRELLA}\n")
+              "name=I2C_microSD_Expansion\n"
+              "url=https://github.com/syntax1269/I2C-microSD-Expansion_Arduino\n")
         write(self.root / "ports/CircuitPython/pyproject.toml",
-              'urls = {Source = "https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython", '
+              'urls = {Homepage = "https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython", '
+              'Source = "https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython", '
               f'"Umbrella project" = "https://github.com/{UMBRELLA}"}}\n')
         write(self.root / "ports/qwiic_Py/setup.py",
-              'url="https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py"\n'
-              f'# {UMBRELLA}\n')
+              "url='https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py'\n"
+              "project_urls={\n"
+              "  'Source': 'https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py',\n"
+              f"  'Umbrella project': 'https://github.com/{UMBRELLA}',\n"
+              "}\n")
         write(self.root / "ports/MicroPython/setup.py",
               'url="https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython"\n'
-              f'# {UMBRELLA}\n')
+              "project_urls={\n"
+              '  "Source": "https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython",\n'
+              f'  "Umbrella project": "https://github.com/{UMBRELLA}",\n'
+              "}\n")
         write(self.root / "ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml",
               "url: https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF\n")
         write(self.root / "ports/Zephyr/README.md",
-              "https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr\n")
+              "Source and issue tracker: [I2C_microSD_Expansion_Zephyr]"
+              "(https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr).\n")
         write(self.root / "ports/ESPHome/README.md",
-              "https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome\n")
+              "external_components:\n"
+              "  - source: github://syntax1269/I2C-microSD-Expansion_ESPHome\n")
         write(self.root / "scripts/export_port.py", 'target = port["repository"]\n')
         write(self.root / ".github/workflows/publish-port.yml",
               "ports.json\nport['repository']\n")
@@ -118,6 +134,29 @@ class UrlCheck(unittest.TestCase):
         pyproject.write_text("urls = {}\n", encoding="utf-8")
         findings = cru.check_urls(self.root)
         self.assertTrue(any("ports/CircuitPython/pyproject.toml" in f for f in findings), findings)
+
+    def test_commented_canonical_url_does_not_hide_wrong_field(self):
+        arduino = self.root / "ports/Arduino/library.properties"
+        arduino.write_text(
+            "url=https://github.com/syntax1269/Wrong_Arduino\n"
+            "# https://github.com/syntax1269/I2C-microSD-Expansion_Arduino\n",
+            encoding="utf-8",
+        )
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("ports/Arduino/library.properties" in f for f in findings), findings)
+
+    def test_wrong_umbrella_url_fails(self):
+        path = self.root / "ports/qwiic_Py/setup.py"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            f"https://github.com/{UMBRELLA}", "https://github.com/syntax1269/Wrong_Umbrella"),
+            encoding="utf-8")
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("ports/qwiic_Py/setup.py" in f for f in findings), findings)
+
+    def test_wrong_owner_link_in_compatibility_fails(self):
+        write(self.root / "docs/compatibility.md", "See https://github.com/someone/Wrong_Port\n")
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("docs/compatibility.md" in f for f in findings), findings)
 
     def test_wrong_docs_index_link_fails(self):
         path = self.root / "docs/index.md"

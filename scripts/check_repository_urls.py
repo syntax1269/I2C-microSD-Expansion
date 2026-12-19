@@ -11,16 +11,124 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UMBRELLA = "syntax1269/I2C-microSD-Expansion"
+PORT_DISPLAY = {
+    "arduino": "Arduino",
+    "circuitpython": "CircuitPython",
+    "qwiic_py": "Qwiic Python",
+    "micropython": "MicroPython",
+    "esp_idf": "ESP-IDF",
+    "zephyr": "Zephyr",
+    "esphome": "ESPHome",
+}
 METADATA_FILES = {
-    "arduino": ("ports/Arduino/library.properties", "url"),
-    "circuitpython": ("ports/CircuitPython/pyproject.toml", "urls"),
-    "qwiic_py": ("ports/qwiic_Py/setup.py", "project_urls"),
-    "micropython": ("ports/MicroPython/setup.py", "project_urls"),
-    "esp_idf": ("ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml", "url"),
-    "zephyr": ("ports/Zephyr/README.md", "source"),
-    "esphome": ("ports/ESPHome/README.md", "external_components"),
+    "arduino": ("ports/Arduino/library.properties", "properties-url"),
+    "circuitpython": ("ports/CircuitPython/pyproject.toml", "pyproject-urls"),
+    "qwiic_py": ("ports/qwiic_Py/setup.py", "setup-urls"),
+    "micropython": ("ports/MicroPython/setup.py", "setup-urls"),
+    "esp_idf": ("ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml", "yaml-url"),
+    "zephyr": ("ports/Zephyr/README.md", "zephyr-readme"),
+    "esphome": ("ports/ESPHome/README.md", "esphome-readme"),
 }
 STALE_RE = re.compile(r"syntax1269/(I2C[-_]microSD[-_]Expansion[A-Za-z0-9_-]*)")
+PRODUCT_REPO_RE = re.compile(r"(?i)^i2c[-_]microsd[-_]expansion")
+GITHUB_URL_RE = re.compile(r"https://github\.com/([^/\s)\"'<>]+)/([^/\s)\"'<>#?]+)")
+
+
+def _canonical(repo: str) -> str:
+    return f"https://github.com/{repo}"
+
+
+def _is_repo_url(value: str, repo: str) -> bool:
+    value = value.strip()
+    base = _canonical(repo)
+    return value == base or value.startswith(base + "/")
+
+
+def _table_row_ok(text: str, display: str, repo: str) -> bool:
+    base = _canonical(repo)
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        if display in line and base in line:
+            return True
+    return False
+
+
+def _parse_pairs(body: str, key_pattern: str) -> dict[str, str]:
+    pairs: dict[str, str] = {}
+    for match in re.finditer(
+        rf"(?:[{key_pattern}\s,{{]*)(?:\"([^\"]+)\"|'([^']+)'|([A-Za-z][A-Za-z0-9 _-]*))"
+        rf"\s*[:=]\s*[\"']([^\"']+)[\"']",
+        body,
+    ):
+        key = match.group(1) or match.group(2) or match.group(3)
+        pairs[key.strip().lower()] = match.group(4)
+    return pairs
+
+
+def _check_metadata(text: str, kind: str, repo: str) -> list[str]:
+    errors: list[str] = []
+    display = f"canonical repository URL for {repo}"
+    expected = _canonical(repo)
+    expected_umbrella = _canonical(UMBRELLA)
+    if kind == "properties-url":
+        match = re.search(r"(?m)^url\s*=\s*(\S+)\s*$", text)
+        if not match:
+            return ["missing url= field"]
+        if match.group(1) != expected:
+            errors.append(f"url= field is {match.group(1)}, expected {expected}")
+    elif kind == "pyproject-urls":
+        match = re.search(r"(?ms)^urls\s*=\s*\{(.*?)\}\s*$", text)
+        if not match:
+            return ["missing urls field"]
+        pairs = _parse_pairs(match.group(1), r"\s")
+        for field in ("homepage", "source"):
+            value = pairs.get(field)
+            if value is None:
+                errors.append(f"urls missing {field.title()} entry")
+            elif not _is_repo_url(value, repo):
+                errors.append(f"urls {field.title()} is {value}, expected {expected}")
+        umbrella = pairs.get("umbrella project")
+        if umbrella is None:
+            errors.append("urls missing Umbrella project entry")
+        elif umbrella != expected_umbrella:
+            errors.append(f"urls Umbrella project is {umbrella}, expected {expected_umbrella}")
+    elif kind == "setup-urls":
+        match = re.search(r"(?m)^\s*url\s*=\s*['\"]([^'\"]+)['\"]", text)
+        if not match:
+            errors.append("missing url= field")
+        elif match.group(1) != expected:
+            errors.append(f"url= field is {match.group(1)}, expected {expected}")
+        block = re.search(r"(?s)project_urls\s*=\s*\{(.*?)\}", text)
+        if not block:
+            errors.append("missing project_urls field")
+        else:
+            pairs = _parse_pairs(block.group(1), r"\s")
+            source = pairs.get("source")
+            if source is None:
+                errors.append("project_urls missing Source entry")
+            elif not _is_repo_url(source, repo):
+                errors.append(f"project_urls Source is {source}, expected {expected}")
+            umbrella = pairs.get("umbrella project")
+            if umbrella is None:
+                errors.append("project_urls missing Umbrella project entry")
+            elif umbrella != expected_umbrella:
+                errors.append(f"project_urls Umbrella project is {umbrella}, expected {expected_umbrella}")
+    elif kind == "yaml-url":
+        match = re.search(r"(?m)^url:\s*(\S+)\s*$", text)
+        if not match:
+            errors.append("missing url: field")
+        elif match.group(1) != expected:
+            errors.append(f"url: field is {match.group(1)}, expected {expected}")
+    elif kind == "zephyr-readme":
+        if f"Source and issue tracker" not in text or f"]({expected})" not in text:
+            errors.append(f"missing source link ({expected})")
+    elif kind == "esphome-readme":
+        if f"github://{repo}" not in text:
+            errors.append(f"missing external component source github://{repo}")
+    if errors:
+        return [f"{display}: {e}" for e in errors]
+    return []
 
 
 def check_urls(root: Path) -> list[str]:
@@ -34,32 +142,28 @@ def check_urls(root: Path) -> list[str]:
     errors: list[str] = []
     canonical = {str(info.get("repository", "")) for info in ports.values()} | {UMBRELLA}
 
-    readme = root / "README.md"
-    index = root / "docs" / "index.md"
-    for name, path in (("README.md", readme), ("docs/index.md", index)):
+    for name in ("README.md", "docs/index.md"):
+        path = root / name
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         for key, info in ports.items():
             repo = str(info.get("repository", ""))
-            if f"https://github.com/{repo}" not in text:
-                errors.append(f"{name}: missing repository link for {key} ({repo})")
-        if f"https://github.com/{UMBRELLA}" not in text:
+            display = PORT_DISPLAY.get(key, key)
+            if not _table_row_ok(text, display, repo):
+                errors.append(f"{name}: missing repository link for {key} in its table row ({repo})")
+        if _canonical(UMBRELLA) not in text:
             errors.append(f"{name}: missing umbrella repository link ({UMBRELLA})")
 
     for key, info in ports.items():
         repo = str(info.get("repository", ""))
         relpath, kind = METADATA_FILES.get(key, ("", ""))
-        path = root / relpath
         if not relpath:
             continue
+        path = root / relpath
         if not path.is_file():
             errors.append(f"{relpath}: package metadata file missing")
             continue
-        text = path.read_text(encoding="utf-8")
-        if repo not in text:
-            errors.append(f"{relpath}: missing canonical repository URL for {key} ({repo})")
-        if key in ("arduino", "qwiic_py", "micropython", "circuitpython"):
-            if UMBRELLA not in text:
-                errors.append(f"{relpath}: missing umbrella project URL ({UMBRELLA})")
+        for message in _check_metadata(path.read_text(encoding="utf-8"), kind, repo):
+            errors.append(f"{relpath}: {message}")
 
     export = root / "scripts" / "export_port.py"
     if not export.is_file():
@@ -75,6 +179,16 @@ def check_urls(root: Path) -> list[str]:
         text = workflow.read_text(encoding="utf-8")
         if "ports.json" not in text or "port['repository']" not in text:
             errors.append("publish-port.yml: repository is not resolved from ports.json")
+
+    compatibility = root / "docs" / "compatibility.md"
+    if compatibility.is_file():
+        for owner, repo in GITHUB_URL_RE.findall(compatibility.read_text(encoding="utf-8")):
+            slug = f"{owner}/{repo}"
+            if slug not in canonical:
+                errors.append(
+                    f"docs/compatibility.md: unexpected repository link {_canonical(slug)} "
+                    f"(expected canonical port or umbrella repository)"
+                )
 
     scan_roots = [root / "README.md", root / "docs", root / "protocol"]
     scan_roots += [
@@ -98,6 +212,12 @@ def check_urls(root: Path) -> list[str]:
                 full = f"syntax1269/{slug}"
                 if full not in canonical:
                     errors.append(f"{path.relative_to(root).as_posix()}: stale repository slug {full}")
+            for owner, repo in GITHUB_URL_RE.findall(text):
+                if PRODUCT_REPO_RE.match(repo) and f"{owner}/{repo}" not in canonical:
+                    errors.append(
+                        f"{path.relative_to(root).as_posix()}: non-canonical repository URL "
+                        f"{_canonical(owner + '/' + repo)}"
+                    )
     return sorted(dict.fromkeys(errors))
 
 

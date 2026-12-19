@@ -100,13 +100,40 @@ No stronger guarantee exists beyond the protocol reference.
 
 ## 7. Safe examples
 
-Read sector 0 and print its first 16 bytes in hex (read-only):
+Create `sd` for your Python port first, then use the same raw-sector calls.
+
+MicroPython:
 
 ```python
 import i2c_microsd
 
 sd = i2c_microsd.I2CmicroSD()
 sd.begin()
+```
+
+CircuitPython:
+
+```python
+import busio
+import board
+from i2c_microsd_module import I2CmicroSD
+
+sd = I2CmicroSD(busio.I2C(board.SCL, board.SDA))
+sd.begin()
+```
+
+Qwiic Python:
+
+```python
+from qwiic_sd_expansion_py import QwiicSDExpansion
+
+sd = QwiicSDExpansion()
+sd.begin()
+```
+
+Read sector 0 and print its first 16 bytes in hex (read-only):
+
+```python
 if sd.capabilities() is None or sd.capabilities().current_storage_mode != 1:
     raise SystemExit("module is not in raw block mode")
 sector = sd.raw_read_sector(0)
@@ -127,7 +154,7 @@ if not sd.raw_write_sector(lba, payload):
     raise SystemExit("raw write failed: %s" % sd.last_error)
 ```
 
-Switching modes uses the same API names on the three Python ports that expose
+Switching modes uses the same method names on the three Python ports that expose
 raw block access (`set_block_mode(mode)`): the call returns after the module
 reboots and the capability cache is refreshed, or returns `False` on failure.
 When the requested mode is already active, `set_block_mode()` is a no-op and

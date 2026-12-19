@@ -356,7 +356,7 @@ is the one to check after a sequence of operations.
 | `MICROSDEXP_OPEN_FAIL` | Open rejected (bad path) |
 | `MICROSDEXP_CARD_ERR` | Card / filesystem error |
 | `MICROSDEXP_QUEUE_FULL` | Module queue full |
-| `MICROSDEXP_INVALID` | Bad argument |
+| `MICROSDEXP_INVALID` | Bad argument, or a NACKed/malformed transaction |
 | `MICROSDEXP_OVERFLOW` | Module buffers full |
 | `MICROSDEXP_TIMEOUT` | Operation timed out |
 | `MICROSDEXP_NO_CARD` | No card inserted |
