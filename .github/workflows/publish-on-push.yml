@@ -14,8 +14,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
   dispatch:
     name: Publish pending port versions
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

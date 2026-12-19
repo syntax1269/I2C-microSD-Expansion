@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    name: Protocol sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/sync_protocol.py --check
+
+  conformance:
+    name: Conformance matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/conformance/run.py
+
+  python:
+    name: Python port suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: CircuitPython suite
+        run: python tests/test_local.py
+        working-directory: ports/CircuitPython
+      - name: Qwiic Python suite
+        run: python tests/test_qwiic_sd_expansion_py.py
+        working-directory: ports/qwiic_Py
+      - name: MicroPython suite
+        run: PYTHONPATH=. python tests/test_driver.py
+        working-directory: ports/MicroPython
+
+  arduino:
+    name: Arduino compile flavours
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - name: Full flavour
+        run: pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev
+      - name: Minimal flavour
+        run: pio ci ports/Arduino/examples/NanoMinimal/NanoMinimal.ino --lib=ports/Arduino --board=esp32dev --project-option="build_flags=-DI2CSDMODULE_MINIMAL"
+      - name: Tiny flavour on Wire
+        run: pio ci ports/Arduino/examples/Tiny85_16B/Tiny85_16B.ino --lib=ports/Arduino --board=esp32dev --project-option="build_flags=-DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1"
