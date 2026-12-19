@@ -26,6 +26,13 @@ constants are named `MICROSDEXP_PIN_PB2` and `MICROSDEXP_PIN_PB3`.
 Modes: `DIGITAL_OUTPUT`, `PWM_OUTPUT`, `DIGITAL_INPUT`, `INPUT_PULLUP`,
 `ANALOG_INPUT`.
 
+A pre-extension frame with all mode masks zero falls back by
+`expansion_pin_count`: 6 pins use scheme 1 and masks `1F 1D 1D 0D 0F 1F`; 3 pins
+use scheme 0 and masks `1F 0F 0F 00 00 00`; any other count uses scheme 0 and
+all masks `00` (every slot absent). Without a valid capability frame, scheme 0
+and mask `1F` for every slot allow modes 0..4 locally, and the module remains
+the authority.
+
 - `microsdexp_set_pin_mode()` applies a mode in RAM immediately; a redundant
   apply is a local no-op and costs no bus transaction. A pin or mode not
   advertised by the capability frame is rejected with `MICROSDEXP_INVALID`.

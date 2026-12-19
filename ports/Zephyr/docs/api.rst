@@ -217,7 +217,9 @@ Expansion pins, PWM and bit-bang
 ``microsdexp_set_pin_mode(dev, pin, mode)``
    Apply a mode in RAM immediately: digital output, PWM output, digital input,
    input with pull-up, or analog input. The pin and mode must be advertised by
-   the capability frame (or its fallback table); otherwise the call fails with
+   the capability frame (or its fallback table; 6 or 3 pins use their layouts,
+   any other count is absent, and no frame allows 0..4 on every slot);
+   otherwise the call fails with
    ``MICROSDEXP_INVALID`` and sends no frame. Redundant applies are local
    no-ops, so they cost no bus transaction.
 
@@ -236,8 +238,9 @@ Expansion pins, PWM and bit-bang
 
 ``microsdexp_pin_valid_modes(dev, pin)``
    Return the pin's valid-mode bitmask from ``pin_valid_modes[]`` (bits 0..4
-   map to modes 0..4). Returns ``0`` for an unknown pin. Without a capability
-   frame, a known ID returns the legacy baseline mask.
+   map to modes 0..4). Returns ``0`` for an unknown pin. Without a valid
+   capability frame, scheme 0 and mask ``1F`` on every slot allow modes 0..4
+   locally.
 
 ``microsdexp_pin_mode_supported(dev, pin, mode)``
    True when the pin advertises the mode and the mode is in range 0..4.

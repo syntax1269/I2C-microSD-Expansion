@@ -4,6 +4,13 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.12
+
+- **Pin fallback corners follow the protocol reference.** `resolve_pin_metadata()`
+  now reports every pin absent, with scheme 0, for a zero-mask pre-extension
+  frame whose pin count is not 3 or 6; without a valid capability frame, scheme
+  0 and mask `1F` on every slot allow modes 0..4 locally.
+
 ## v1.0.11
 
 - Legacy queries (`exists`, `is_dir`, `file_size`, `list_dir`) refuse locally

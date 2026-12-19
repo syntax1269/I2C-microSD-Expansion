@@ -40,16 +40,18 @@ PWM output, bit 2 digital input, bit 3 input pull-up, bit 4 analog input. Bits
 
 If all six masks are zero (pre-extension firmware), the driver falls back by
 `expansion_pin_count`: 6 pins uses scheme `1` with masks `1F 1D 1D 0D 0F 1F`;
-3 pins uses scheme `0` with masks `1F 0F 0F 00 00 00`. Firmware that does not
-implement the capability frame keeps the legacy baseline.
+3 pins uses scheme `0` with masks `1F 0F 0F 00 00 00`; any other count uses
+scheme `0` and all masks `00` (every slot absent). Without a valid capability
+frame, scheme `0` and mask `1F` for every slot allow modes 0..4 locally, and
+the module remains the authority.
 
 Helpers:
 
 - `microsdexp_pin_name(&sd, pin)` — static board name (`"PA5"`, `"PA6"`, `"PB2"`, …)
   or `""` for an unknown ID;
 - `microsdexp_pin_valid_modes(&sd, pin)` — the pin's mask, or `0` for an
-  unknown ID; without a capability frame, a known ID returns the legacy
-  baseline mask;
+  unknown ID; without a valid capability frame, every known ID returns mask
+  `1F`;
 - `microsdexp_pin_mode_supported(&sd, pin, mode)` — true when the mode is
   advertised.
 

@@ -248,14 +248,16 @@ static uint8_t pin_slot(uint8_t pin)
 }
 
 // Resolve the capability frame's pin names and valid-mode masks. Firmware that
-// leaves bytes 23..29 zero uses the fallback by expansion_pin_count. A module
-// with no capability frame keeps the legacy command acceptance (no PWM on PA0).
+// leaves bytes 23..29 zero uses the fallback by expansion_pin_count: 6 and 3
+// use their layout tables, and any other count reports scheme 0 and every pin
+// absent. A module with no capability frame uses scheme 0 and allows modes 0..4
+// on every slot locally.
 static void resolve_pin_metadata(const struct microsdexp_dev *d, uint8_t *scheme,
 				 uint8_t masks[6])
 {
 	static const uint8_t fallback_six[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
 	static const uint8_t fallback_three[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
-	static const uint8_t baseline[6] = {0x1F, 0x1F, 0x1F, 0x1D, 0x1F, 0x1F};
+	static const uint8_t baseline[6] = {0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F};
 	uint8_t s = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
 	uint8_t any = 0;
 
@@ -279,6 +281,7 @@ static void resolve_pin_metadata(const struct microsdexp_dev *d, uint8_t *scheme
 			s = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
 			memcpy(masks, fallback_three, sizeof(fallback_three));
 		} else {
+			s = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
 			for (size_t i = 0; i < 6; i++) {
 				masks[i] = 0;
 			}

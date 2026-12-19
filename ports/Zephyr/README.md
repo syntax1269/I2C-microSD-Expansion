@@ -295,7 +295,10 @@ if (microsdexp_supports_b(&sd, 1UL << 8)) {
 Older modules may not implement the capability frame; the query then reports
 `MICROSDEXP_UNSUPPORTED` and the rest of the API keeps working. Bytes 23–29 of
 the frame report `pin_name_scheme` and one valid-mode mask per pin. Frames that
-leave those bytes zero (pre-extension firmware) fall back by pin count.
+leave those bytes zero (pre-extension firmware) fall back by pin count: 6 or 3
+pins use their layout tables, and any other count reports every pin absent.
+Without a valid capability frame, scheme 0 and mask `1F` for every slot allow
+modes 0..4 locally, and the module remains the authority.
 
 ### Expansion pins and PWM
 
