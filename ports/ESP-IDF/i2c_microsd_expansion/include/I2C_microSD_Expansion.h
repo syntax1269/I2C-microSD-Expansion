@@ -195,7 +195,9 @@ class I2CmicroSD {
   // 0..5 (PA5, ID 2, ID 3, PA0, PA1, PA4); pinName() takes a logical pin ID.
   // pinModeMask() returns the effective valid-mode bitmask, and
   // pinSupportsMode() tests it. A frame with all masks zero uses the layout
-  // fallback by expansion pin count; without a frame, known pins allow 0..4.
+  // fallback: counts 6 and 3 use their tables, and any other count reports
+  // scheme 0 with every pin absent. Without a frame, scheme 0 and mask 0x1F on
+  // every slot allow modes 0..4 locally.
   const char *pinSlotName(uint8_t slot) const;      // nullptr if slot > 5
   const char *pinName(uint8_t pin) const;           // nullptr if unknown pin ID
   uint8_t pinModeMask(uint8_t pin) const;           // 0 = absent / unknown pin

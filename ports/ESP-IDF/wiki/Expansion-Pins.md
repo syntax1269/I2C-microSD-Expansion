@@ -35,7 +35,10 @@ describes mode `m`: `0x1F` all five, `0x1D` no PWM, `0x0F` no analog input,
 `0x0D` digital only, `0x00` absent. Six-pin boards advertise scheme `1` with
 masks `1F 1D 1D 0D 0F 1F`; three-pin boards advertise scheme `0` with
 `1F 0F 0F 00 00 00`. Pre-extension firmware that leaves bytes 23–29 zero uses
-these same masks as the fallback by `expansion_pin_count`.
+these same masks as the fallback for counts 6 and 3; any other count gives
+scheme 0 and every pin absent. Without a valid capability frame, scheme 0 and
+mask `1F` on every slot allow modes 0..4 locally, and the module remains the
+authority.
 
 Pins that do not exist on a given module revision read back as `0xFF`; check
 `readAllPinModes()` or `pinSupportsMode()` rather than assuming every pin is

@@ -44,7 +44,9 @@ or a file-as-directory returns `ERROR` with no stream.
 six-pin layout those IDs are **PA6** and **PA7**; the names and valid modes come
 from the `CAPABILITIES` frame bytes 23–29 (`pin_name_scheme` and
 `pin_valid_modes[]`, with the fallback by `expansion_pin_count` when the masks
-are zero). See `wiki/Protocol-Reference.md` §7 and `wiki/Expansion-Pins.md`.
+are zero: 3 or 6 use their tables and any other count reports every pin absent;
+without a valid frame, scheme 0 and mask `1F` on every slot allow modes 0..4
+locally). See `wiki/Protocol-Reference.md` §7 and `wiki/Expansion-Pins.md`.
 
 ## Identification and info queries
 
@@ -85,7 +87,9 @@ PA5/PA6/PA7/PA0/PA1/PA4), and bytes 24–29 are `pin_valid_modes[]` in
 valid; `0x00` means absent. A pre-extension frame with all six masks zero uses
 the fallback by `expansion_pin_count`: six pins are scheme `1` with masks
 `1F 1D 1D 0D 0F 1F`; three pins are scheme `0` with masks
-`1F 0F 0F 00 00 00`. The component exposes the parsed fields in
+`1F 0F 0F 00 00 00`; any other count gives scheme `0` and all masks `00`.
+Without a valid capability frame, scheme `0` and mask `1F` on every slot allow
+modes 0..4 locally. The component exposes the parsed fields in
 `Capabilities` and the resolved names and masks through `pinSlotName()`,
 `pinName()`, `pinModeMask()` and `pinSupportsMode()`.
 

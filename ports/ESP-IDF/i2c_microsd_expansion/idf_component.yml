@@ -1,4 +1,4 @@
-version: "0.1.11"
+version: "0.1.12"
 description: >-
   Native ESP-IDF host library for the I2C microSD Expansion module.
   FAT16/FAT32/exFAT storage, expansion pins, NeoPixel bit-bang and diagnostics

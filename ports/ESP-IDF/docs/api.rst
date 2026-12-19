@@ -122,7 +122,9 @@ Capability discovery
    for that pin; zero means absent. A frame that leaves these bytes zero uses
    the fallback by pin count: six pins are scheme 1 with masks
    ``1F 1D 1D 0D 0F 1F``; three pins are scheme 0 with masks
-   ``1F 0F 0F 00 00 00``.
+   ``1F 0F 0F 00 00 00``; any other count reports scheme 0 and every pin absent.
+   Without a valid capability frame, scheme 0 and mask ``1F`` for every slot
+   allow modes 0..4 locally.
 
    Feature bits are exposed as enumerators such as
    ``MICROSDEXP_CAP_RENAME``, ``MICROSDEXP_CAP_CRC32`` and the legacy shifted
@@ -169,9 +171,9 @@ Capability discovery
    slot 0..5; ``pinName()`` takes a logical pin ID (``MICROSDEXP_PIN_*``).
    ``pinModeMask()`` returns the effective valid-mode bitmask for a logical pin,
    and ``pinSupportsMode()`` tests whether a mode is valid. They return
-   ``nullptr`` / ``0`` / ``false`` for an unknown slot or pin. Without a
-   capability frame, the legacy PA5/PB2/PB3/PA0/PA1/PA4 names and the baseline
-   modes are used.
+   ``nullptr`` / ``0`` / ``false`` for an unknown slot or pin. Without a valid
+   capability frame, scheme 0 names (PA5/PB2/PB3/PA0/PA1/PA4) and mask ``1F``
+   on every slot allow modes 0..4 locally.
 
 File API
 --------

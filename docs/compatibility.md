@@ -21,7 +21,7 @@ tier:
 | CircuitPython | Python | 1.0.28 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.29 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.18 | Python package |
-| ESP-IDF | C++ | 0.1.11 | ESP Component Registry |
+| ESP-IDF | C++ | 0.1.12 | ESP Component Registry |
 | Zephyr | C | 1.0.11 | Zephyr module |
 | ESPHome | C++ | 0.1.6 | ESPHome external component |
 

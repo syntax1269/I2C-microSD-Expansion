@@ -263,8 +263,11 @@ one mode (`0` digital output, `1` PWM, `2` digital input, `3` input with
 pull-up, `4` analog input); zero means absent. A pre-extension frame that leaves
 all masks zero uses the documented fallback by `expansionPinCount` (six pins:
 scheme `1` with masks `1F 1D 1D 0D 0F 1F`; three pins: scheme `0` with masks
-`1F 0F 0F 00 00 00`). Use `pinSlotName()`, `pinName()`, `pinModeMask()` and
-`pinSupportsMode()` to read the resolved values.
+`1F 0F 0F 00 00 00`; any other count: scheme `0` with all masks `00`). Without
+a valid capability frame, scheme `0` and mask `1F` for every slot allow modes
+0..4 locally, and the module remains the authority. Use `pinSlotName()`,
+`pinName()`, `pinModeMask()` and `pinSupportsMode()` to read the resolved
+values.
 
 ### Expansion pins, PWM and NeoPixel
 

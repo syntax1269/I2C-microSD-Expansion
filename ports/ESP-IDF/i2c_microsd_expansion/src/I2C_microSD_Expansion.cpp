@@ -490,6 +490,9 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
       static const uint8_t three[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
       c.pinNameScheme = 0;
       for (uint8_t i = 0; i < 6; ++i) c.pinValidModes[i] = three[i];
+    } else {
+      c.pinNameScheme = 0;
+      for (uint8_t i = 0; i < 6; ++i) c.pinValidModes[i] = 0;
     }
   }
   if (out) *out = c;
