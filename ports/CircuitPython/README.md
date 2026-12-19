@@ -337,9 +337,11 @@ adc = microSDexp.adc_pa5()                                # PA5 ADC
 
 `set_pin_mode()`, `pwm_write()` and `adc_pin()` check the pin's advertised mode
 mask before any bus traffic and report `INVALID` for an absent pin or an
-unsupported mode. If the module does not answer the capability command, the
-library keeps the historical baseline but still refuses modes the known
-hardware does not support.
+unsupported mode. If the module does not answer the capability command or
+sends an invalid frame, the library uses scheme `0` and mask `0x1F` for every
+slot: every pin accepts modes 0..4 locally, and the module remains the
+authority. A zero-mask pre-extension frame with a pin count other than 3 or 6
+reports every pin absent.
 
 `protocol` defines all five mode constants:
 `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT` (`0`), `MICROSDEXP_PIN_MODE_PWM_OUTPUT`

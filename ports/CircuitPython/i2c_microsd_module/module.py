@@ -97,10 +97,9 @@ _FALLBACK_PIN_MODES = {
     6: (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F),
     3: (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00),
 }
-# No capability frame at all: keep the historical usable baseline, but reject
-# modes the known hardware never supports (PWM on PA0, analog on PA0/PA1/PB2/
-# PB3). Presence is still read from PIN_MODE_READ.
-_BASELINE_PIN_MODES = (0x1F, 0x0F, 0x0F, 0x0D, 0x0F, 0x1F)
+# No capability frame at all: scheme 0 and every slot accepts modes 0..4 locally;
+# the module remains the authority on whether it executes the command.
+_BASELINE_PIN_MODES = (0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F)
 
 
 class Capabilities:

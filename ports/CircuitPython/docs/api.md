@@ -162,7 +162,9 @@ PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4),
 mode `m` is valid) and `pin_modes_advertised` (false when the frame used the
 pre-extension fallback). Methods: `pin_names()`, `pin_name(pin_id)`,
 `pin_mode_mask(pin_id)` and `pin_supports_mode(pin_id, mode)`. A zero-mask frame
-from pre-extension firmware falls back by `expansion_pin_count` (6 or 3).
+from pre-extension firmware falls back by `expansion_pin_count` (6 or 3); any
+other count reports every pin absent. With no valid frame, scheme `0` and mask
+`0x1F` for every slot allow modes 0..4 locally.
 
 ## `DirEntry`
 

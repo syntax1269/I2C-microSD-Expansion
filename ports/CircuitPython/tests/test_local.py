@@ -739,7 +739,9 @@ def test_one_shot_file_helpers():
 
 def test_extra_user_pins():
     """PA0/PA1/PA4 are addressable through the generic pin API."""
-    b = I2CmicroSD(MockI2CDevice(), scl_hz=400000)
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(6, 1, SIX_PIN_MASKS)
+    b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
 
     # PA0: digital only.
@@ -1345,6 +1347,21 @@ def test_capability_zero_mask_fallback():
     assert caps3.pin_name_scheme == 0 and caps3.pin_valid_modes == THREE_PIN_MASKS
     assert not caps3.pin_supports_mode(protocol.MICROSDEXP_PIN_PA4, 0)
     assert caps3.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+
+    # Counts other than 6 and 3 are not guessed: scheme 0, every slot absent.
+    for count in (0, 4, 5):
+        devu = MockI2CDevice()
+        devu._caps_frame = build_caps_frame(count, 1, (0, 0, 0, 0, 0, 0))
+        bu = I2CmicroSD(devu, scl_hz=400000)
+        assert bu.begin()
+        capsu = bu.capabilities()
+        assert capsu is not None
+        assert capsu.pin_name_scheme == 0, count
+        assert capsu.pin_valid_modes == (0, 0, 0, 0, 0, 0), count
+        assert bu.pin_mode_mask(protocol.MICROSDEXP_PIN_PA5) == 0
+        assert not bu.pin_supports_mode(protocol.MICROSDEXP_PIN_PA5, 0)
+        assert not bu.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)
+        assert bu.last_error == MicroSDExpError.INVALID
     print("test_capability_zero_mask_fallback PASS")
 
 
@@ -1837,6 +1854,25 @@ def test_lazy_read_open():
     print("test_lazy_read_open PASS")
 
 
+def test_capability_missing_frame_baseline():
+    """No CAPABILITIES frame: baseline allows all modes on every pin slot."""
+    dev = MockI2CDevice()          # _caps_frame is None -> CAPABILITIES NACKs
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.capabilities() is None
+    pins = (protocol.MICROSDEXP_PIN_PA5, protocol.MICROSDEXP_PIN_PB2,
+            protocol.MICROSDEXP_PIN_PB3, protocol.MICROSDEXP_PIN_PA0,
+            protocol.MICROSDEXP_PIN_PA1, protocol.MICROSDEXP_PIN_PA4)
+    assert b.pin_names() == ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+    for pin in pins:
+        assert b.pin_mode_mask(pin) == 0x1F, pin
+        for mode in range(5):
+            assert b.pin_supports_mode(pin, mode), (pin, mode)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 4)
+    assert b.last_error == MicroSDExpError.OK
+    print("test_capability_missing_frame_baseline PASS")
+
+
 def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
     dev = MockI2CDevice()
@@ -1929,6 +1965,7 @@ if __name__ == "__main__":
     test_set_block_mode_noop_keeps_open_file()
     test_blockdev()
     test_pending_async_refuses_legacy_queries()
+    test_capability_missing_frame_baseline()
     print("ALL PASS")
 
 

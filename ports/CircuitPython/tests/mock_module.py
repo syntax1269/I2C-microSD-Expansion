@@ -39,10 +39,10 @@ _PIN_SLOTS = {
 }
 _DEFAULT_PIN_MASKS = {
     protocol.MICROSDEXP_PIN_PA5: 0x1F,
-    protocol.MICROSDEXP_PIN_PB2: 0x0F,
-    protocol.MICROSDEXP_PIN_PB3: 0x0F,
-    protocol.MICROSDEXP_PIN_PA0: 0x0D,
-    protocol.MICROSDEXP_PIN_PA1: 0x0F,
+    protocol.MICROSDEXP_PIN_PB2: 0x1F,
+    protocol.MICROSDEXP_PIN_PB3: 0x1F,
+    protocol.MICROSDEXP_PIN_PA0: 0x1F,
+    protocol.MICROSDEXP_PIN_PA1: 0x1F,
     protocol.MICROSDEXP_PIN_PA4: 0x1F,
 }
 _MODE_CMD_PIN = {
