@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Tests for scripts/validate_versions.py."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import validate_versions as vv  # noqa: E402
+
+PORTS = {
+    "arduino": ("Arduino", "0.1.72", "I2C-microSD-Expansion_Arduino"),
+    "circuitpython": ("CircuitPython", "1.0.28", "I2C_microSD_Expansion_CircuitPython"),
+    "qwiic_py": ("qwiic_Py", "1.0.29", "I2C_microSD_Expansion_Qwiic_Py"),
+    "micropython": ("MicroPython", "1.0.18", "I2C_microSD_Expansion_MicroPython"),
+    "esp_idf": ("ESP-IDF", "0.1.13", "I2C_microSD_Expansion_ESP-IDF"),
+    "zephyr": ("Zephyr", "1.0.12", "I2C_microSD_Expansion_Zephyr"),
+    "esphome": ("ESPHome", "0.1.7", "I2C-microSD-Expansion_ESPHome"),
+}
+LABELS = {
+    "arduino": "Arduino",
+    "circuitpython": "CircuitPython",
+    "qwiic_py": "Qwiic Python",
+    "micropython": "MicroPython",
+    "esp_idf": "ESP-IDF",
+    "zephyr": "Zephyr",
+    "esphome": "ESPHome",
+}
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def make_tree(root: Path) -> None:
+    manifest = {
+        "project": "I2C-microSD-Expansion",
+        "protocol_revision": 2,
+        "default_branch": "main",
+        "ports": {
+            key: {
+                "directory": directory,
+                "repository": f"syntax1269/{repo}",
+                "version": version,
+                "language": "C++",
+                "channel": "test",
+                "tag_prefix": f"ports/{directory}/v",
+            }
+            for key, (directory, version, repo) in PORTS.items()
+        },
+    }
+    write(root / "ports.json", json.dumps(manifest))
+    for key, (directory, version, _repo) in PORTS.items():
+        port = root / "ports" / directory
+        write(port / "CHANGELOG.md", f"# Changelog\n\n## [{version}] - 2026-12-19\n\n- test\n")
+        write(port / "docs" / "conf.py", f'version = "{version}"\nrelease = "{version}"\n')
+        if key == "arduino":
+            write(port / "library.properties", f"name=Test\nversion={version}\n")
+        elif key == "circuitpython":
+            write(port / "pyproject.toml", f'[project]\nname = "test"\nversion = "{version}"\n')
+            write(port / "i2c_microsd_module" / "__init__.py", f'__version__ = "{version}"\n')
+        elif key == "qwiic_py":
+            write(port / "setup.py", f"setup(\n    name='x',\n    version='{version}',\n)\n")
+            write(port / "qwiic_sd_expansion_py.py", f'__version__ = "{version}"\n')
+        elif key == "micropython":
+            write(port / "setup.py", f'setup(\n    name="x",\n    version="{version}",\n)\n')
+            write(port / "i2c_microsd.py", f'__version__ = "{version}"\n')
+        elif key == "esp_idf":
+            write(port / "i2c_microsd_expansion" / "idf_component.yml", f'version: "{version}"\n')
+    for name in ("docs/index.md", "docs/compatibility.md"):
+        rows = "\n".join(
+            f"| {LABELS[key]} | C++ | {version} | x |"
+            for key, (_directory, version, _repo) in PORTS.items()
+        )
+        write(root / name, f"# Docs\n\n| Library | Language | Version | Notes |\n|---|---|---|---|\n{rows}\n")
+
+
+class VersionValidation(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="versions-")
+        self.root = Path(self.tmp.name)
+        make_tree(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_valid_tree_returns_empty(self):
+        self.assertEqual(vv.validate_versions(self.root), [])
+
+    def test_every_version_location_is_checked(self):
+        cases = [
+            ("ports/Arduino/library.properties", "version=0.1.72", "version=9.9.9"),
+            ("ports/CircuitPython/pyproject.toml", 'version = "1.0.28"', 'version = "9.9.9"'),
+            ("ports/CircuitPython/i2c_microsd_module/__init__.py", '1.0.28', '9.9.9'),
+            ("ports/qwiic_Py/setup.py", "version='1.0.29'", "version='9.9.9'"),
+            ("ports/qwiic_Py/qwiic_sd_expansion_py.py", "1.0.29", "9.9.9"),
+            ("ports/MicroPython/setup.py", 'version="1.0.18"', 'version="9.9.9"'),
+            ("ports/MicroPython/i2c_microsd.py", "1.0.18", "9.9.9"),
+            ("ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml", "0.1.13", "9.9.9"),
+            ("ports/Zephyr/docs/conf.py", 'release = "1.0.12"', 'release = "9.9.9"'),
+            ("ports/Arduino/CHANGELOG.md", "[0.1.72]", "[9.9.9]"),
+            ("docs/index.md", "| Arduino | C++ | 0.1.72 |", "| Arduino | C++ | 9.9.9 |"),
+            ("docs/compatibility.md", "| Zephyr | C++ | 1.0.12 |", "| Zephyr | C++ | 9.9.9 |"),
+        ]
+        for relpath, old, new in cases:
+            path = self.root / relpath
+            original = path.read_text(encoding="utf-8")
+            path.write_text(original.replace(old, new), encoding="utf-8")
+            findings = vv.validate_versions(self.root)
+            self.assertTrue(findings, f"no finding for {relpath}")
+            self.assertTrue(any(relpath in f for f in findings), findings)
+            path.write_text(original, encoding="utf-8")
+
+    def test_circuitpython_pyproject_mismatch_names_file_and_field(self):
+        path = self.root / "ports/CircuitPython/pyproject.toml"
+        path.write_text('[project]\nname = "test"\nversion = "9.9.9"\n', encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        matched = [f for f in findings if "pyproject.toml" in f]
+        self.assertTrue(matched)
+        self.assertIn("project.version", matched[0])
+        self.assertIn("9.9.9", matched[0])
+        self.assertIn("1.0.28", matched[0])
+
+    def test_exported_tree_validates_pyproject_and_startup_files(self):
+        tree = self.root / "export"
+        write(tree / "LICENSE", "MIT\n")
+        write(tree / "README.md", "readme\n")
+        write(tree / "CHANGELOG.md", "## [1.0.28] - 2026-12-19\n")
+        write(tree / "wiki/Protocol-Reference.md", "protocol\n")
+        write(tree / "pyproject.toml", '[project]\nname = "test"\nversion = "1.0.28"\n')
+        write(tree / "i2c_microsd_module/__init__.py", '__version__ = "1.0.28"\n')
+        write(tree / "docs/conf.py", 'version = "1.0.28"\nrelease = "1.0.28"\n')
+        self.assertEqual(vv.validate_exported_tree(tree, "circuitpython", "1.0.28"), [])
+        (tree / "pyproject.toml").write_text(
+            '[project]\nname = "test"\nversion = "9.9.9"\n', encoding="utf-8"
+        )
+        self.assertTrue(any("9.9.9" in f for f in vv.validate_exported_tree(tree, "circuitpython", "1.0.28")))
+        (tree / "pyproject.toml").unlink()
+        self.assertTrue(any("pyproject.toml" in f for f in vv.validate_exported_tree(tree, "circuitpython", "1.0.28")))
+        (tree / "LICENSE").unlink()
+        self.assertTrue(any("LICENSE" in f for f in vv.validate_exported_tree(tree, "circuitpython", "1.0.28")))
+
+    def test_report_lists_all_seven_ports(self):
+        report = self.root / "report.md"
+        vv.write_report(report, self.root)
+        lines = [line for line in report.read_text(encoding="utf-8").splitlines() if line.startswith("|")]
+        self.assertEqual(len(lines), 9)  # header + separator + seven ports
+        self.assertIn("PASS", report.read_text(encoding="utf-8"))
+
+    def test_cli_failure_returns_one(self):
+        (self.root / "ports/Arduino/library.properties").write_text(
+            "version=9.9.9\n", encoding="utf-8"
+        )
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code = vv.main(["--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("Arduino", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

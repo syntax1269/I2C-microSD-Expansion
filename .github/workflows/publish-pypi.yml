@@ -77,6 +77,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Validate version declarations
+        run: python scripts/validate_versions.py --port "$PORT" --report version-report.md
+
       - name: Verify version and resolve the package
         id: meta
         run: |
@@ -178,6 +181,36 @@ jobs:
           name: python-dist
           path: ports/${{ steps.meta.outputs.directory }}/dist
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-version-report
+          path: version-report.md
+          if-no-files-found: error
+
+      - name: Write package summary
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+          PACKAGE: ${{ steps.meta.outputs.package }}
+          MODULE: ${{ steps.meta.outputs.module }}
+          TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import os
+          repo = os.environ["SOURCE_REPO"]
+          sha = os.environ["SOURCE_SHA"]
+          lines = [
+              "| Port | Version | Package | Module | Target | Dry run | Source |",
+              "|---|---|---|---|---|---|---|",
+              f"| {os.environ['PORT']} | {os.environ['VERSION']} | {os.environ['PACKAGE']} | {os.environ['MODULE']} | {os.environ['TARGET']} | {os.environ['DRY_RUN']} | {repo}@{sha} |",
+              "",
+              f"Source commit: https://github.com/{repo}/commit/{sha}",
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          PY
 
   publish:
     name: Upload to the package index

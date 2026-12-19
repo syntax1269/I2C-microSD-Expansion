@@ -18,6 +18,26 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/sync_protocol.py --check
+      - run: python scripts/check_port_inventory.py
+      - run: python scripts/check_repository_urls.py
+
+  versions:
+    name: Version validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate version declarations
+        run: python scripts/validate_versions.py --report versions-report.md
+      - name: Validate script tests
+        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: versions-report
+          path: versions-report.md
+          if-no-files-found: error
 
   conformance:
     name: Conformance matrix
@@ -28,6 +48,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tests/conformance/run.py
+      - name: Add conformance summary
+        run: python tests/conformance/run.py --summary >> "$GITHUB_STEP_SUMMARY"
 
   python:
     name: Python port suites
@@ -46,6 +68,8 @@ jobs:
       - name: MicroPython suite
         run: PYTHONPATH=. python tests/test_driver.py
         working-directory: ports/MicroPython
+      - name: Shared host checks
+        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
 
   arduino:
     name: Arduino compile flavours

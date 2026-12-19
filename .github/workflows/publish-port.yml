@@ -120,6 +120,17 @@ jobs:
       - name: Export clean distribution tree
         run: python scripts/export_port.py "$PORT" --out dist --force
 
+      - name: Validate exported version metadata
+        env:
+          NAME: ${{ steps.meta.outputs.name }}
+        run: python scripts/validate_versions.py --port "$PORT" --tree "dist/$NAME" --version "$VERSION" --report export-version-report.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: version-report
+          path: export-version-report.md
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: port-tree
@@ -127,8 +138,27 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  preflight:
+    name: Validate exported tree
+    needs: export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: dist/${{ needs.export.outputs.name }}
+      - name: Validate exported version metadata
+        run: python scripts/validate_versions.py --port "${{ inputs.port }}" --tree "dist/${{ needs.export.outputs.name }}" --version "${{ inputs.version }}"
+      - name: Check exported tree contents
+        run: python scripts/check_export.py --tree "dist/${{ needs.export.outputs.name }}" --port "${{ inputs.port }}" --version "${{ inputs.version }}"
+
   conformance:
     name: Conformance matrix
+    needs: [export, preflight]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -137,10 +167,12 @@ jobs:
           python-version: "3.12"
       - name: Run the shared matrix
         run: python tests/conformance/run.py
+      - name: Add conformance summary
+        run: python tests/conformance/run.py --summary >> "$GITHUB_STEP_SUMMARY"
 
   validate-arduino:
     name: Validate Arduino
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'arduino'
     runs-on: ubuntu-latest
     steps:
@@ -156,7 +188,7 @@ jobs:
 
   validate-circuitpython:
     name: Validate CircuitPython
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'circuitpython'
     runs-on: ubuntu-latest
     steps:
@@ -172,7 +204,7 @@ jobs:
 
   validate-qwiic:
     name: Validate Qwiic Python
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'qwiic_py'
     runs-on: ubuntu-latest
     steps:
@@ -188,7 +220,7 @@ jobs:
 
   validate-micropython:
     name: Validate MicroPython
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'micropython'
     runs-on: ubuntu-latest
     steps:
@@ -204,7 +236,7 @@ jobs:
 
   validate-esp-idf:
     name: Validate ESP-IDF
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'esp_idf'
     runs-on: ubuntu-latest
     steps:
@@ -222,7 +254,7 @@ jobs:
 
   validate-zephyr:
     name: Validate Zephyr
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'zephyr'
     runs-on: ubuntu-latest
     steps:
@@ -252,7 +284,7 @@ jobs:
 
   validate-esphome:
     name: Validate ESPHome
-    needs: export
+    needs: [export, preflight]
     if: inputs.port == 'esphome'
     runs-on: ubuntu-latest
     steps:
@@ -265,7 +297,7 @@ jobs:
           python-version: "3.12"
       - name: Install ESPHome
         run: |
-          pip install "esphome>=2026.11"
+          pip install "esphome==2026.12.1"
           esphome version
       - name: Check the exported component
         run: |
@@ -290,6 +322,7 @@ jobs:
     name: Publish distribution repository
     needs:
       - export
+      - preflight
       - conformance
       - validate-arduino
       - validate-circuitpython
@@ -298,9 +331,10 @@ jobs:
       - validate-esp-idf
       - validate-zephyr
       - validate-esphome
-    if: always() && !inputs.dry_run && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && !inputs.dry_run && needs.preflight.result == 'success' && needs.conformance.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: port-tree
@@ -313,6 +347,8 @@ jobs:
           NAME: ${{ needs.export.outputs.name }}
           BRANCH: ${{ needs.export.outputs.branch }}
           VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ -z "${TOKEN}" ]; then
@@ -323,53 +359,7 @@ jobs:
           # --checksum: a version bump keeps file sizes identical, and rsync's
           # default size+mtime quick check then skips the changed files.
           rsync -a --checksum --delete --exclude='.git' "dist/${NAME}/" target/
-
-          python3 - <<'PY'
-          import os, pathlib, re, sys
-
-          version = os.environ["VERSION"]
-          target = pathlib.Path("target")
-
-          setup = target / "setup.py"
-          if setup.is_file():
-              text = setup.read_text(encoding="utf-8")
-              match = re.search(r"^\s*version\s*=\s*['\"]([^'\"]+)['\"]", text, re.M)
-              found = match.group(1) if match else "missing"
-              if found != version:
-                  sys.exit(f"::error::exported setup.py says {found}, expected {version}")
-
-          props = target / "library.properties"
-          if props.is_file():
-              for line in props.read_text(encoding="utf-8").splitlines():
-                  if line.startswith("version="):
-                      found = line.split("=", 1)[1].strip()
-                      if found != version:
-                          sys.exit(
-                              f"::error::exported library.properties says {found}, "
-                              f"expected {version}"
-                          )
-
-          conf = target / "docs" / "conf.py"
-          if conf.is_file():
-              match = re.search(r"^version\s*=\s*['\"]([^'\"]+)['\"]",
-                                conf.read_text(encoding="utf-8"), re.M)
-              found = match.group(1) if match else "missing"
-              if found != version:
-                  sys.exit(f"::error::exported docs/conf.py says {found}, expected {version}")
-
-          changelog = target / "CHANGELOG.md"
-          if changelog.is_file():
-              match = re.search(r"^##\s*\[?v?([0-9][^\]\s]*)",
-                                changelog.read_text(encoding="utf-8"), re.M)
-              found = match.group(1) if match else "missing"
-              if found != version:
-                  sys.exit(
-                      f"::error::exported CHANGELOG.md starts at {found}, "
-                      f"expected {version}"
-                  )
-
-          print(f"exported tree declares {version}")
-          PY
+          python3 scripts/validate_versions.py --port "${{ inputs.port }}" --tree target --version "$VERSION"
 
           cd target
           git config user.name "syntax1269"
@@ -394,7 +384,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "content already at ${VERSION}; verifying the tag is published"
           else
-            git commit -m "Release ${VERSION}"
+            git commit -m "Release ${VERSION}" -m "Source: https://github.com/${SOURCE_REPO}/commit/${SOURCE_SHA}"
             push_with_retry "HEAD:${BRANCH}" "branch ${BRANCH}"
           fi
 
@@ -410,18 +400,27 @@ jobs:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           REPOSITORY: ${{ needs.export.outputs.repository }}
           VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+          PORT_KEY: ${{ inputs.port }}
+          NAME: ${{ needs.export.outputs.name }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json, os, urllib.error, urllib.request
           repository, version = os.environ["REPOSITORY"], os.environ["VERSION"]
+          source_sha = os.environ["SOURCE_SHA"]
+          source_repo = os.environ["SOURCE_REPO"]
           body = (
               f"Release {version} of the I2C microSD Expansion host library.\n\n"
               f"See the repository README for installation and API details: "
               f"https://github.com/{repository}#readme\n\n"
               "Wire protocol revision 2, I2C address 0x6E (0x6A-0x6F), 3.3 V or 5 V bus, "
               "100 kHz to 1 MHz.\n\n"
-              "Documentation: https://github.com/syntax1269/I2C-microSD-Expansion\n"
+              "Documentation: https://github.com/syntax1269/I2C-microSD-Expansion\n\n"
+              f"Source: {source_repo}@{source_sha}\n"
+              f"Source commit: https://github.com/{source_repo}/commit/{source_sha}\n"
+              f"Port: {os.environ['PORT_KEY']} ({os.environ['NAME']}) v{version}\n"
           )
           data = json.dumps({
               "tag_name": f"v{version}", "name": f"v{version}", "body": body,
@@ -446,8 +445,17 @@ jobs:
     name: Upload to PyPI
     needs:
       - export
+      - preflight
+      - conformance
+      - validate-arduino
+      - validate-circuitpython
+      - validate-qwiic
+      - validate-micropython
+      - validate-esp-idf
+      - validate-zephyr
+      - validate-esphome
       - publish
-    if: always() && needs.export.outputs.pypi_package != '' && (needs.publish.result == 'success' || inputs.dry_run)
+    if: always() && needs.export.outputs.pypi_package != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     uses: ./.github/workflows/publish-pypi.yml
     with:
       port: ${{ inputs.port }}
@@ -455,3 +463,63 @@ jobs:
       target: pypi
       dry_run: ${{ inputs.dry_run }}
     secrets: inherit
+
+  summary:
+    name: Validation summary
+    needs:
+      - export
+      - preflight
+      - conformance
+      - validate-arduino
+      - validate-circuitpython
+      - validate-qwiic
+      - validate-micropython
+      - validate-esp-idf
+      - validate-zephyr
+      - validate-esphome
+      - publish
+      - pypi
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write workflow summary
+        env:
+          PORT: ${{ inputs.port }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R_EXPORT: ${{ needs.export.result }}
+          R_PREFLIGHT: ${{ needs.preflight.result }}
+          R_CONFORMANCE: ${{ needs.conformance.result }}
+          R_ARDUINO: ${{ needs.validate-arduino.result }}
+          R_CIRCUITPYTHON: ${{ needs.validate-circuitpython.result }}
+          R_QWIIC: ${{ needs.validate-qwiic.result }}
+          R_MICROPYTHON: ${{ needs.validate-micropython.result }}
+          R_ESPIDF: ${{ needs.validate-esp-idf.result }}
+          R_ZEPHYR: ${{ needs.validate-zephyr.result }}
+          R_ESPHOME: ${{ needs.validate-esphome.result }}
+          R_PUBLISH: ${{ needs.publish.result }}
+          R_PYPI: ${{ needs.pypi.result }}
+        run: |
+          python3 - <<'PY'
+          import os
+          port = os.environ["PORT"]
+          keys = {
+              "arduino": "R_ARDUINO", "circuitpython": "R_CIRCUITPYTHON",
+              "qwiic_py": "R_QWIIC", "micropython": "R_MICROPYTHON",
+              "esp_idf": "R_ESPIDF", "zephyr": "R_ZEPHYR", "esphome": "R_ESPHOME",
+          }
+          validation = os.environ.get(keys.get(port, ""), "skipped")
+          publish = os.environ["R_PUBLISH"]
+          if os.environ["DRY_RUN"].lower() == "true" and publish in ("skipped", ""):
+              publish = "skipped (dry run)"
+          pypi = os.environ["R_PYPI"]
+          if os.environ["DRY_RUN"].lower() == "true" and pypi in ("skipped", ""):
+              pypi = "skipped (dry run)"
+          lines = [
+              "| Port | Version | Export | Preflight | Conformance | Port validation | Publish | PyPI |",
+              "|---|---|---|---|---|---|---|---|",
+              f"| {port} | {os.environ['VERSION']} | {os.environ['R_EXPORT']} | {os.environ['R_PREFLIGHT']} | {os.environ['R_CONFORMANCE']} | {validation} | {publish} | {pypi} |",
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          PY
