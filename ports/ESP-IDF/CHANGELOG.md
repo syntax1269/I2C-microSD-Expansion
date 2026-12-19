@@ -4,6 +4,15 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.13] - 2026-12-18
+
+### Fixed
+
+- **Reserved pin-mask bits no longer suppress the fallback.** Capability bytes
+  24–29 are masked with `0x1F` before deciding whether the frame advertises pin
+  modes; a frame whose only set bits are reserved is treated as a zero-mask
+  pre-extension frame, matching the other six ports and the protocol reference.
+
 ## [0.1.12] - 2026-12-18
 
 ### Fixed
