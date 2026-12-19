@@ -24,10 +24,13 @@ Each mask uses bit `m` for mode `m` (0 digital output, 1 PWM, 2 digital input,
 Scheme 0 names the slots PA5, PB2, PB3, PA0, PA1, PA4; scheme 1 names them PA5,
 PA6, PA7, PA0, PA1, PA4. If all six masks are zero (pre-extension firmware),
 hosts use the fallback by `expansion_pin_count`: 6 -> scheme 1 with masks
-`1F 1D 1D 0D 0F 1F`; 3 -> scheme 0 with masks `1F 0F 0F 00 00 00`.
+`1F 1D 1D 0D 0F 1F`; 3 -> scheme 0 with masks `1F 0F 0F 00 00 00`; any other
+count -> scheme 0 and all masks `00` (every slot absent).
 
-A NACK on `0x45` means older firmware. `capabilities()` returns `None` and
-`last_error == MICROSDEXP_UNSUPPORTED`; `begin()` still succeeds.
+A NACK on `0x45` or an invalid frame means no usable capability frame.
+`capabilities()` returns `None` (`last_error == MICROSDEXP_UNSUPPORTED` on a
+NACK); `begin()` still succeeds, and pin calls use scheme 0 with mask `1F` for
+every slot, so every pin ID accepts modes 0..4 locally.
 
 ## Raw block mode (0x50, 0x51, 0x53)
 

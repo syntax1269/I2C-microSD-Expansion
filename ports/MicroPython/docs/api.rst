@@ -174,8 +174,9 @@ Main class
       ``pin_mode_mask()`` returns the five-bit valid-mode mask for a logical
       pin ID; ``pin_supports_mode()`` is true when that bit is set. A
       pre-extension frame with all masks zero falls back by
-      ``expansion_pin_count``. Without the capability command, the driver keeps
-      a usable baseline table.
+      ``expansion_pin_count`` (6 or 3); any other count reports every pin
+      absent. Without a valid capability frame, scheme 0 and mask ``1F`` for
+      every slot allow modes 0..4 locally.
 
    .. method:: volume_name()
 

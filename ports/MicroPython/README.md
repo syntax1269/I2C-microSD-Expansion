@@ -338,7 +338,10 @@ protocol. `Capabilities` exposes `pin_names()`, `pin_name(pin_id)`,
 `pin_names()`, `pin_name()`, `pin_mode_mask()` and `pin_supports_mode()` use the
 same resolved table. `set_pin_mode()`, `pwm_write()` and `adc_pin()` reject a
 mode the pin does not advertise before any bus traffic. Firmware that leaves
-bytes 23–29 zero uses the protocol fallback by `expansion_pin_count`.
+bytes 23–29 zero uses the protocol fallback by `expansion_pin_count`: 6 or 3
+pins use their layout tables, and any other count reports every pin absent.
+Without a valid capability frame, scheme `0` and mask `1F` for every slot allow
+modes 0..4 locally, and the module remains the authority.
 
 ### WS2812B strips
 

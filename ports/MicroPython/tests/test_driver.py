@@ -131,6 +131,23 @@ def test_capabilities_pin_metadata_and_fallback():
     caps = Capabilities(build_frame(pin_count=3))
     assert caps.pin_name_scheme == PIN_NAME_SCHEME_PB2_PB3
     assert caps.pin_valid_modes == (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
+    for count in (0, 4, 5):
+        caps = Capabilities(build_frame(pin_count=count, pin_name_scheme=1))
+        assert caps.pin_name_scheme == PIN_NAME_SCHEME_PB2_PB3
+        assert caps.pin_valid_modes == (0, 0, 0, 0, 0, 0)
+        assert caps.pin_supports_mode(PIN_PA5, 0) is False
+
+
+def test_missing_capabilities_frame_uses_permissive_baseline():
+    bus = _FakeBus(nack_read_cmds=[CMD_CAPABILITIES])
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is None
+    assert sd.pin_names() == ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+    for pin in (PIN_PA5, PIN_PB2, PIN_PB3, PIN_PA0, PIN_PA1, PIN_PA4):
+        assert sd.pin_mode_mask(pin) == 0x1F, pin
+        for mode in range(5):
+            assert sd.pin_supports_mode(pin, mode), (pin, mode)
+    assert sd.set_pin_mode(PIN_PB2, PIN_MODE_ANALOG_INPUT) is True
 
 
 def test_error_codes():
@@ -169,7 +186,8 @@ def test_failed_open_sends_close_and_preserves_error():
 class _FakeBus:
     """Configurable fake bus: records writes, serves canned readfrom_mem."""
 
-    def __init__(self, responses=None, status_seq=None, nack_cmds=None):
+    def __init__(self, responses=None, status_seq=None, nack_cmds=None,
+                 nack_read_cmds=None):
         self.writes = []
         self.reads = []
         self.responses = dict(responses or {})
@@ -182,9 +200,12 @@ class _FakeBus:
         self.status_seq = status_seq or []
         # Command bytes to refuse once, so a NACK can be injected at one call.
         self.nack_cmds = list(nack_cmds or [])
+        self.nack_read_cmds = list(nack_read_cmds or [])
 
     def readfrom_mem(self, addr, cmd, n, addrsize=8):
         self.reads.append(cmd)
+        if cmd in self.nack_read_cmds:
+            raise OSError(5, "NACK injected")
         if cmd == CMD_STATUS and self.status_seq:
             if len(self.status_seq) > 1:
                 return self.status_seq.pop(0)[:n]
@@ -195,6 +216,12 @@ class _FakeBus:
         if isinstance(resp, list):
             return resp[0][:n] if len(resp) == 1 else resp.pop(0)[:n]
         return bytes(resp[:n])
+
+    def readfrom_into(self, addr, buf, addrsize=None):
+        if self.writes and self.writes[-1] and self.writes[-1][0] in self.nack_read_cmds:
+            raise OSError(5, "NACK injected")
+        for i in range(len(buf)):
+            buf[i] = 0
 
     def writeto(self, addr, data, stop=True):
         if data and data[0] in self.nack_cmds:
@@ -452,7 +479,10 @@ def test_one_shot_file_helpers():
 
 
 def test_pwm_write_sends_raw_duty():
-    bus = _FakeBus()
+    bus = _FakeBus(responses={
+        CMD_CAPABILITIES: build_frame(
+            pin_count=6, pin_masks=(0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F))
+    })
     sd = I2CmicroSD(bus)
     assert sd.set_pin_mode(PIN_PA1, PIN_MODE_PWM_OUTPUT)
     assert sd.pwm_write(PIN_PA1, 128)

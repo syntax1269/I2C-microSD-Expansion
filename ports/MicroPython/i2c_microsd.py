@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.17"
+__version__ = "1.0.18"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -264,9 +264,12 @@ class Capabilities:
             if self.expansion_pin_count == 6:
                 self.pin_name_scheme = PIN_NAME_SCHEME_PA6_PA7
                 self.pin_valid_modes = _PIN_MODE_MASKS_SIX
-            else:
+            elif self.expansion_pin_count == 3:
                 self.pin_name_scheme = PIN_NAME_SCHEME_PB2_PB3
                 self.pin_valid_modes = _PIN_MODE_MASKS_THREE
+            else:
+                self.pin_name_scheme = PIN_NAME_SCHEME_PB2_PB3
+                self.pin_valid_modes = (0, 0, 0, 0, 0, 0)
         else:
             self.pin_name_scheme = (b[23] if b[23] <= 1
                                     else PIN_NAME_SCHEME_PB2_PB3)
@@ -332,7 +335,7 @@ _PIN_ABSENT = 0xFF
 # baseline used when the module does not implement CAPABILITIES.
 _PIN_MODE_MASKS_SIX = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
 _PIN_MODE_MASKS_THREE = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
-_PIN_MODE_MASKS_BASELINE = (0x1F, 0x1F, 0x1F, 0x0D, 0x0F, 0x1F)
+_PIN_MODE_MASKS_BASELINE = (0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F)
 # Pins the bit-bang engine can drive: IDs 5, 2 and 3 (PA5 and the two
 # slot-dependent pins PB2/PB3 or PA6/PA7).
 _BITBANG_PINS = frozenset((PIN_PA5, PIN_PB2, PIN_PB3))
