@@ -389,10 +389,13 @@ bool I2CMicroSDExpansion::read_capabilities_() {
       caps.pin_name_scheme = 1;
       const uint8_t fallback[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
       memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
-    } else {
+    } else if (caps.expansion_pin_count == 3) {
       caps.pin_name_scheme = 0;
       const uint8_t fallback[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
       memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
+    } else {
+      caps.pin_name_scheme = 0;
+      memset(caps.pin_valid_modes, 0, sizeof(caps.pin_valid_modes));
     }
   }
 

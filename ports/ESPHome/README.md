@@ -235,8 +235,11 @@ absent. The helpers `pin_name(pin)`, `pin_mode_mask(pin)` and
 
 Pin modes are `0` digital output, `1` PWM, `2` digital input, `3` input with
 pull-up, `4` analog input. When a pre-extension firmware reports all six masks
-as zero, the component applies these layouts as fallback by pin count; a frame
-with any non-zero mask is authoritative for all six slots.
+as zero, the component applies these layouts as fallback by pin count: 6 or 3
+pins use the tables above, and any other count reports scheme 0 with every pin
+absent. Without a valid capability frame, scheme 0 and mask `1F` for every slot
+allow modes 0..4 locally, and the module remains the authority. A frame with
+any non-zero mask is authoritative for all six slots.
 
 `format_card(0)` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above
 32 GiB; `format_card(1)` forces FAT and `format_card(2)` forces exFAT. Mode `2`

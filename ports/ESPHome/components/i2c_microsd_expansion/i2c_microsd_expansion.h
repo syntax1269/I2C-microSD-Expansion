@@ -166,9 +166,9 @@ struct Capabilities {
   uint32_t features_b{0};
   /// 0 selects PA5/PB2/PB3/PA0/PA1/PA4; 1 selects PA5/PA6/PA7/PA0/PA1/PA4.
   uint8_t pin_name_scheme{0};
-  /// Valid mode masks in PIN_MODE_READ wire slot order. The default is the
-  /// three-pin layout used when no CAPABILITIES frame is available.
-  uint8_t pin_valid_modes[6]{0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
+  /// Valid mode masks in PIN_MODE_READ wire slot order. Without a CAPABILITIES
+  /// frame, scheme 0 and mask 0x1F on every slot allow modes 0..4 locally.
+  uint8_t pin_valid_modes[6]{0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F};
 
   /// Resolved name for logical pin ID 0-5, or "?" for another ID.
   const char *pin_name(uint8_t pin) const;

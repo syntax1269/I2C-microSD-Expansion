@@ -4,6 +4,15 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.7 - 2026-12-18
+
+### Fixed
+
+- **Pin fallback corners follow the protocol reference.** A zero-mask
+  pre-extension frame with an expansion pin count other than 3 or 6 now reports
+  scheme 0 with every pin absent; without a valid capability frame, scheme 0 and
+  mask `1F` for every slot allow modes 0..4 locally.
+
 ## 0.1.6 - 2026-12-17
 
 ### Fixed

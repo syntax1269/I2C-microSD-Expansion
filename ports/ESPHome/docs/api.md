@@ -107,7 +107,10 @@ commands exist only for PA5 and PA4. All five modes: `0` digital output,
 
 A frame with any non-zero mask is authoritative for all six slots. When old
 firmware reports all six masks as zero, the component applies the layout above
-as fallback by `expansion_pin_count` (6 or 3). An absent pin or a mode outside
+as fallback by `expansion_pin_count`: 6 or 3 pins use their layouts and any
+other count reports scheme 0 with every pin absent. Without a valid capability
+frame, scheme 0 and mask `1F` for every slot allow modes 0..4 locally. An
+absent pin or a mode outside
 the mask is refused before bus traffic with `false` and `ERR_INVALID` (5).
 These pin calls still report the module's bus answer when the command is valid
 locally: `true` means the module took the command.
