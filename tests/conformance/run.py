@@ -4,7 +4,7 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's existing desktop mock through the same eight
+One runner drives each port's existing desktop mock through the same ten
 scenarios:
 
 1. failed pre-read        - a failed STATUS read must never baseline on 0
@@ -18,13 +18,17 @@ scenarios:
                             the operation pending, not complete
 8. pending query refusal  - a query during a held async op refuses locally and
                             sends no transaction
+9. positioning            - lazy read prime with seek before read, and a
+                            refused non-zero seek origin
+10. storage-mode guard    - cached raw storage mode refuses file-tier calls
+                            locally before any bus traffic
 
 The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
 their own native suites, not this runner, are their gate. They are shown as
 ``native`` in the matrix and are never counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
-Exit status: 0 when all 24 mock-driven cells pass, 1 otherwise.
+Exit status: 0 when all 30 mock-driven cells pass, 1 otherwise.
 """
 
 import importlib
@@ -181,6 +185,32 @@ def m_pending_query():
     m.test_pending_async_refuses_legacy_queries()
 
 
+def cp_positioning():
+    cp.test_seek_tell_open_read_write()
+
+
+def q_positioning():
+    _q("TestSeekTell", "test_seek_then_read_primes_once")
+    _q("TestSeekTell", "test_seek_refusals")
+
+
+def m_positioning():
+    m.test_seek_tell_offset_read_write_roundtrip()
+    m.test_seek_local_and_module_refusals()
+
+
+def cp_storage_mode():
+    cp.test_raw_mode_guard()
+
+
+def q_storage_mode():
+    _q("TestFileApi", "test_raw_mode_guard")
+
+
+def m_storage_mode():
+    m.test_raw_mode_guard()
+
+
 SCENARIOS = (
     ("failed pre-read", cp_failed_preread, q_failed_preread, m_failed_preread),
     ("prime NACK", cp_prime_nack, q_prime_nack, m_prime_nack),
@@ -190,6 +220,8 @@ SCENARIOS = (
     ("absent file", cp_absent, q_absent, m_absent),
     ("async token latch", cp_token_latch, q_token_latch, m_token_latch),
     ("pending query refusal", cp_pending_query, q_pending_query, m_pending_query),
+    ("positioning", cp_positioning, q_positioning, m_positioning),
+    ("storage-mode guard", cp_storage_mode, q_storage_mode, m_storage_mode),
 )
 
 

@@ -3,6 +3,9 @@
 A port is conformant when it implements the behaviour in
 [`Protocol-Reference.md`](Protocol-Reference.md) and its own suite covers the
 requirements below. The tests are language-native; the requirements are shared.
+The shared mock runner (`tests/conformance/run.py`) indexes ten scenarios
+across CircuitPython, Qwiic Python and MicroPython; the compiled ports are
+validated by their own suites.
 
 ## Required behaviour
 
