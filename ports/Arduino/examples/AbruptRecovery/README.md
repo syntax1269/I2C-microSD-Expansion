@@ -11,7 +11,8 @@ verifies the exact bytes rather than assuming the file is intact.
 
 This is a committed-data check, not a power-failure transaction guarantee. The
 module reporting a write does not prove the SD card finished its internal flash
-programming, and a cut during a metadata update can still damage the filesystem.
+programming, and a cut during a metadata update can still damage the filesystem
+and may require filesystem repair or a reformat.
 See the main README's file section for the four stages.
 
 The library's close barrier is gated on a >4 s activity gap so the first wait

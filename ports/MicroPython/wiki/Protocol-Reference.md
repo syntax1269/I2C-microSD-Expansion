@@ -398,6 +398,28 @@ does **not** set its direction — use the `SET_MODE` commands (`0x10`/`0x12`/
 Those two rules are the complete completion algorithm: wait for `opDone` to
 advance, then read `result`.
 
+### Durability and interrupted operations
+
+- `CLOSE_FLUSH` (`0x24`) flushes the module's write buffers, commits the written
+  bytes to the card and closes the open file. Host `sync()` waits for the
+  committed byte count without closing; host `close()` waits for commit and then
+  sends `CLOSE_FLUSH`. Both wait for `opDone` and the commit count before
+  reporting success.
+- A successful commit means the module has written and closed its side of the
+  file. It is not a power-failure transaction guarantee: the SD card may still
+  be finishing internal flash programming, and power loss during a directory or
+  FAT metadata update can damage the filesystem and may require filesystem
+  repair or a reformat.
+- `APPEND_FILE` (`0x04`) opens the file, appends its payload and closes the file
+  in one operation, so each append chunk is committed independently. Host append
+  helpers split payloads larger than the chunk limit into several commands. If a
+  bus, card or power failure interrupts a multi-chunk append or a streaming
+  write, the chunks already committed stay in the file as a committed prefix;
+  the uncommitted remainder is lost and the call reports an error.
+- The protocol defines no automatic filesystem repair or rollback. An
+  application that needs an all-or-nothing update must use a staged, checksummed
+  file and validate it on read.
+
 ## 4. Little-endian convention
 
 Every multi-byte field on the wire is **little-endian**: low byte first. For
@@ -769,7 +791,7 @@ no case folding, no separator rewriting, no short-name generation.
 | Length | At most the module's reported `max_path` — 259 bytes on current firmware — counted in encoded bytes, not characters, and not counting the NUL. A 259-byte path is accepted; a 260-byte path is rejected before any I²C traffic. |
 | Encoding | Hosts pass bytes through untouched and never transliterate, fold case or normalise. The module's FAT layer is byte-ASCII: with `UTF8_NAMES` (bitmap B bit 6) clear — every v18 firmware — a path containing a byte ≥ 0x80 fails `OPEN` with `ERR_OPEN`. Firmware that sets the bit accepts well-formed UTF-8; malformed byte sequences stay refused either way. |
 | Empty path | Rejected by the host (`OPEN`/`INVALID`) with zero bus writes. |
-| Dot segments | `.` and `..` are sent unchanged and are not resolved or normalised by the host; they are not part of the guaranteed contract, so build absolute paths from the card root. |
+| Dot segments | `.` and `..` are sent unchanged and are not resolved or normalised by the host; they are not part of the protocol contract, so build absolute paths from the card root. |
 | Invalid components | Hosts validate length and NUL bytes before I²C; other component content is sent unchanged and the module answers `OPEN`/`INVALID` as defined. |
 
 ### 9.2 Two names per entry

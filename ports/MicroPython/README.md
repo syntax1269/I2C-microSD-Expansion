@@ -41,7 +41,8 @@ use the same protocol.
   committed-data barrier: they return after the module reports the bytes
   written, so a clean restart sees them. That is not a power-failure
   transaction guarantee — the card can still be finishing internal flash work,
-  and a cut during a directory/FAT metadata update can damage the filesystem.
+  and a cut during a directory/FAT metadata update can damage the filesystem and
+  may require filesystem repair or a reformat.
   Use the staged, checksummed pattern in `examples/ex6_config_save_load.py` for
   settings that must survive an unclean cut.
 - **No heap, no `String`, no dependencies.** Just MicroPython's `machine` and
@@ -197,7 +198,7 @@ APPEND operation and is committed before the next starts, so append mode needs
 no `sync()` or `close()`. A call that spans several chunks is **not
 transactional**: if the bus, card or power fails part-way, `append_file()`
 returns `False` and the chunks already committed stay in the file. Treat the
-result as a valid prefix, not an all-or-nothing write. Keep one record within
+result as a committed prefix, not an all-or-nothing write. Keep one record within
 one chunk, or add a length/checksum and validate on read.
 
 `write()` may accept fewer bytes than you offered. That is flow control, not an

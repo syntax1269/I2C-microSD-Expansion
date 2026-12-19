@@ -186,7 +186,7 @@ Positioning and 64-bit size (firmware v19.12+)
 
 ``microsdexp_append_text(dev, path, text)`` / ``microsdexp_append_file(dev, path, data, len)``
    Append in committed chunks; no manual close needed. Whole-call atomicity is
-   not guaranteed: a payload larger than one chunk can be left partially
+   not defined: a payload larger than one chunk can be left partially
    appended when the call fails.
 
 ``microsdexp_open_file(dev, path, mode)``

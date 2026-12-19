@@ -31,11 +31,12 @@ direct file API, a VFS-style facade (`I2CmicroSDVfs`) and raw 512-byte sectors
 (`I2CSDBlockDev`). `CAPABILITIES` byte 21 reports file mode (`0`) or raw block
 mode (`1`); only one side owns the filesystem at a time.
 
-**Expansion I/O.** Up to six module pins addressable as digital I/O, PWM, analog
+**Expansion I/O.** Six module pins addressable as digital I/O, PWM, analog
 input, NeoPixel and timed bit-bang output, driven from the host over the same
-two wires. They do not consume host GPIOs. The board layout uses either
-PA5/PA6/PA7 or PA5/PA6/PA7/PA0/PA1/PA4; the `CAPABILITIES` frame reports the pin
-names and the valid modes of every pin.
+two wires. They do not consume host GPIOs. The six-pin layout is the only
+supported layout: logical IDs are 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4 and 5=PA5,
+and wire slots 0..5 are PA5, PA6, PA7, PA0, PA1 and PA4. The `CAPABILITIES`
+frame reports the valid modes of every pin; unavailable pins count as zero.
 
 **Diagnostics.** Status frames, protocol error codes, a signed diagnostics block
 and a firmware version banner make the module observable from the host side

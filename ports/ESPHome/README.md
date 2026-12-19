@@ -279,8 +279,10 @@ and run `esphome run <file>.yaml`.
   and `append_file()` close what they open.
 * **Committed, not transactional.** A successful write means the module reported
   the bytes written to the card. A power cut during card-internal work or a FAT
-  metadata update can still damage the filesystem; keep one record per line and
-  validate on read.
+  metadata update can still damage the filesystem and may require filesystem
+  repair or a reformat; keep one record per line and validate on read. Append
+  blocks are committed one at a time, so an interrupted multi-chunk write or
+  `append_file()` call can leave a committed prefix.
 * **Fixed time budgets.** Operations wait up to 15 s, commits up to 30 s and a
   format up to 300 s. The component does not read the bus clock, so a very slow
   bus needs a longer budget for the biggest files.
@@ -313,7 +315,7 @@ and run `esphome run <file>.yaml`.
 | `No usable capabilities frame` | Firmware older than the CAPABILITIES command | Not fatal: baseline limits are used and the rest of the API works |
 | Entities stay `unknown` | `update_interval` not reached yet, or no card | Wait one interval; check the `card_present` entity |
 | Card not mounted | Unformatted card or unsupported filesystem | Call `format_card(0)` once — it builds FAT16/FAT32 up to 32 GiB or exFAT above. All format modes erase the card |
-| `append_file()` fails mid-record | Bus or card error during a block | Treat the file as a valid prefix; add a checksum per line |
+| `append_file()` fails mid-record | Bus or card error during a block | Treat the file as a committed prefix; add a checksum per line |
 | Module unresponsive after bad traffic | Out-of-order or invalid command latched the state | Press the `reboot` button; retrying alone will not clear it |
 
 ## Raw block mode

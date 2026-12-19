@@ -54,8 +54,9 @@ module reported a card error; `no module` means the hub has not found the module
 - One file is open at a time — that is the module's design. A second
   `append_file()` call from another lambda in the same second is queued behind
   the first, not interleaved with it.
-- A power cut during a FAT metadata update can still damage the filesystem. One
-  record per line keeps the damage to the last line.
+- A power cut during a FAT metadata update can still damage the filesystem and
+  may require filesystem repair or a reformat. One record per line keeps the
+  damage to the last record.
 - The interval action is one short append. A fault can still block it for up to
   15 s; the `module_present()` guard skips the row when the hub has no module.
 

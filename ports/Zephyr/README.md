@@ -44,8 +44,8 @@ One file is open per module at a time, by design. `microsdexp_close()` and
 reports the bytes written to the card, so a clean restart sees them. They are
 **not** a power-failure transaction guarantee — the card may still be finishing
 internal flash work, and a cut during a directory or FAT metadata update can
-damage the filesystem. Stage and checksum settings that must survive an unclean
-cut.
+damage the filesystem and may require filesystem repair or a reformat. Stage
+and checksum settings that must survive an unclean cut.
 
 ---
 
@@ -214,7 +214,7 @@ chunk, not per call: each chunk is committed as it arrives, so an append
 handle needs no `close()`. A call that spans several chunks is **not
 transactional** — if the bus, card or power fails part-way,
 `microsdexp_append_file()` returns `false` and the earlier chunks stay in the
-file. Treat the result as a valid prefix, not an all-or-nothing write. Keep one
+file. Treat the result as a committed prefix, not an all-or-nothing write. Keep one
 record within one chunk, or add a length/checksum and validate on read.
 
 A `struct microsdexp_file *` handle is also available from

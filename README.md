@@ -26,9 +26,14 @@ share RAM and flash with the actual application. On an ATtiny, an ESP8266 or a
 board with every pin spoken for, that is often the largest single component of
 the firmware.
 
-This module moves all of it off the host. The host sends a command over I²C and
-gets bytes back; the module owns the card, the filesystem, the SPI timing, the
-expansion pins and the LED-strip bit-banging.
+This module moves all of it off the host. The host sends a protocol request and
+receives bytes or a completion status from the module. Simple calls wait for
+completion; submit/poll APIs submit one request and require polling a token
+until the module reports success or an error. The module owns the card, the
+filesystem, the SPI timing, the expansion pins and the LED-strip bit-banging.
+See the [protocol reference §3](protocol/Protocol-Reference.md#3-status-frame-the-heartbeat-of-every-operation),
+the [durability rules](protocol/Protocol-Reference.md#durability-and-interrupted-operations),
+the [call-semantics table](#how-calls-complete) and [protocol conformance](protocol/conformance.md).
 
 ## Core capabilities
 
@@ -111,7 +116,7 @@ details.
 | Read a config or data file | Mount a volume, parse FAT/exFAT, size buffers on the host | open → read → close over I²C |
 | List a directory | Walk FAT/exFAT directory entries yourself | `list_dir("/")` |
 | Check card health | Parse the card's CSD registers | `card_info()` |
-| Write from a fast producer | Blocking writes that stall the sample loop | queued writes drained with `write_now()` (CircuitPython) or the non-blocking submit/poll API (Arduino) |
+| Write from a fast producer | Blocking writes that stall the sample loop | asynchronous writes paced with `write_now()` (CircuitPython) or the non-blocking submit/poll API (Arduino) |
 | Drive a WS2812B strip | Timing-critical host code or a second MCU | module-side frame or timed pin script |
 | Add a second card | Another SPI bus and another chip-select pin | Second module at another address on the same bus |
 
@@ -138,9 +143,34 @@ expansion pins, the bit-bang engine and command/status handling.
 its platform's idiom, translates them into protocol requests, and handles
 responses and timeouts.
 
-The host never mounts the card, drives SPI or parses FAT/exFAT. That is why the same
-module works across seven ecosystems without any platform-specific changes to the
-storage layer — and why a library upgrade cannot break a card or a filesystem.
+The module owns the filesystem and SD-card operations, keeping FAT and SPI
+management out of the host application. Host-library updates do not directly
+manage the card's filesystem, although application commands and storage
+operations still carry the usual data-integrity risks. These include destructive
+commands such as format, overwrite and raw block writes; removing power or the
+card during a write; and using raw mode concurrently with a host-mounted
+filesystem. The host never mounts the card, drives SPI or parses FAT/exFAT.
+
+## How calls complete
+
+A module operation is not finished when the I²C write is acknowledged: `STATUS.opDone`
+must advance and the commit counter in `STATUS.result` must reach the expected byte
+count. Blocking calls perform that polling for you, with the timeout scaling in
+[protocol reference §8](protocol/Protocol-Reference.md#8-timeout-scaling). Submit/poll
+APIs only submit work or read one `STATUS` frame per poll; the application polls a token
+until it leaves the busy state, then checks committed bytes before assuming data is
+durable. See [§3](protocol/Protocol-Reference.md#3-status-frame-the-heartbeat-of-every-operation)
+and [durability and interrupted operations](protocol/Protocol-Reference.md#durability-and-interrupted-operations).
+
+| Port | Direct file calls | Non-blocking submit/poll | Completion / error rule |
+|---|---|---|---|
+| Arduino | Blocking calls wait for `STATUS` completion before returning; one-shot helpers open, write, commit and close | `begin*()` + `pollOp()`; `writeNow()` / `readNow()` move only available bytes; absent from minimal and `Tinyi2cStorage` builds | `pollOp()` returns `MicroSDExpOpStatus` (`Busy`, `IoError`, `Ok`, `Failed`); a failed `STATUS` read returns `IoError` and leaves the token pending; a finished token is latched; `lastError()` carries the module code ([API](ports/Arduino/README.md#non-blocking-api-arduino)) |
+| CircuitPython | Blocking property and method calls poll `STATUS` until completion or timeout; failures return `False`/`None`/`0` and set `last_error` | `AsyncOp` with `begin_open_write`, `begin_open_read`, `begin_close`, `begin_format`, `begin_query`, `poll_op`, `write_now`, `read_now`, `committed_bytes` | `poll_op()` returns `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) on a failed `STATUS` read (token stays pending); a finished token is latched; VFS facade raises `OSError` ([API](ports/CircuitPython/README.md#non-blocking-api)) |
+| Qwiic Python | Blocking method calls poll `STATUS` in a sleep loop until completion or timeout; failures return `False`/`None` and set `last_error` | `AsyncOp` with `begin_open_write`, `begin_open_read`, `begin_close`, `begin_format`, `begin_query`, `poll_op`, `write_now`, `read_now`, `committed_bytes` | `poll_op()` returns `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) on a failed `STATUS` read (token stays pending); a finished token is latched; VFS facade raises `OSError` ([API](ports/qwiic_Py/README.md#non-blocking-api)) |
+| MicroPython | Blocking method calls poll `STATUS` in a short sleep loop until completion or timeout; failures return `False`/`None` and set `last_error` | `AsyncOp` with `begin_*()`, `poll_op`, `write_now`, `read_now`, `committed_bytes` | `poll_op()` returns `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) on a failed `STATUS` read (token stays pending); a finished token is latched; VFS facade raises `OSError` ([API](ports/MicroPython/README.md#non-blocking-writes)) |
+| ESP-IDF | Blocking `open*`, `write`, `read`, `sync` and `close` calls poll `STATUS` until completion or timeout; return values report success or size and `lastError()` reports the module code | `beginOpenWrite`, `beginOpenRead`, `beginClose`, `beginFormat`, `beginQuery`, `pollOp`, `writeNow`, `readNow`, `committedBytes` | `pollOp()` returns `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), a module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) on a failed `STATUS` read (token stays pending); a finished token is latched ([API](ports/ESP-IDF/README.md#non-blocking-api-esp-idf)) |
+| Zephyr | Blocking `microsdexp_*` calls poll `STATUS` and block the calling thread; return codes report success or failure and `microsdexp_last_error()` (`microsdexp_sticky_error()`) holds the error | With `CONFIG_MICROSDEXP_ASYNC=y`: `microsdexp_begin_open_write`, `microsdexp_begin_open_read`, `microsdexp_begin_close`, `microsdexp_begin_format`, `microsdexp_begin_query`, `microsdexp_poll_op`, `microsdexp_write_now`, `microsdexp_read_now` | `microsdexp_poll_op()` returns `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), a module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) on a failed `STATUS` read (token stays pending); a finished token is latched ([API](ports/Zephyr/README.md#non-blocking-api)) |
+| ESPHome | Component polls card and module state on `update_interval`; helper methods called from YAML lambdas block the ESPHome loop with fixed 15 s operation, 30 s commit and 300 s format budgets and return `bool`/values | No submit/poll API; the hub has no user-driven token loop | Helpers return `bool` or the requested value and `last_error()` reports the module code; entities publish state and show `unknown` while unavailable ([API](ports/ESPHome/docs/api.md)) |
 
 ## Supported platforms and libraries
 

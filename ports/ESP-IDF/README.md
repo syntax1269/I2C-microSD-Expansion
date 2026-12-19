@@ -41,7 +41,8 @@ One file is open per module at a time, by design. `close()` and `sync()` are a
 written to the card (and, for `close()`, the file closed), so a clean restart
 sees them. They are **not** a power-failure transaction guarantee. The card may
 still be finishing internal flash work, and a cut during a directory or FAT
-metadata update can damage the filesystem. Use the staged, checksummed pattern
+metadata update can damage the filesystem and may require filesystem repair or
+a reformat. Use the staged, checksummed pattern
 in `examples/ConfigSaveLoad` for settings that must survive an unclean cut.
 
 State is **per instance** by default: each `I2CmicroSD` owns its active-file
@@ -192,7 +193,7 @@ call: each 64 B chunk is committed and closed on the module before the next
 starts, so an append handle needs no `close()`. A call that spans several
 chunks is **not transactional** — if the bus, card or power fails part-way,
 `appendFile()` returns `false` and the earlier chunks stay in the file. Treat
-the result as a valid prefix, not an all-or-nothing write. Keep one record
+the result as a committed prefix, not an all-or-nothing write. Keep one record
 within one chunk, or add a length/checksum and validate on read (see
 `examples/ConfigSaveLoad`).
 
@@ -360,6 +361,19 @@ is the one to check after a sequence of operations.
 | `MICROSDEXP_TIMEOUT` | Operation timed out |
 | `MICROSDEXP_NO_CARD` | No card inserted |
 | `MICROSDEXP_UNSUPPORTED` | Command not implemented by this module |
+
+## Non-blocking API (ESP-IDF)
+
+`beginOpenWrite()`, `beginOpenRead()`, `beginClose()`, `beginFormat()` and
+`beginQuery()` submit one command and return without waiting. Each
+`pollOp()` call performs one `STATUS` read and returns `MICROSDEXP_ASYNC_BUSY`
+(-1), `MICROSDEXP_ASYNC_OK` (0), a module error 1..6, or
+`MICROSDEXP_ASYNC_IOERR` (-2) when the `STATUS` read failed and the operation
+stays pending. A finished token is latched. `writeNow()` and `readNow()` move
+only the bytes that fit now; `0` means try again, not failure.
+`committedBytes()` reports the commit counter. The API is compiled out with
+`-DI2CMICROSD_NO_ASYNC=1`. See [docs/api.rst](docs/api.rst) and the
+`AsyncWrite` example.
 
 ---
 

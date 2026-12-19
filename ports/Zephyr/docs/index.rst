@@ -90,6 +90,9 @@ Design notes
 
 * One file is open at a time by design. ``microsdexp_close()`` and
   ``microsdexp_sync()`` return only after the bytes are committed to the card.
+  This is not a power-failure transaction guarantee: a power cut during card
+  flash work or a FAT metadata update can damage the filesystem and may require
+  filesystem repair or a reformat.
 * Every function takes a caller-owned ``struct microsdexp_dev``: no heap, no
   global state, and several modules can be driven independently.
 * An I²C ACK is not a commit. Durability comes from the module's committed-byte

@@ -30,6 +30,44 @@ ESPHome exposes file and query helpers but no directory listing; use
 [validation records](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md) rather than claiming
 a test level here.
 
+## Call semantics and data integrity
+
+The [protocol reference §3](Protocol-Reference.md#3-status-frame-the-heartbeat-of-every-operation)
+defines when an operation completes. The table maps those rules to each port's
+public API; exact names, timeout budgets and error codes live in the linked API
+pages.
+
+| Port | Direct file calls | Non-blocking submit/poll | Completion / error rule |
+|---|---|---|---|
+| Arduino | Blocking calls wait for `STATUS` completion; one-shot helpers open, write, commit and close | `begin*()` + `pollOp()`, `writeNow()` / `readNow()` | `pollOp()` returns `MicroSDExpOpStatus`; failed `STATUS` read returns `IoError` and leaves the token pending; finished token latched; `lastError()` |
+| CircuitPython | Blocking calls poll `STATUS` until completion or timeout; failures return `False`/`None`/`0` and set `last_error` | `AsyncOp`, `begin_*()`, `poll_op()`, `write_now()`, `read_now()`, `committed_bytes()` | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), module error code, or `ASYNC_IOERR` (-2) with token pending; finished token latched; VFS raises `OSError` |
+| Qwiic Python | Blocking calls poll `STATUS` in a sleep loop; failures return `False`/`None` and set `last_error` | `AsyncOp`, `begin_*()`, `poll_op()`, `write_now()`, `read_now()`, `committed_bytes()` | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), module error code, or `ASYNC_IOERR` (-2) with token pending; finished token latched; VFS raises `OSError` |
+| MicroPython | Blocking calls poll `STATUS` in a sleep loop; failures return `False`/`None` and set `last_error` | `AsyncOp`, `begin_*()`, `poll_op()`, `write_now()`, `read_now()`, `committed_bytes()` | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), module error code, or `ASYNC_IOERR` (-2) with token pending; finished token latched; VFS raises `OSError` |
+| ESP-IDF | Blocking `open*`, `write`, `read`, `sync`, `close` poll `STATUS` until completion or timeout | `beginOpen*`/`beginClose`/`beginFormat`/`beginQuery`, `pollOp`, `writeNow`, `readNow`, `committedBytes` | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) with token pending; finished token latched |
+| Zephyr | Blocking `microsdexp_*` calls poll `STATUS` and block the calling thread | With `CONFIG_MICROSDEXP_ASYNC=y`: `microsdexp_begin_*()`, `microsdexp_poll_op()`, `microsdexp_write_now()`, `microsdexp_read_now()` | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) with token pending; finished token latched |
+| ESPHome | Component polls state on `update_interval`; lambda helpers block with fixed 15 s / 30 s / 300 s budgets | No submit/poll API | Helpers return `bool`/values; `last_error()` holds the module code; entities publish state |
+
+Port API pages:
+[Arduino](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/Arduino/README.md#non-blocking-api-arduino),
+[CircuitPython](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/CircuitPython/README.md#non-blocking-api),
+[Qwiic Python](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/qwiic_Py/README.md#non-blocking-api),
+[MicroPython](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/MicroPython/README.md#non-blocking-writes),
+[ESP-IDF](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/README.md#non-blocking-api-esp-idf),
+[Zephyr](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/Zephyr/README.md#non-blocking-api),
+[ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESPHome/docs/api.md).
+
+`sync()` and `close()` are committed-data barriers: they return after the module
+reports the committed byte count (and, for `close()`, after `CLOSE_FLUSH` closes
+the file), so a clean restart sees the data. They are not a power-failure
+transaction guarantee: the SD card may still be finishing internal flash work,
+and power loss during a directory or FAT metadata update can damage the
+filesystem and may require filesystem repair or a reformat. Append mode commits
+each chunk independently, so an interrupted multi-chunk append or streaming
+write leaves a committed prefix, not an all-or-nothing write. The protocol
+defines no automatic repair; use a staged, checksummed file for all-or-nothing
+updates. See [durability and interrupted operations](Protocol-Reference.md#durability-and-interrupted-operations)
+and [protocol conformance](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md).
+
 ## Automated test coverage
 
 Automated checks differ by port and do not imply hardware testing:

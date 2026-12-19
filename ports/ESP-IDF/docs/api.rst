@@ -264,7 +264,7 @@ One-shot helpers
    keep their zero bytes. Use the streaming API above for large files or
    incremental writes.
 
-   For the append forms, only the per-chunk commits are guaranteed: a payload
+   For the append forms, only the per-chunk commits are defined: a payload
    larger than one 64 B chunk can be left partially appended when a call fails.
    The return value reports the failure; use ``write()`` if you need the number
    of bytes accepted.

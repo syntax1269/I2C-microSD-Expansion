@@ -181,7 +181,7 @@ SMBus path, larger where the backend allows) is sent as its own APPEND
 operation and is committed before the next starts, so append mode needs no
 `close()`. A call that spans several chunks is **not transactional**: if the
 bus, card or power fails part-way, `append_file()` returns `False` and the
-chunks already committed stay in the file. Treat the result as a valid prefix,
+chunks already committed stay in the file. Treat the result as a committed prefix,
 not an all-or-nothing write. Keep one record within one chunk, or add a
 length/checksum and validate on read (see `ex7_config_save_load.py`).
 
@@ -189,7 +189,8 @@ length/checksum and validate on read (see `ex7_config_save_load.py`).
 module reports the bytes written, so a clean restart sees them. They are **not**
 a power-failure transaction guarantee — the card may still be finishing internal
 flash work, and a cut during a directory or FAT metadata update can damage the
-filesystem. Stage and checksum settings that must survive an unclean cut.
+filesystem and may require filesystem repair or a reformat. Stage and checksum
+settings that must survive an unclean cut.
 
 For streaming, use the file object or the explicit API:
 

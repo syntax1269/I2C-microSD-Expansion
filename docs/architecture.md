@@ -30,7 +30,13 @@ is the contract between that library and the module.
   addressing and timeout behaviour.
 - **Host library:** presents native file, directory, pin and diagnostics
   operations, reads the `CAPABILITIES` frame to learn pin names and valid
-  modes, and translates calls into protocol requests.
+  modes, and translates calls into protocol requests. Simple calls wait for
+  `STATUS` completion; submit/poll APIs submit one request and require polling
+  a token until it reports success or an error. The library does not change how
+  the module commits data: `sync()` and `close()` wait for the committed byte
+  count, an interrupted multi-chunk append or streaming write can leave a
+  committed prefix, and power loss during directory or FAT metadata updates can
+  damage the filesystem and may require filesystem repair or a reformat.
 - **Host application:** uses the library. It does not access the card or the
   module's internal state directly.
 

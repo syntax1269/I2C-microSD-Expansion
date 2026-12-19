@@ -63,7 +63,8 @@ One file can be open per module at a time. ``close()`` and ``sync()`` are a
 committed-data barrier: they return after the module reports the bytes written
 to the card, so a clean restart sees them. They are **not** a power-failure
 transaction guarantee — the card may still be finishing internal flash work, and
-a cut during a directory or FAT metadata update can damage the filesystem. Use
+a cut during a directory or FAT metadata update can damage the filesystem and
+may require filesystem repair or a reformat. Use
 the staged, checksummed pattern in ``ex7_config_save_load.py`` for settings that
 must survive an unclean cut.
 

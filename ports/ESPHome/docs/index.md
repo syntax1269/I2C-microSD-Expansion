@@ -171,7 +171,8 @@ after the move.
   what they open.
 * **Committed, not transactional.** A successful write means the module reported
   the bytes written to the card. A power cut during card-internal work can still
-  damage the filesystem, so keep one record per line and validate on read.
+  damage the filesystem and may require filesystem repair or a reformat, so keep
+  one record per line and validate on read.
 * **Fixed budgets.** Operations wait up to 15 s, commits up to 30 s and a format
   up to 300 s. The component does not read the bus clock. The module has its own
   watchdog: a lock-up resets the module and releases SDA/SCL, so these are the

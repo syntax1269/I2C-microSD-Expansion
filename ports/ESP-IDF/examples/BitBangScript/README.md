@@ -5,7 +5,7 @@ Play a timed pin script on the module - no host timers involved.
 **What you will learn**
 - the variable-length script token set
 - loading a script into the 256-byte workspace
-- why module-side timing is immune to Wi-Fi and task jitter
+- why module-side timing is independent of host Wi-Fi and task-scheduling jitter
 
 **Hardware:** I²C microSD Expansion module with a FAT16/FAT32/exFAT-formatted microSD card;
 SDA -> GPIO21, SCL -> GPIO22, GND, 3.3 V (or 5 V, never both). Change the pin

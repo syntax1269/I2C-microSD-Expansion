@@ -36,7 +36,8 @@ Why use the module?
 * **Committed data by default.** ``close()`` and ``sync()`` return only after
   the module reports the data written to the card, so a clean restart sees it.
   This is not a power-failure transaction guarantee: a cut during card-internal
-  flash work or a FAT metadata update can still damage the filesystem.
+  flash work or a FAT metadata update can still damage the filesystem and may
+  require filesystem repair or a reformat.
 * **Bounded resources.** Fixed buffers, no ``String``, no heap allocation in the
   library. RAM use is visible in the map file.
 * **More than storage.** Up to six expansion pins with per-pin names and
