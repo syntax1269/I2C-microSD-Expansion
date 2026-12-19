@@ -90,6 +90,43 @@ class UrlCheck(unittest.TestCase):
         findings = cru.check_urls(self.root)
         self.assertTrue(any("README.md" in f for f in findings), findings)
 
+    def test_wrong_slug_in_each_metadata_file_fails(self):
+        cases = [
+            ("ports/Arduino/library.properties", "I2C-microSD-Expansion_Arduino", "Wrong_Arduino"),
+            ("ports/CircuitPython/pyproject.toml", "I2C_microSD_Expansion_CircuitPython", "Wrong_CircuitPython"),
+            ("ports/qwiic_Py/setup.py", "I2C_microSD_Expansion_Qwiic_Py", "Wrong_Qwiic"),
+            ("ports/MicroPython/setup.py", "I2C_microSD_Expansion_MicroPython", "Wrong_MicroPython"),
+            ("ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml", "I2C_microSD_Expansion_ESP-IDF", "Wrong_ESPIDF"),
+        ]
+        for relpath, good, bad in cases:
+            with self.subTest(relpath=relpath):
+                path = self.root / relpath
+                original = path.read_text(encoding="utf-8")
+                try:
+                    path.write_text(original.replace(good, bad), encoding="utf-8")
+                    findings = cru.check_urls(self.root)
+                    self.assertTrue(any(relpath in f for f in findings), findings)
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+    def test_missing_expected_url_field_fails(self):
+        arduino = self.root / "ports/Arduino/library.properties"
+        arduino.write_text("name=I2C microSD Expansion\n", encoding="utf-8")
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("ports/Arduino/library.properties" in f for f in findings), findings)
+        pyproject = self.root / "ports/CircuitPython/pyproject.toml"
+        pyproject.write_text("urls = {}\n", encoding="utf-8")
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("ports/CircuitPython/pyproject.toml" in f for f in findings), findings)
+
+    def test_wrong_docs_index_link_fails(self):
+        path = self.root / "docs/index.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "syntax1269/I2C_microSD_Expansion_Qwiic_Py", "syntax1269/Wrong_Qwiic"),
+            encoding="utf-8")
+        findings = cru.check_urls(self.root)
+        self.assertTrue(any("docs/index.md" in f for f in findings), findings)
+
     def test_stale_slug_is_rejected(self):
         write(self.root / "ports/Arduino/README.md", "See syntax1269/I2C-microSD-Expansion_Old\n")
         findings = cru.check_urls(self.root)

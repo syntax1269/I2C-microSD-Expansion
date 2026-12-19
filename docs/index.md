@@ -89,6 +89,11 @@ as
 [qwiic-sd-expansion-py](https://pypi.org/project/qwiic-sd-expansion-py/)
 (Qwiic).
 
+## Contributing and security
+
+- [Contributing guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/CONTRIBUTING.md)
+- [Security policy](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/SECURITY.md)
+
 ## Source repository
 
 The [I2C-microSD-Expansion repository](https://github.com/syntax1269/I2C-microSD-Expansion)
