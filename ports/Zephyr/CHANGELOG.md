@@ -4,12 +4,27 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.13
+
+- **Six-pin-only canonical pin layout.** `pin_name_scheme` is always 1 with
+  logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5 and wire slots 0..5 =
+  PA5, PA6, PA7, PA0, PA1, PA4; any other scheme value is normalized to 1.
+  Retired alternate layout table entries were removed. Non-zero mask blocks are
+  authoritative; a zero-mask block with six pins uses `1F 1D 1D 0D 0F 1F`, any
+  other count reports scheme 1 with all masks `0x00`, and a missing or invalid
+  capability frame uses scheme 1 with all masks `0x1F`.
+- Documentation, samples and wiring notes describe the six-pin layout and the
+  voltage limits: VIN accepts 3.3 V or 5 V (one supply only), SDA/SCL are
+  translated with the external side VIN-referenced, and expansion pins are
+  direct 3.3 V MCU pins that are not 5 V tolerant (absolute maximum
+  VDD + 0.3 V, 3.6 V at VDD = 3.3 V).
+
 ## v1.0.12
 
 - **Pin fallback corners follow the protocol reference.** `resolve_pin_metadata()`
-  now reports every pin absent, with scheme 0, for a zero-mask pre-extension
-  frame whose pin count is not 3 or 6; without a valid capability frame, scheme
-  0 and mask `1F` on every slot allow modes 0..4 locally.
+  now reports every pin absent, with scheme 1, for a zero-mask pre-extension
+  frame whose pin count is not 6; without a valid capability frame, scheme 1
+  and mask `1F` on every slot allow modes 0..4 locally.
 
 ## v1.0.11
 
@@ -83,8 +98,8 @@ All notable changes to this library are documented here. The format follows
   `microsdexp_pin_mode_supported()`.
 - Pin mode validation uses the capability masks: a pin or mode it does not
   advertise is rejected with `MICROSDEXP_INVALID` before bus traffic. The
-  diagnostics report uses the resolved pin names (PA6/PA7 on the six-pin
-  layout, PB2/PB3 on the three-pin layout).
+  diagnostics report uses the resolved pin names (PA5, PA6, PA7, PA0, PA1,
+  PA4).
 - Documentation and samples cover the two pin layouts, the capability pin
   fields and exFAT formatting.
 

@@ -8,8 +8,13 @@ The module has a 4-pin host connector: VCC, GND, SDA and SCL.
 |---|---|---|
 | SDA | 21 | Set in your sketch via `I2C`/`SoftI2C` |
 | SCL | 22 | Set in your sketch via `I2C`/`SoftI2C` |
-| VCC | 3.3 V | Or 5 V if the module variant supports it — never both |
+| VCC | 3.3 V or 5 V | Pick one supply — never both |
 | GND | GND | Common ground with the host |
+
+SDA/SCL are translated and accept 3.3 V or 5 V host bus logic. Expansion pins
+(PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V MCU pins, are **not 5 V
+tolerant**, and have an absolute maximum of VDD + 0.3 V (3.6 V with the 3.3 V
+rail). A 5 V WS2812B strip needs a level shifter on its data input.
 
 Pull-ups
 --------

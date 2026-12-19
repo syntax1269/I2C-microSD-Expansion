@@ -86,30 +86,32 @@ card.
 | `write_pin(pin, level)` | `bool` | Digital level on a present pin configured as output |
 | `pwm_write(pin, duty)` | `bool` | Duty `0`–`255`; only a pin whose capability mask includes mode `1` |
 
-Pin numbers are logical IDs `0`–`5`. Names and valid modes are taken from the
-CAPABILITIES frame (`pin_name_scheme` and `pin_valid_modes[0..5]`). Use
+Pin numbers are logical IDs `0`–`5`: 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4,
+5=PA5. Names and valid modes are taken from the CAPABILITIES frame
+(`pin_name_scheme`, always `1`, and `pin_valid_modes[0..5]`). Use
 `pin_name(pin)`, `pin_mode_mask(pin)` and `pin_supports_mode(pin, mode)` on the
 hub to resolve them. The masks are in `PIN_MODE_READ` wire slot order
-(`5, 2, 3, 0, 1, 4`); bit `m` means mode `m` is valid and `0` means absent.
+(PA5, PA6, PA7, PA0, PA1, PA4); bit `m` means mode `m` is valid and `0` means
+absent.
 
-| ID | Three-pin layout | Six-pin layout | Valid modes |
-|---|---|---|---|
-| `0` | absent | PA0 | digital only |
-| `1` | absent | PA1 | digital, PWM |
-| `2` | PB2 | PA6 | three-pin: digital, PWM; six-pin: digital, analog input (no PWM) |
-| `3` | PB3 | PA7 | three-pin: digital, threshold PWM; six-pin: digital, analog input (no PWM) |
-| `4` | absent | PA4 | digital, PWM, analog input; ADC read |
-| `5` | PA5 | PA5 | digital, PWM, analog input; ADC read |
+| ID | Pin | Valid modes |
+|---|---|---|
+| `0` | PA0 | digital only |
+| `1` | PA1 | digital, PWM |
+| `2` | PA6 | digital, analog input (no PWM, no ADC read) |
+| `3` | PA7 | digital, analog input (no PWM, no ADC read) |
+| `4` | PA4 | digital, PWM, analog input; ADC read |
+| `5` | PA5 | digital, PWM, analog input; ADC read |
 
 PA6 and PA7 accept analog-input mode but have no ADC read command; ADC read
 commands exist only for PA5 and PA4. All five modes: `0` digital output,
 `1` PWM, `2` digital input, `3` input with pull-up, `4` analog input.
 
 A frame with any non-zero mask is authoritative for all six slots. When old
-firmware reports all six masks as zero, the component applies the layout above
-as fallback by `expansion_pin_count`: 6 or 3 pins use their layouts and any
-other count reports scheme 0 with every pin absent. Without a valid capability
-frame, scheme 0 and mask `1F` for every slot allow modes 0..4 locally. An
+firmware reports all six masks as zero, the component applies the six-pin
+fallback for `expansion_pin_count` 6 (`1F 1D 1D 0D 0F 1F`) and reports scheme 1
+with all masks `0x00` for any other count. Without a valid capability frame,
+scheme 1 and mask `1F` for every slot allow modes 0..4 locally. An
 absent pin or a mode outside
 the mask is refused before bus traffic with `false` and `ERR_INVALID` (5).
 These pin calls still report the module's bus answer when the command is valid

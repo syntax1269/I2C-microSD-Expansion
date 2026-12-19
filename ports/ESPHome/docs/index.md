@@ -37,7 +37,10 @@ The hub is designed to need as little YAML as possible:
 * ESPHome 2026.11 or newer, on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
 * An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
   (the module can format a card in place).
-* SDA, SCL, GND and one supply — 3.3 V or 5 V, never both.
+* SDA, SCL, GND and one supply on VIN — 3.3 V or 5 V, never both. SDA/SCL are
+  level-translated (external side VIN-referenced, MCU side 3.3 V) so 3.3 V and
+  5 V host logic is accepted. Expansion pins are direct 3.3 V MCU pins and are
+  not 5 V tolerant (absolute maximum VDD + 0.3 V = 3.6 V at VDD = 3.3 V).
 
 ## Installation
 

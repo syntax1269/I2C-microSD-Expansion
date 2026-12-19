@@ -48,12 +48,11 @@ int main(void)
 	/*
 	 * Read the modes first. Modes are reported in wire order for logical pin
 	 * IDs 5, 2, 3, 0, 1, 4. A value of 0xFF means the pin is not present on
-	 * this module revision. The capability frame supplies the board pin names
-	 * (PB2/PB3 on the three-pin layout, PA6/PA7 on the six-pin layout) and the
-	 * valid-mode mask.
+	 * this module revision. The capability frame supplies the pin names
+	 * (PA5, PA6, PA7, PA0, PA1, PA4) and the valid-mode mask.
 	 */
 	static const uint8_t pins[6] = {
-		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PA6, MICROSDEXP_PIN_PA7,
 		MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
 	};
 	uint8_t modes[6];

@@ -1,6 +1,7 @@
 # Wiring Guide
 
-The module needs four connections and translates bus logic levels for you.
+The module needs four connections and translates SDA/SCL bus logic levels for
+you. Expansion pins are 3.3 V logic and are not 5 V tolerant.
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 
@@ -17,11 +18,12 @@ The module needs four connections and translates bus logic levels for you.
   current spikes, so use a short, well-decoupled supply lead.
 - 3.3 kΩ pull-ups are fitted on the module; cut the underside trace if your host
   already provides pull-ups.
-- The expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter
-  on DIN. A three-pin board exposes PA5, PB2 and PB3. A six-pin board exposes
-  PA5, PA6, PA7, PA0, PA1 and PA4; PA6/PA7 have no PWM and PA0 is digital only.
-  The `CAPABILITIES` frame reports the board's names and valid modes. ID `7` is
-  reserved.
+- Expansion pins (PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V MCU pins, are
+  **not 5 V tolerant**, and have an absolute maximum of VDD + 0.3 V (3.6 V with
+  the 3.3 V rail). A 5 V WS2812B strip needs a level shifter on DIN.
+- The six-pin layout is the only supported layout: PA5, PA6, PA7, PA0, PA1 and
+  PA4; PA6/PA7 have no PWM and PA0 is digital only. The `CAPABILITIES` frame
+  reports each pin's valid modes. ID `7` is reserved.
 
 ## Default address and discovery
 

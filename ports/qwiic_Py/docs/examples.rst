@@ -84,7 +84,7 @@ Sensor alert with a module-side strobe
 --------------------------------------
 
 CSV logging plus a timed bit-bang script the module plays on logical ID 2
-(PB2 on a three-pin board, PA6 on a six-pin board).
+(PA6, logical ID 2).
 
 .. literalinclude:: ../examples/ex9_threshold_bitbang_alert.py
     :caption: examples/ex9_threshold_bitbang_alert.py

@@ -49,9 +49,8 @@ run against a module with a FAT card:
 * `write_file()` wrote 100 bytes and 200 bytes, and `read_file()` read each one
   back byte for byte; a 5-byte append then read back as the same 205 bytes;
 * `file_size()`, `file_exists()` and `remove_file()` gave the right answers;
-* `set_pin_mode()`, `pwm_write()` and `write_pin()` ran on the three-pin layout
-  pins PB2, PB3 and PA5; PA0, PA1 and PA4 read as absent and their commands were
-  refused;
+* `set_pin_mode()`, `pwm_write()` and `write_pin()` ran on the six-pin layout
+  pins PA5, PA6, PA7, PA0, PA1 and PA4, with unsupported modes refused;
 * `set_clock()`, `read_clock()`, `save_config()` and `firmware_banner()`
   returned what the module reported;
 * `append_file()` wrote CSV rows to the card, each call returning `true`;
@@ -71,8 +70,12 @@ publish workflow, not by a bench run.
   2026.11.3), on an ESP32, ESP32-S3, ESP32-C3 or ESP8266.
 * An I²C microSD Expansion module with a microSD card — FAT16, FAT32 or exFAT
   (the module can format a card in place).
-* SDA, SCL, GND and power. No level shifter and no external pull-ups: the module
-  handles 3.3 V and 5 V bus logic and fits 3.3 kΩ pull-ups.
+* SDA, SCL, GND and power. SDA/SCL pass through an on-module level translator
+  with the external side VIN-referenced and the MCU side at 3.3 V, so 3.3 V and
+  5 V host logic is accepted and no external shifter is needed on the bus. The
+  module fits 3.3 kΩ pull-ups.
+* Expansion pins are direct 3.3 V MCU pins and are not 5 V tolerant; the
+  absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V).
 
 ## Wiring
 
@@ -81,9 +84,10 @@ publish workflow, not by a bench run.
 | Any GPIO (example uses GPIO21) | SDA |
 | Any GPIO (example uses GPIO22) | SCL |
 | GND | GND |
-| 3.3 V **or** 5 V | Power (one supply only — never both) |
+| 3.3 V **or** 5 V | VIN (one supply only — never both) |
 
-The module's expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level
+The expansion pins are direct 3.3 V MCU pins and are not 5 V tolerant (absolute
+maximum VDD + 0.3 V, 3.6 V at VDD = 3.3 V). A 5 V WS2812B strip needs a level
 shifter on its data input.
 
 ## Install
@@ -220,26 +224,25 @@ interval:
 | `module_present()` · `module_address()` · `capabilities()` · `last_error()` | State of the hub. |
 
 Pin numbers are logical IDs `0`–`5`; names and valid modes come from the
-CAPABILITIES frame. `capabilities().pin_name_scheme` selects the layout,
-`capabilities().pin_valid_modes[0..5]` holds the masks in `PIN_MODE_READ` wire
-order (slots `5, 2, 3, 0, 1, 4`), bit `m` means mode `m` is valid and `0` means
-absent. The helpers `pin_name(pin)`, `pin_mode_mask(pin)` and
+CAPABILITIES frame. `capabilities().pin_name_scheme` is always `1` (logical IDs
+0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5; any other value is normalized to
+`1`), `capabilities().pin_valid_modes[0..5]` holds the masks in `PIN_MODE_READ`
+wire order (PA5, PA6, PA7, PA0, PA1, PA4), bit `m` means mode `m` is valid and
+`0` means absent. The helpers `pin_name(pin)`, `pin_mode_mask(pin)` and
 `pin_supports_mode(pin, mode)` apply the resolved layout.
 
-* **Three-pin layout:** `5` = PA5 (all five modes, ADC read); `2` = PB2 (digital
-  and PWM); `3` = PB3 (digital and threshold PWM, no analog input); `0`, `1` and
-  `4` are absent.
-* **Six-pin layout:** `5` = PA5 and `4` = PA4 (all five modes, ADC read); `1` =
-  PA1 (digital and PWM); `0` = PA0 (digital only); `2` = PA6 and `3` = PA7
-  (digital and analog input, no PWM; no ADC read command exists for either).
+* `5` = PA5 and `4` = PA4 (all five modes, ADC read).
+* `2` = PA6 and `3` = PA7 (digital and analog input, no PWM; no ADC read
+  command exists for either).
+* `1` = PA1 (digital and PWM); `0` = PA0 (digital only).
 
 Pin modes are `0` digital output, `1` PWM, `2` digital input, `3` input with
-pull-up, `4` analog input. When a pre-extension firmware reports all six masks
-as zero, the component applies these layouts as fallback by pin count: 6 or 3
-pins use the tables above, and any other count reports scheme 0 with every pin
-absent. Without a valid capability frame, scheme 0 and mask `1F` for every slot
-allow modes 0..4 locally, and the module remains the authority. A frame with
-any non-zero mask is authoritative for all six slots.
+pull-up, `4` analog input. A frame with any non-zero mask is authoritative for
+all six slots. When a pre-extension firmware reports all six masks as zero, the
+component applies the six-pin fallback for count 6 (`1F 1D 1D 0D 0F 1F`) and
+reports scheme `1` with all masks `0x00` for any other count. Without a valid
+capability frame, scheme `1` and mask `1F` for every slot allow modes 0..4
+locally, and the module remains the authority.
 
 `format_card(0)` chooses FAT16/FAT32 on cards up to 32 GiB and exFAT above
 32 GiB; `format_card(1)` forces FAT and `format_card(2)` forces exFAT. Mode `2`
@@ -256,7 +259,7 @@ needs exFAT support (CAPABILITIES bitmap B bit 8) and a card of at least
 | [`examples/data-logger/`](examples/data-logger/) | Append one CSV row per interval, check the result, publish the last write state |
 | [`examples/file-manager/`](examples/file-manager/) | Write, append, read, check and delete a file from text entities and buttons |
 | [`examples/file-position/`](examples/file-position/) | Seek, tell, resume-open, 64-bit size and the storage-mode check from a button |
-| [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PA5 and a heartbeat output on logical pin 2 (PB2 or PA6), with the pin modes written once |
+| [`examples/expansion-pins/`](examples/expansion-pins/) | A PWM dimmer on PA5 and a heartbeat output on logical pin 2 (PA6 or PA6), with the pin modes written once |
 | [`examples/card-maintenance/`](examples/card-maintenance/) | `card_info()` details, a guarded `format_card()` and the restart button |
 
 Each example is a standalone configuration: copy it into your ESPHome folder

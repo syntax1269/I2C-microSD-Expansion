@@ -52,7 +52,7 @@ def caps_crc16(data):
     return crc
 
 
-def build_caps_frame(pin_count=3, scheme=0,
+def build_caps_frame(pin_count=6, scheme=1,
                      masks=(0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00),
                      storage_mode=0, features_a=0, features_b=0):
     frame = bytearray(32)
@@ -78,7 +78,6 @@ def build_caps_frame(pin_count=3, scheme=0,
 
 
 SIX_PIN_MASKS = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
-THREE_PIN_MASKS = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
 
 
 def test_begin():
@@ -242,12 +241,12 @@ def test_pin_mode_retries_after_nack():
     dev = MockI2CDevice()
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
-    pin = protocol.MICROSDEXP_PIN_PB2
-    dev.nack_cmds = [protocol.MICROSDEXP_CMD_PB2_SET_MODE]
+    pin = protocol.MICROSDEXP_PIN_PA6
+    dev.nack_cmds = [protocol.MICROSDEXP_CMD_PA6_SET_MODE]
     assert b.set_pin_mode(pin, 1) is False
     # The retry must reach the bus, not short-circuit on the failed apply.
     assert b.set_pin_mode(pin, 1) is True
-    assert dev._pb2_mode == 1
+    assert dev._pa6_mode == 1
     assert b.pin_mode(pin) == 1
     print("test_pin_mode_retries_after_nack PASS")
 
@@ -400,7 +399,7 @@ def test_capability_malformed_and_reserved():
         b = I2CmicroSD(dev, scl_hz=400000)
         assert b.begin()
         assert b.capabilities() is None
-        assert b.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 4)
+        assert b.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 4)
 
     # Reserved bitmap bits and high pin-mask bits do not change known bits.
     dev = MockI2CDevice()
@@ -415,7 +414,7 @@ def test_capability_malformed_and_reserved():
     assert caps.pin_valid_modes == SIX_PIN_MASKS, caps.pin_valid_modes
     assert not caps.features_a & (1 << 2)
     assert not caps.features_b & (1 << 4)
-    assert not b.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+    assert not b.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 1)
 
     # Absent optional bit refuses raw access locally, with no bus write.
     dev = MockI2CDevice()
@@ -446,9 +445,9 @@ def test_pins_and_bitbang():
     assert b.begin()
 
     # Pin control: mode 0 = digital output, then a level write.
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 0)
-    assert b.write_pin(protocol.MICROSDEXP_PIN_PB2, 1)
-    assert dev._pb2_mode == 0
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 0)
+    assert b.write_pin(protocol.MICROSDEXP_PIN_PA6, 1)
+    assert dev._pa6_mode == 0
     assert not b.set_pin_mode(99, 0) and b.last_error == MicroSDExpError.INVALID
 
     # NeoPixel frame: 4 px, one GRB triplet per pixel.
@@ -460,7 +459,7 @@ def test_pins_and_bitbang():
 
     # 85 px = 255 B is the frame limit and splits into 120/120/15 writes.
     big = bytes((i * 5 + 1) & 0xFF for i in range(85 * 3))
-    assert b.show_neopixels(protocol.MICROSDEXP_PIN_PB3, big)
+    assert b.show_neopixels(protocol.MICROSDEXP_PIN_PA7, big)
     assert bytes(dev._bb_ws[: len(big)]) == big and dev._bb_len == 255
 
     # 86 px would need 258 B: rejected before any bus traffic.
@@ -486,12 +485,12 @@ def test_save_pin_mode_on_command_only():
     dev = b._device
     assert dev._eeprom_saved is False
     # save before anything else is a no-op on state, still no auto-persist:
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 0)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 0)
     assert dev._eeprom_saved is False  # setting a mode never writes EEPROM
     assert b.save_pin_mode()             # explicit -> save is recorded
     assert dev._eeprom_saved is True
     # idempotent: saving again after more churn is still just the command.
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB3, 1)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA7, 1)
     assert b.save_pin_mode()
     assert dev._eeprom_saved is True
     print("test_save_pin_mode_on_command_only PASS")
@@ -959,15 +958,15 @@ def test_pin_modes():
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
 
-    names = ["PA5", "PB2", "PB3", "PA0", "PA1", "PA4"]
+    names = ["PA5", "PA6", "PA7", "PA0", "PA1", "PA4"]
     modes = b.pin_modes()
     assert list(modes) == names, modes
-    assert modes == {"PA5": 0, "PB2": 0, "PB3": 0,
+    assert modes == {"PA5": 0, "PA6": 0, "PA7": 0,
                      "PA0": None, "PA1": None, "PA4": None}, modes
 
     assert b.pin_mode(protocol.MICROSDEXP_PIN_PA5) == 0
-    assert b.pin_mode(protocol.MICROSDEXP_PIN_PB2) == 0
-    assert b.pin_mode(protocol.MICROSDEXP_PIN_PB3) == 0
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA6) == 0
+    assert b.pin_mode(protocol.MICROSDEXP_PIN_PA7) == 0
     assert b.pin_mode(protocol.MICROSDEXP_PIN_PA0) == 0xFF
     assert b.pin_mode(protocol.MICROSDEXP_PIN_PA1) == 0xFF
     assert b.pin_mode(protocol.MICROSDEXP_PIN_PA4) == 0xFF
@@ -975,11 +974,11 @@ def test_pin_modes():
     assert b.last_error == MicroSDExpError.INVALID
 
     assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 4)
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 3)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 3)
     dev._pa0_mode = 1
     dev._pa1_mode = 2
     dev._pa4_mode = 4
-    assert b.pin_modes() == {"PA5": 4, "PB2": 3, "PB3": 0,
+    assert b.pin_modes() == {"PA5": 4, "PA6": 3, "PA7": 0,
                              "PA0": 1, "PA1": 2, "PA4": 4}
 
     # Short frame: empty mapping + INVALID.
@@ -1042,8 +1041,8 @@ def test_diagnostics_layout():
         "I2C speed:         400 kHz (bus)",
         "Module Clock:      20000000 Hz",
         "PIN PA5:           DIGITAL_OUTPUT",
-        "PIN PB2:           DIGITAL_OUTPUT",
-        "PIN PB3:           DIGITAL_OUTPUT",
+        "PIN PA6:           DIGITAL_OUTPUT",
+        "PIN PA7:           DIGITAL_OUTPUT",
         "PIN PA0:           absent",
         "PIN PA1:           absent",
         "PIN PA4:           absent",
@@ -1219,18 +1218,18 @@ def test_pin_mode_and_bitbang_pin_are_validated():
     assert b.begin()
     before = dev._op_done
     for bad in (-1, 5, 255, 1.0, "0", None):
-        assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, bad), bad
+        assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, bad), bad
         assert b.last_error == MicroSDExpError.INVALID, bad
     assert dev._op_done == before, "an invalid mode reached the bus"
-    assert dev._pb2_mode == 0
+    assert dev._pa6_mode == 0
 
     for pin in (protocol.MICROSDEXP_PIN_PA0, protocol.MICROSDEXP_PIN_PA1,
                 protocol.MICROSDEXP_PIN_PA4, 7, 99):
         assert not b.bitbang_set_mode(pin), pin
         assert b.last_error == MicroSDExpError.INVALID, pin
     assert dev._op_done == before
-    for pin in (protocol.MICROSDEXP_PIN_PA5, protocol.MICROSDEXP_PIN_PB2,
-                protocol.MICROSDEXP_PIN_PB3):
+    for pin in (protocol.MICROSDEXP_PIN_PA5, protocol.MICROSDEXP_PIN_PA6,
+                protocol.MICROSDEXP_PIN_PA7):
         assert b.bitbang_set_mode(pin), pin
         assert dev._bb_pin == pin
     print("test_pin_mode_and_bitbang_pin_are_validated PASS")
@@ -1366,23 +1365,23 @@ def test_capability_pin_names_and_modes():
     assert caps.pin_name_scheme == 1, caps.pin_name_scheme
     assert caps.pin_valid_modes == SIX_PIN_MASKS, caps.pin_valid_modes
     assert caps.pin_names() == ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
-    assert caps.pin_name(protocol.MICROSDEXP_PIN_PB2) == "PA6"
-    assert caps.pin_name(protocol.MICROSDEXP_PIN_PB3) == "PA7"
+    assert caps.pin_name(protocol.MICROSDEXP_PIN_PA6) == "PA6"
+    assert caps.pin_name(protocol.MICROSDEXP_PIN_PA7) == "PA7"
     assert caps.pin_mode_mask(protocol.MICROSDEXP_PIN_PA0) == 0x0D
-    assert not caps.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 1)
-    assert caps.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 4)
+    assert not caps.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 1)
+    assert caps.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 4)
     assert b.pin_names() == ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
-    assert b.pin_name(protocol.MICROSDEXP_PIN_PB2) == "PA6"
+    assert b.pin_name(protocol.MICROSDEXP_PIN_PA6) == "PA6"
     assert b.pin_name(99) == ""
 
     # PA6/PA7: no PWM, analog input accepted. PA0 digital only; PA1 no ADC.
-    assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+    assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 1)
     assert b.last_error == MicroSDExpError.INVALID
-    assert dev._pb2_mode == 0
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 4)
-    assert dev._pb2_mode == 4
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB3, 4)
-    assert not b.pwm_write(protocol.MICROSDEXP_PIN_PB2, 128)
+    assert dev._pa6_mode == 0
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 4)
+    assert dev._pa6_mode == 4
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA7, 4)
+    assert not b.pwm_write(protocol.MICROSDEXP_PIN_PA6, 128)
     assert b.last_error == MicroSDExpError.INVALID
     assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA0, 1)
     assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA0, 4)
@@ -1394,28 +1393,23 @@ def test_capability_pin_names_and_modes():
 
     # pin_modes() reports the six-pin names in wire order.
     dev._pa5_mode, dev._pa0_mode = 0, 0
-    dev._pa1_mode, dev._pb3_mode = 1, 2
+    dev._pa1_mode, dev._pa7_mode = 1, 2
     modes = b.pin_modes()
     assert list(modes) == ["PA5", "PA6", "PA7", "PA0", "PA1", "PA4"], modes
     assert modes == {"PA5": 0, "PA6": 4, "PA7": 2,
                      "PA0": 0, "PA1": 1, "PA4": 4}, modes
 
-    # Three-pin layout: PA5, PB2, PB3; PA0/PA1/PA4 are absent.
+    # Any scheme byte other than 1 normalizes to the six-pin names.
     dev3 = MockI2CDevice()
-    dev3._caps_frame = build_caps_frame(3, 0, THREE_PIN_MASKS)
+    dev3._caps_frame = build_caps_frame(6, 7, SIX_PIN_MASKS)
     b3 = I2CmicroSD(dev3, scl_hz=400000)
     assert b3.begin()
     caps3 = b3.capabilities()
     assert caps3 is not None
-    assert caps3.pin_name_scheme == 0 and caps3.pin_valid_modes == THREE_PIN_MASKS
-    assert caps3.pin_name(protocol.MICROSDEXP_PIN_PB2) == "PB2"
-    assert caps3.pin_name(protocol.MICROSDEXP_PIN_PB3) == "PB3"
-    assert not b3.set_pin_mode(protocol.MICROSDEXP_PIN_PA0, 0)
-    assert b3.last_error == MicroSDExpError.INVALID
-    assert b3.pwm_write(protocol.MICROSDEXP_PIN_PB2, 128)
-    assert b3.pwm_write(protocol.MICROSDEXP_PIN_PB3, 128)
-    assert b3.adc_pin(protocol.MICROSDEXP_PIN_PA4) == 0xFFFF
-    assert b3.last_error == MicroSDExpError.INVALID
+    assert caps3.pin_name_scheme == 1 and caps3.pin_valid_modes == SIX_PIN_MASKS
+    assert caps3.pin_names() == ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
+    assert caps3.pin_name(protocol.MICROSDEXP_PIN_PA6) == "PA6"
+    assert caps3.pin_name(protocol.MICROSDEXP_PIN_PA7) == "PA7"
 
     print("test_capability_pin_names_and_modes PASS")
 
@@ -1430,8 +1424,8 @@ def test_capability_zero_mask_fallback():
     assert caps is not None
     assert not caps.pin_modes_advertised
     assert caps.pin_name_scheme == 1 and caps.pin_valid_modes == SIX_PIN_MASKS
-    assert caps.pin_name(protocol.MICROSDEXP_PIN_PB2) == "PA6"
-    assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+    assert caps.pin_name(protocol.MICROSDEXP_PIN_PA6) == "PA6"
+    assert not b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 1)
     assert b.last_error == MicroSDExpError.INVALID
 
     dev3 = MockI2CDevice()
@@ -1440,11 +1434,10 @@ def test_capability_zero_mask_fallback():
     assert b3.begin()
     caps3 = b3.capabilities()
     assert caps3 is not None
-    assert caps3.pin_name_scheme == 0 and caps3.pin_valid_modes == THREE_PIN_MASKS
-    assert not caps3.pin_supports_mode(protocol.MICROSDEXP_PIN_PA4, 0)
-    assert caps3.pin_supports_mode(protocol.MICROSDEXP_PIN_PB2, 1)
+    assert caps3.pin_name_scheme == 1 and caps3.pin_valid_modes == (0, 0, 0, 0, 0, 0)
+    assert not caps3.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 1)
 
-    # Counts other than 6 and 3 are not guessed: scheme 0, every slot absent.
+    # Counts other than 6 are not guessed: scheme 1, every slot absent.
     for count in (0, 4, 5):
         devu = MockI2CDevice()
         devu._caps_frame = build_caps_frame(count, 1, (0, 0, 0, 0, 0, 0))
@@ -1452,13 +1445,40 @@ def test_capability_zero_mask_fallback():
         assert bu.begin()
         capsu = bu.capabilities()
         assert capsu is not None
-        assert capsu.pin_name_scheme == 0, count
+        assert capsu.pin_name_scheme == 1, count
         assert capsu.pin_valid_modes == (0, 0, 0, 0, 0, 0), count
         assert bu.pin_mode_mask(protocol.MICROSDEXP_PIN_PA5) == 0
         assert not bu.pin_supports_mode(protocol.MICROSDEXP_PIN_PA5, 0)
         assert not bu.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)
         assert bu.last_error == MicroSDExpError.INVALID
     print("test_capability_zero_mask_fallback PASS")
+
+
+def test_no_retired_pin_names_or_scheme_tables():
+    """Only the six-pin names exist; no scheme or table yields retired pads."""
+    import i2c_microsd_module as pkg
+
+    retired = ("PB" + "2", "PB" + "3")
+    for mod in (pkg, protocol):
+        for attr in dir(mod):
+            upper = attr.upper()
+            for bad in retired:
+                assert bad not in upper, (mod.__name__, attr)
+    for scheme in range(8):
+        dev = MockI2CDevice()
+        dev._caps_frame = build_caps_frame(6, scheme, SIX_PIN_MASKS)
+        b = I2CmicroSD(dev, scl_hz=400000)
+        assert b.begin()
+        caps = b.capabilities()
+        assert caps is not None
+        assert caps.pin_name_scheme == 1
+        assert caps.pin_names() == ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
+        assert caps.pin_name(protocol.MICROSDEXP_PIN_PA6) == "PA6"
+        assert caps.pin_name(protocol.MICROSDEXP_PIN_PA7) == "PA7"
+        for pin in range(6):
+            for bad in retired:
+                assert caps.pin_name(pin) != bad, (scheme, pin)
+    print("test_no_retired_pin_names_or_scheme_tables PASS")
 
 
 def test_legacy_op_result_failure_is_not_success():
@@ -1956,15 +1976,15 @@ def test_capability_missing_frame_baseline():
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
     assert b.capabilities() is None
-    pins = (protocol.MICROSDEXP_PIN_PA5, protocol.MICROSDEXP_PIN_PB2,
-            protocol.MICROSDEXP_PIN_PB3, protocol.MICROSDEXP_PIN_PA0,
+    pins = (protocol.MICROSDEXP_PIN_PA5, protocol.MICROSDEXP_PIN_PA6,
+            protocol.MICROSDEXP_PIN_PA7, protocol.MICROSDEXP_PIN_PA0,
             protocol.MICROSDEXP_PIN_PA1, protocol.MICROSDEXP_PIN_PA4)
-    assert b.pin_names() == ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+    assert b.pin_names() == ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
     for pin in pins:
         assert b.pin_mode_mask(pin) == 0x1F, pin
         for mode in range(5):
             assert b.pin_supports_mode(pin, mode), (pin, mode)
-    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PB2, 4)
+    assert b.set_pin_mode(protocol.MICROSDEXP_PIN_PA6, 4)
     assert b.last_error == MicroSDExpError.OK
     print("test_capability_missing_frame_baseline PASS")
 
@@ -1973,7 +1993,7 @@ def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
     dev = MockI2CDevice()
     dev._caps_frame = build_caps_frame(
-        3, 0, THREE_PIN_MASKS, features_a=protocol.MICROSDEXP_CAP_SEEK)
+        6, 1, SIX_PIN_MASKS, features_a=protocol.MICROSDEXP_CAP_SEEK)
     dev._seed_file("PRE.TXT", b"x")
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
@@ -2051,6 +2071,7 @@ if __name__ == "__main__":
     test_state_cleanup_is_centralized()
     test_capability_pin_names_and_modes()
     test_capability_zero_mask_fallback()
+    test_no_retired_pin_names_or_scheme_tables()
     test_legacy_op_result_failure_is_not_success()
     test_vfs_facade()
     test_seek_tell_open_read_write()

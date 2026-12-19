@@ -1,8 +1,8 @@
 # Use the module's expansion pins from ESPHome: a PWM dimmer on PA5 and a
-# heartbeat output on logical pin 2 (PB2 on three-pin, PA6 on six-pin).
+# heartbeat output on logical pin 2 (PA6).
 #
 # The card stays free for data; these two pins are extra outputs on the same
-# two I2C wires. Both pins are present on the three-pin and six-pin layouts.
+# two I2C wires on the six-pin layout.
 #
 # Copy this file into your ESPHome configuration folder and run:
 #   esphome run expansion_pins.yaml
@@ -43,14 +43,15 @@ i2c_microsd_expansion:
   id: microsd
   update_interval: 30s
 
-# Pin numbers are logical IDs: 5 = PA5, 2 = PB2 on the three-pin layout or PA6
-# on the six-pin layout. Names and valid modes come from the CAPABILITIES
-# frame. Modes: 0 digital output, 1 PWM, 2 digital input, 3 input with pull-up,
-# 4 analog input. PA5 supports all five modes; logical pin 2 supports digital
-# output on both layouts and PWM only on the three-pin layout.
+# Pin numbers are logical IDs: 5 = PA5, 2 = PA6. Names and valid modes come
+# from the CAPABILITIES frame. Modes: 0 digital output, 1 PWM, 2 digital input,
+# 3 input with pull-up, 4 analog input. PA5 supports all five modes; logical
+# pin 2 (PA6) supports digital output and analog input but not PWM.
 #
 # The component checks each pin's capability mask and refuses unsupported
 # modes before bus traffic (for example PWM on PA6).
+# Power: VIN accepts 3.3 V or 5 V (one supply only). Expansion pins are direct
+# 3.3 V MCU pins, not 5 V tolerant (absolute maximum VDD + 0.3 V = 3.6 V).
 globals:
   - id: pins_ready
     type: bool

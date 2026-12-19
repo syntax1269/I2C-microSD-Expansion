@@ -41,13 +41,13 @@ documented baseline path.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.72 | Arduino Library Manager |
-| CircuitPython | Python | 1.0.28 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
-| Qwiic Python | Python | 1.0.29 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.18 | Python package |
-| ESP-IDF | C++ | 0.1.13 | ESP Component Registry |
-| Zephyr | C | 1.0.12 | Zephyr module |
-| ESPHome | C++ | 0.1.7 | ESPHome external component |
+| Arduino | C++ | 0.1.73 | Arduino Library Manager |
+| CircuitPython | Python | 1.0.29 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
+| Qwiic Python | Python | 1.0.30 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
+| MicroPython | Python | 1.0.19 | Python package |
+| ESP-IDF | C++ | 0.1.14 | ESP Component Registry |
+| Zephyr | C | 1.0.13 | Zephyr module |
+| ESPHome | C++ | 0.1.8 | ESPHome external component |
 
 ## Protocol
 
@@ -90,21 +90,32 @@ for `features_b`.
 
 The `CAPABILITIES` frame (`0x45`) reports `pin_name_scheme` in byte `23` and six
 `pin_valid_modes[]` bytes in offsets `24`–`29`, in `PIN_MODE_READ` wire order.
-Scheme `0` names the slots PA5, PB2, PB3, PA0, PA1, PA4; scheme `1` names them
-PA5, PA6, PA7, PA0, PA1, PA4. Each mode byte is a bitmask of modes `0`–`4`
-(digital output, PWM output, digital input, input pull-up, analog input).
+The six-pin layout is the only supported layout: `pin_name_scheme` is always `1`
+and the slot names are PA5, PA6, PA7, PA0, PA1, PA4. Any other scheme value is
+normalized to `1`. Each mode byte is a bitmask of modes `0`–`4` (digital output,
+PWM output, digital input, input pull-up, analog input).
 
-A six-pin board advertises scheme `1` and masks `1F 1D 1D 0D 0F 1F`: PA5 and
-PA4 accept all modes; PA6 and PA7 accept digital and analog input but no PWM;
-PA0 is digital only; PA1 accepts digital and PWM. A three-pin board advertises
-scheme `0` and masks `1F 0F 0F 00 00 00`: PA5 accepts all modes, PB2 and PB3
-accept digital and PWM, and the remaining slots are absent. Firmware that
-leaves bytes `23`–`29` zero (pre-extension frames, including v19.9.50) uses the
-same table by `expansion_pin_count` as a fallback. Any other pin count means
-scheme `0` with all slots absent. With no valid capability frame, hosts use
-scheme `0` and mask `1F` for every slot: every pin ID accepts modes `0`–`4`
-locally, and the module remains the authority. Host libraries validate pin
-modes against these masks before sending a command.
+A six-pin board advertises masks `1F 1D 1D 0D 0F 1F`: PA5 and PA4 accept all
+modes; PA6 and PA7 accept digital and analog input but no PWM; PA0 is digital
+only; PA1 accepts digital and PWM. Non-zero masks are authoritative for their
+slots. Firmware that leaves bytes `23`–`29` zero (pre-extension frames,
+including v19.9.50) uses the six-pin masks when `expansion_pin_count` is 6 and
+reports every slot absent for any other count. With no valid capability frame,
+hosts use scheme `1` and mask `1F` for every slot: every pin ID accepts modes
+`0`–`4` locally, and the module remains the authority. Host libraries validate
+pin modes against these masks before sending a command.
+
+## Electrical
+
+| Domain | Limits |
+|---|---|
+| Board input supply | 3.3 V **or** 5 V, one supply only; an on-board 3.3 V regulator powers the controller and card |
+| I²C bus (SDA/SCL) | Bidirectional level translator with the external side referenced to the board input supply and the controller side at 3.3 V: accepts 3.3 V or 5 V host bus logic |
+| Expansion pins (PA0, PA1, PA4, PA5, PA6, PA7) | Direct 3.3 V controller pins: 3.3 V logic, **not 5 V tolerant**; absolute maximum VDD + 0.3 V (3.6 V with the 3.3 V rail) |
+| Pull-ups | 3.3 kΩ fitted on the module; cut CT1/CT2 to remove them when the host already supplies pull-ups |
+
+Never apply 5 V to an expansion pin. A 5 V WS2812B/NeoPixel data input needs a
+level shifter. The I²C bus tolerance does not extend to the expansion pins.
 
 ## File positioning
 

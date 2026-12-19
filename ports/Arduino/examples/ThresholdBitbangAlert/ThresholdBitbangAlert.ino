@@ -9,7 +9,7 @@
 
    WHAT YOU NEED
      * an analog sensor on the module's PA5 input (or a pot for testing),
-     * an LED + resistor, or a scope probe, on ID 2 (PB2 on three-pin, PA6 on six-pin),
+     * an LED + resistor, or a scope probe, on ID 2 (PA6 on the six-pin layout),
      * the module, a FAT16/FAT32/exFAT card and 2-wire I2C wiring,
      * a serial console at 115200 baud.
 
@@ -39,7 +39,7 @@
 #define RUN_MS 30000UL
 #endif
 
-#define ALERT_PIN MICROSDEXP_PIN_PB2
+#define ALERT_PIN MICROSDEXP_PIN_PA6
 
 // Strobe: 3 x (50 ms high, 50 ms low) = 300 ms.
 // Offsets: 0 SET_HIGH, 1 DELAY_MS(50), 3 SET_LOW, 4 DELAY_MS(50),

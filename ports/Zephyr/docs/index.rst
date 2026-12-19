@@ -105,6 +105,15 @@ Design notes
    Zephyr documentation <https://docs.zephyrproject.org/>
    Arduino port <https://i2c-microsd-expansion-arduino.readthedocs.io/>
 
+Power and voltage limits
+------------------------
+
+VIN accepts 3.3 V or 5 V (one supply only, never both). SDA/SCL pass through an
+on-module level translator: the external side is referenced to VIN and the MCU
+side is 3.3 V, so 3.3 V and 5 V host logic is accepted. Expansion pins PA5,
+PA6, PA7, PA0, PA1 and PA4 are direct 3.3 V MCU pins and are **not 5 V
+tolerant**; the absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V).
+
 Indices and tables
 ------------------
 

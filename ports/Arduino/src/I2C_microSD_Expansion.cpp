@@ -435,12 +435,12 @@ bool I2CmicroSD::supportsB(CapBBit bit) const {
 }
 
 // Map a logical pin ID to its wire slot (0..5) in PIN_MODE_READ and
-// CAPABILITIES bytes 24..29: PA5, ID 2, ID 3, PA0, PA1, PA4.
+// CAPABILITIES bytes 24..29: PA5, PA6, PA7, PA0, PA1, PA4.
 static bool pinSlotOf(uint8_t pin, uint8_t *slot) {
   switch (pin) {
     case MICROSDEXP_PIN_PA5: *slot = 0; return true;
-    case MICROSDEXP_PIN_PB2: *slot = 1; return true;
-    case MICROSDEXP_PIN_PB3: *slot = 2; return true;
+    case MICROSDEXP_PIN_PA6: *slot = 1; return true;
+    case MICROSDEXP_PIN_PA7: *slot = 2; return true;
     case MICROSDEXP_PIN_PA0: *slot = 3; return true;
     case MICROSDEXP_PIN_PA1: *slot = 4; return true;
     case MICROSDEXP_PIN_PA4: *slot = 5; return true;
@@ -469,26 +469,13 @@ static uint8_t fallbackPinModeMask(uint8_t pinCount, uint8_t slot) {
       default: return 0;
     }
   }
-  if (pinCount == 3) {
-    switch (slot) {
-      case 0: return 0x1F;  // PA5: all modes
-      case 1: return 0x0F;  // PB2: digital + PWM
-      case 2: return 0x0F;  // PB3: digital + PWM
-      default: return 0;
-    }
-  }
   return 0;
 }
 
 static uint8_t resolvedPinScheme(bool capsOk, const Capabilities &c) {
-  if (!capsOk) return MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
-  if (capsAdvertisesPinModes(c)) {
-    return c.pinNameScheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
-               ? MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
-               : MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
-  }
-  return c.expansionPinCount == 6 ? MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
-                                  : MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3;
+  (void)capsOk;
+  (void)c;
+  return MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7;
 }
 
 static uint8_t resolvedPinModeMask(bool capsOk, const Capabilities &c, uint8_t slot) {
@@ -501,27 +488,13 @@ static uint8_t resolvedPinModeMask(bool capsOk, const Capabilities &c, uint8_t s
 }
 
 // Build a 3-letter name plus NUL into a caller buffer of at least 4 bytes.
-// Slots follow PIN_MODE_READ order; only slots 1 and 2 depend on the scheme.
-static void writeSlotPinName(uint8_t scheme, uint8_t slot, char *buf) {
-  char port = 'A';
-  uint8_t bit = 0;
-  switch (slot) {
-    case 0: port = 'A'; bit = 5; break;
-    case 1:
-      if (scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7) { port = 'A'; bit = 6; }
-      else { port = 'B'; bit = 2; }
-      break;
-    case 2:
-      if (scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7) { port = 'A'; bit = 7; }
-      else { port = 'B'; bit = 3; }
-      break;
-    case 3: port = 'A'; bit = 0; break;
-    case 4: port = 'A'; bit = 1; break;
-    default: port = 'A'; bit = 4; break;
-  }
-  buf[0] = 'P';
-  buf[1] = port;
-  buf[2] = (char)('0' + bit);
+// Slots follow PIN_MODE_READ order: PA5, PA6, PA7, PA0, PA1, PA4.
+static void writeSlotPinName(uint8_t slot, char *buf) {
+  static const char *const names[6] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
+  const char *name = names[slot < 6 ? slot : 0];
+  buf[0] = name[0];
+  buf[1] = name[1];
+  buf[2] = name[2];
   buf[3] = '\0';
 }
 
@@ -531,7 +504,8 @@ bool I2CmicroSD::pinName(uint8_t pin, char *buf, uint8_t buflen) {
     _lastError = MICROSDEXP_INVALID;
     return false;
   }
-  writeSlotPinName(resolvedPinScheme(_capsOk, _caps), slot, buf);
+  (void)resolvedPinScheme(_capsOk, _caps);
+  writeSlotPinName(slot, buf);
   _lastError = MICROSDEXP_OK;
   return true;
 }
@@ -1010,8 +984,8 @@ bool I2CmicroSD::readPinMode(uint8_t pin, uint8_t *mode) {
   uint8_t index;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: index = 0; break;
-    case MICROSDEXP_PIN_PB2: index = 1; break;
-    case MICROSDEXP_PIN_PB3: index = 2; break;
+    case MICROSDEXP_PIN_PA6: index = 1; break;
+    case MICROSDEXP_PIN_PA7: index = 2; break;
     case MICROSDEXP_PIN_PA0: index = 3; break;
     case MICROSDEXP_PIN_PA1: index = 4; break;
     case MICROSDEXP_PIN_PA4: index = 5; break;
@@ -1540,8 +1514,8 @@ bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_SET_MODE; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_SET_MODE; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_SET_MODE; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_SET_MODE; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_SET_MODE; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_SET_MODE; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_SET_MODE; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_SET_MODE; break;
@@ -1581,8 +1555,8 @@ bool I2CmicroSD::writePin(uint8_t pin, uint8_t value) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
@@ -1605,8 +1579,8 @@ bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
     default:
@@ -2346,18 +2320,16 @@ void I2CmicroSD::diagnostics (Print &out) {
 
   uint8_t modes[6];
   bool modesOk = readAllPinModes(modes);
-  uint8_t scheme = resolvedPinScheme(_capsOk, _caps);
   for (uint8_t i = 0; i < 6; ++i) {
     char pinName[4];
-    writeSlotPinName(scheme, i, pinName);
+    writeSlotPinName(i, pinName);
     diagPrintPinLine(out, pinName, modesOk ? modes[i] : MICROSDEXP_PIN_MODE_INVALID, modesOk);
   }
 #else
   out.println(F("Module Clock:      n/a (build flavor)"));
-  uint8_t scheme = resolvedPinScheme(_capsOk, _caps);
   for (uint8_t i = 0; i < 6; ++i) {
     char pinName[4];
-    writeSlotPinName(scheme, i, pinName);
+    writeSlotPinName(i, pinName);
     out.print(F("PIN "));
     out.print(pinName);
     out.println(F(":           n/a (build flavor)"));

@@ -106,8 +106,8 @@ struct microsdexp_dir_entry {
 // Module expansion pin IDs.
 #define MICROSDEXP_PIN_PA0 0
 #define MICROSDEXP_PIN_PA1 1
-#define MICROSDEXP_PIN_PB2 2
-#define MICROSDEXP_PIN_PB3 3
+#define MICROSDEXP_PIN_PA6 2
+#define MICROSDEXP_PIN_PA7 3
 #define MICROSDEXP_PIN_PA4 4
 #define MICROSDEXP_PIN_PA5 5
 
@@ -119,8 +119,7 @@ struct microsdexp_dir_entry {
 #define MICROSDEXP_PIN_MODE_ANALOG_INPUT   4
 #define MICROSDEXP_PIN_MODE_INVALID        0xFF
 
-// Pin-name schemes from CAPABILITIES byte 23.
-#define MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3 0
+// Pin-name scheme from CAPABILITIES byte 23 (always six-pin PA6/PA7 names).
 #define MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7 1
 
 // Valid-mode mask bits from CAPABILITIES bytes 24..29.
@@ -340,7 +339,7 @@ uint8_t microsdexp_list_dir(struct microsdexp_dev *dev, const char *path,
 
 // ---- Expansion pins, PWM and bit-bang -------------------------------------
 // Resolve a logical pin's board name from the capability frame. Returns a
-// static string such as "PA5", "PA6" or "PB2", or "" for an unknown pin ID.
+// static string such as "PA5", "PA6" or "PA7", or "" for an unknown pin ID.
 const char *microsdexp_pin_name(struct microsdexp_dev *dev, uint8_t pin);
 // Valid-mode mask (bits 0..4 = modes 0..4) for a logical pin; 0 when absent.
 uint8_t microsdexp_pin_valid_modes(struct microsdexp_dev *dev, uint8_t pin);

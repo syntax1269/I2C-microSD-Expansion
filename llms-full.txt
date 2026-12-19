@@ -28,7 +28,7 @@
 | Connections | SDA → SDA, SCL → SCL, GND → GND, VCC → **3.3 V or 5 V (one only)** |
 | Power | 3.3 V **or** 5 V — never connect both supplies. Card writes draw short current peaks, so keep the supply lead short and decoupled. |
 | I²C logic levels | 3.3 V and 5 V tolerant on SDA/SCL (on-module level shifting); no external level shifter on the bus |
-| Expansion-pin logic | 3.3 V logic. A 5 V WS2812B strip needs a level shifter on its data input. |
+| Expansion-pin logic | Direct 3.3 V MCU pins: 3.3 V logic, **not 5 V tolerant**; absolute maximum VDD + 0.3 V (3.6 V with the 3.3 V rail). A 5 V WS2812B strip needs a level shifter on its data input. |
 | Pull-ups | 3.3 kΩ fitted on the module (sized for 1 MHz Fm+). If the host already has pull-ups, cut the underside `CT1`/`CT2` traces to remove the module's. Do not stack too many pull-ups. |
 | I²C addressing | 7-bit, standard I²C; default `0x6E`, re-addressable to `0x6A`–`0x6F` |
 | Bus speeds | 100 kHz (Sm), 400 kHz (Fm), 1 MHz (Fm+); the clock belongs to the host controller and host libraries never change it on their own |
@@ -70,21 +70,15 @@ Pin modes (`SET_MODE` payload, `PIN_MODE_READ` reply byte):
 | Value | Mode | Notes |
 |---|---|---|
 | `0` | `DIGITAL_OUTPUT` | Digital output; control byte 0 = low, nonzero = high |
-| `1` | `PWM_OUTPUT` | Control byte is duty 0..255 (0 = off, 255 = full). On three-pin PB3 mode 1 is a threshold output: duty 0–127 low, 128–255 high. |
+| `1` | `PWM_OUTPUT` | Control byte is duty 0..255 (0 = off, 255 = full). |
 | `2` | `DIGITAL_INPUT` | Digital input |
 | `3` | `INPUT_PULLUP` | Digital input with pull-up |
 | `4` | `ANALOG_INPUT` | Analog input mode; ADC **read** commands exist only for PA5 (`0x18`) and PA4 (`0x34`) |
 | `0xFF` | absent / invalid | Returned by `PIN_MODE_READ` for a pin not present on the board |
 
-Logical pin IDs: `PA0 = 0`, `PA1 = 1`, ID `2` = PB2 (three-pin) or PA6 (six-pin), ID `3` = PB3 (three-pin) or PA7 (six-pin), `PA4 = 4`, `PA5 = 5`; ID `7` is reserved.
+Logical pin IDs are fixed: `PA0 = 0`, `PA1 = 1`, `PA6 = 2`, `PA7 = 3`, `PA4 = 4`, `PA5 = 5`; ID `7` is reserved. The six-pin layout is the only supported layout.
 
-`CAPABILITIES` byte 23 `pin_name_scheme` selects the labels for the six wire slots in `PIN_MODE_READ` order:
-
-| Scheme | Wire slots 0..5 |
-|---|---|
-| `0` | PA5, PB2, PB3, PA0, PA1, PA4 |
-| `1` | PA5, PA6, PA7, PA0, PA1, PA4 |
-| 2..255 | reserved; treat as scheme `0` |
+`CAPABILITIES` byte 23 `pin_name_scheme` is always `1`; the six wire slots in `PIN_MODE_READ` order are PA5, PA6, PA7, PA0, PA1, PA4. A host normalizes any other value to scheme `1` and the same six names.
 
 Each `pin_valid_modes[i]` byte (CAPABILITIES bytes 24–29) is a valid-mode bitmask: bit 0 = digital output, bit 1 = PWM, bit 2 = digital input, bit 3 = input pull-up, bit 4 = analog input; bits 5–7 reserved (read 0); `0x00` = absent. Slots at or above `expansion_pin_count` are absent.
 
@@ -96,23 +90,23 @@ Each `pin_valid_modes[i]` byte (CAPABILITIES bytes 24–29) is a valid-mode bitm
 | `0x0D` | digital output, digital input, input pull-up — digital only |
 | `0x00` | absent / none |
 
-Authoritative board tables:
+Authoritative device table:
 
-| Wire slot | `PIN_MODE_READ` byte | Logical ID | Three-pin pin | Six-pin pin | Three-pin mask | Six-pin mask | Capabilities |
-|---|---|---|---|---|---|---|---|
-| 0 | 0 | 5 | PA5 | PA5 | `0x1F` | `0x1F` | all five modes; PWM; ADC read `0x18` (12-bit); bit-bang/WS2812B data pin |
-| 1 | 1 | 2 | PB2 | PA6 | `0x0F` | `0x1D` | three-pin: digital + PWM + bit-bang data pin; six-pin: digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
-| 2 | 2 | 3 | PB3 | PA7 | `0x0F` | `0x1D` | three-pin: digital + threshold-only PWM (0–127 low, 128–255 high) + bit-bang data pin; six-pin: digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
-| 3 | 3 | 0 | absent | PA0 | `0x00` | `0x0D` | six-pin: digital output, digital input, input pull-up only |
-| 4 | 4 | 1 | absent | PA1 | `0x00` | `0x0F` | six-pin: digital output, PWM, digital input, input pull-up; no analog input |
-| 5 | 5 | 4 | absent | PA4 | `0x00` | `0x1F` | six-pin: all five modes; PWM; ADC read `0x34` (12-bit); not a bit-bang data pin |
+| Wire slot | `PIN_MODE_READ` byte | Logical ID | Pin | Mask | Capabilities |
+|---|---|---|---|---|---|
+| 0 | 0 | 5 | PA5 | `0x1F` | all five modes; PWM; ADC read `0x18` (12-bit); bit-bang/WS2812B data pin |
+| 1 | 1 | 2 | PA6 | `0x1D` | digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
+| 2 | 2 | 3 | PA7 | `0x1D` | digital + analog input (no PWM, no ADC read command) + bit-bang data pin |
+| 3 | 3 | 0 | PA0 | `0x0D` | digital output, digital input, input pull-up only |
+| 4 | 4 | 1 | PA1 | `0x0F` | digital output, PWM, digital input, input pull-up; no analog input |
+| 5 | 5 | 4 | PA4 | `0x1F` | all five modes; PWM; ADC read `0x34` (12-bit); not a bit-bang data pin |
 
 Summary rules:
 
-- **PWM** (mode 1) is valid on: six-pin PA5, PA1, PA4; three-pin PA5, PB2, PB3 (PB3 threshold-only). PA6, PA7 and PA0 have no PWM.
-- **ADC read commands:** `ADC_READ_PA5` (`0x18`) and `ADC_READ_PA4` (`0x34`) only. `ADC_READ_PB3` (`0x19`) always returns `0xFF`. PA6/PA7 accept analog-input mode but have no ADC read command in this protocol. `adc_pin(pin)` / `adcPin(pin)` refuses pins other than PA5 and PA4; error sentinel is `0xFFFF`.
-- **WS2812B / bit-bang data pin:** `BITBANG_SET_MODE` accepts only IDs `5`, `2`, `3` (PA5, and PB2/PB3 or PA6/PA7). The pin must already be a digital output (`SET_MODE` mode `0`); `BITBANG_SET_MODE` selects the data pin but does not set direction.
-- **Fallback for older frames:** if all six `pin_valid_modes[]` bytes are zero, use the table for the frame's `expansion_pin_count`: 6 → scheme `1`, masks `1F 1D 1D 0D 0F 1F`; 3 → scheme `0`, masks `1F 0F 0F 00 00 00`. A frame with any non-zero mask is authoritative for all six slots.
+- **PWM** (mode 1) is valid on PA5, PA1 and PA4 only. PA6, PA7 and PA0 have no PWM.
+- **ADC read commands:** `ADC_READ_PA5` (`0x18`) and `ADC_READ_PA4` (`0x34`) only. `ADC_READ_PA7` (`0x19`) always returns `0xFF`. PA6/PA7 accept analog-input mode but have no ADC read command in this protocol. `adc_pin(pin)` / `adcPin(pin)` refuses pins other than PA5 and PA4; error sentinel is `0xFFFF`.
+- **WS2812B / bit-bang data pin:** `BITBANG_SET_MODE` accepts only IDs `5`, `2`, `3` (PA5, PA6, PA7). The pin must already be a digital output (`SET_MODE` mode `0`); `BITBANG_SET_MODE` selects the data pin but does not set direction.
+- **Fallback for older frames:** if all six `pin_valid_modes[]` bytes are zero, `expansion_pin_count == 6` gives scheme `1` with masks `1F 1D 1D 0D 0F 1F`; any other count gives scheme `1` with all six masks `00` (every slot absent). A frame with any non-zero mask is authoritative for those slots; slots at or above `expansion_pin_count` remain absent.
 - **PIN_STATE_READ (`0x1C`)** returns a level bitmask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5.
 - **Persistence:** pin modes apply in RAM immediately; `SAVEEEPROM` (`0x1A`) / `savePINMode()` / `save_pin_mode()` / `save_config()` / `microsdexp_save_pin_modes()` is the only way to persist modes and address to EEPROM. Call it once when configuration is final.
 
@@ -165,14 +159,14 @@ Unused / reserved command bytes: `0x0C`, `0x0D` are unused; `0x26`, `0x27`, `0x2
 |---|---|---|---|
 | `0x10` | `PA5_SET_MODE` | W | 1 B mode (`0`–`4`) |
 | `0x11` | `PA5_CONTROL` | W | Control value: level (digital) or duty 0..255 (PWM) |
-| `0x12` | `PB2_SET_MODE` | W | 1 B mode for logical pin ID 2 (PB2 on three-pin, PA6 on six-pin) |
-| `0x13` | `PB2_CONTROL` | W | Control value for ID 2 |
-| `0x14` | `PB3_SET_MODE` | W | 1 B mode for logical pin ID 3 (PB3 on three-pin, PA7 on six-pin) |
-| `0x15` | `PB3_CONTROL` | W | Control value for ID 3 |
+| `0x12` | `PA6_SET_MODE` | W | 1 B mode for logical pin ID 2 (PA6) |
+| `0x13` | `PA6_CONTROL` | W | Control value for ID 2 |
+| `0x14` | `PA7_SET_MODE` | W | 1 B mode for logical pin ID 3 (PA7) |
+| `0x15` | `PA7_CONTROL` | W | Control value for ID 3 |
 | `0x16` | `I2C_SET_ADDR` | W | 1 B new address `0x6A`–`0x6F`; applies from STOP |
 | `0x17` | `TEMP_READ` | R | 2-byte integer Kelvin (LE), rounded to whole K |
 | `0x18` | `ADC_READ_PA5` | R | 12-bit ADC word |
-| `0x19` | `ADC_READ_PB3` | R | Always `0xFF` — no ADC read command for ID 3 |
+| `0x19` | `ADC_READ_PA7` | R | Always `0xFF` — no ADC read command for ID 3 |
 | `0x1A` | `SAVEEEPROM` | W | No payload; persist pin modes + I²C address to EEPROM |
 | `0x1B` | `MODULE_CLOCK` | R | 4-byte LE measured CPU frequency in Hz (e.g. `20000000`) |
 | `0x1C` | `PIN_STATE_READ` | R | Level mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
@@ -317,15 +311,15 @@ Mapping and NACK behaviour:
 | 12 | 2 | `max_path` | Longest path in bytes, not counting the NUL (259 on current firmware) |
 | 14 | 2 | `max_rx_block` | Largest write block accepted in one command (`rx_block_bytes` in Python ports) |
 | 16 | 2 | `max_tx_block` | Largest single read block (`tx_block_bytes` in Python ports) |
-| 18 | 1 | `expansion_pin_count` | Pins this board breaks out (3 or 6) |
+| 18 | 1 | `expansion_pin_count` | Pins this board breaks out (6) |
 | 19 | 1 | `card_detect_present` | `0` or `1` |
 | 20 | 1 | `max_open_files` | Files that may be open at once (1 on current firmware) |
 | 21 | 1 | `storage_mode` | Active storage mode: `0` = file mode, `1` = raw block mode (`current_storage_mode` in Python ports) |
 | 22 | 1 | `max_name_bytes` | Per-component name limit |
-| 23 | 1 | `pin_name_scheme` | `0` = PA5/PB2/PB3/PA0/PA1/PA4; `1` = PA5/PA6/PA7/PA0/PA1/PA4 |
+| 23 | 1 | `pin_name_scheme` | Always `1` (PA5/PA6/PA7/PA0/PA1/PA4) |
 | 24 | 1 | `pin_valid_modes[0]` | Valid-mode mask, wire slot 0 (PA5) |
-| 25 | 1 | `pin_valid_modes[1]` | Valid-mode mask, wire slot 1 (PB2 or PA6) |
-| 26 | 1 | `pin_valid_modes[2]` | Valid-mode mask, wire slot 2 (PB3 or PA7) |
+| 25 | 1 | `pin_valid_modes[1]` | Valid-mode mask, wire slot 1 (PA6) |
+| 26 | 1 | `pin_valid_modes[2]` | Valid-mode mask, wire slot 2 (PA7) |
 | 27 | 1 | `pin_valid_modes[3]` | Valid-mode mask, wire slot 3 (PA0) |
 | 28 | 1 | `pin_valid_modes[4]` | Valid-mode mask, wire slot 4 (PA1) |
 | 29 | 1 | `pin_valid_modes[5]` | Valid-mode mask, wire slot 5 (PA4) |
@@ -507,7 +501,7 @@ Execution stops at `0x00`, at any unrecognized byte, or at the workspace end. Do
 - **PIN_MODE_READ (`0x1E`):** 6 bytes in wire-slot order PA5, ID 2, ID 3, PA0, PA1, PA4; each byte is mode 0..4 or `0xFF` = absent.
 - **PIN_STATE_READ (`0x1C`):** 1-byte level mask (PA5 bit 0, ID 2 bit 1, ID 3 bit 2, PA4 bit 3, PA0 bit 4, PA1 bit 5).
 - **TEMP_READ (`0x17`):** 2-byte unsigned little-endian integer Kelvin, rounded to whole K.
-- **ADC_READ_PA5 (`0x18`) / ADC_READ_PA4 (`0x34`):** 12-bit ADC word; `0xFFFF` on error/unavailable. `ADC_READ_PB3` (`0x19`) always returns `0xFF`. PA5 channel has VREF 1.024 V. Only PA5 and PA4 have ADC read commands.
+- **ADC_READ_PA5 (`0x18`) / ADC_READ_PA4 (`0x34`):** 12-bit ADC word; `0xFFFF` on error/unavailable. `ADC_READ_PA7` (`0x19`) always returns `0xFF`. PA5 channel has VREF 1.024 V. Only PA5 and PA4 have ADC read commands.
 - **CARD_PRESENT (`0x39`):** 1 byte, `1` while a card is inserted, `0` otherwise. Only modules whose `card_detect_present` capability is `1` implement it; check that field first. Host `card_present()` returns `False` on no card or I/O error.
 - **REBOOT (`0x2F`):** no payload; restarts the module. A reset closes any open file and invalidates the cached capability frame; call `begin()` again afterwards (host libraries do this in `reboot()`/invalidate state).
 
@@ -611,7 +605,7 @@ Bus speeds: 100000, 400000, 1000000. `begin()` keeps the bus clock already set b
 | `MicroSDExpOpStatus pollOp(MicroSDExpOp &op)` | enum | `Busy = -1`, `IoError = -2`, `Ok = 0`, `Failed = 1`; after `Failed`, `lastError()` holds the mapped code. A finished token stays latched |
 | `size_t writeNow(const uint8_t *buf, size_t len)` / `size_t readNow(uint8_t *buf, size_t len)` / `uint32_t committedBytes()` | size_t / uint32_t | Non-blocking moves and committed-byte count |
 
-Compile flavors: `Tinyi2cStorage` (reduced file core on ATtiny USI with TinyWireM: no bus configuration, capability discovery or async API, fixed poll budgets; pin control opt-in with `-DI2CMICROSD_TINY_PINS=1`), `I2CSDMODULE_MINIMAL` (small-host flavor with compatibility fallbacks for discovery calls), `I2CMICROSD_NO_ASYNC` (removes the non-blocking API). Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`.
+Compile flavors: `Tinyi2cStorage` (reduced file core on ATtiny USI with TinyWireM: no bus configuration, capability discovery or async API, fixed poll budgets; pin control opt-in with `-DI2CMICROSD_TINY_PINS=1`), `I2CSDMODULE_MINIMAL` (small-host flavor with compatibility fallbacks for discovery calls), `I2CMICROSD_NO_ASYNC` (removes the non-blocking API). Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PA6=2, PA7=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`.
 
 **Error handling.** Check every bool/size return; on failure inspect `lastError()` (`MicroSDEXP_*`, 0–11) and keep `stickyError()` for the first fault. `write()` returns bytes accepted (may be short). `close()` returns only after bytes are committed. On raw-mode modules (cached capability byte 21 = 1), file/directory/query/format/positioning calls are refused locally with `MICROSDEXP_WRONG_MODE` (11).
 
@@ -829,7 +823,7 @@ Constructor: `QwiicSDExpansion(address=None, i2c_driver=None, scl_hz=400000, pol
 | `last_error` / `last_ok()` / `sticky_error()` / `clear_error()` / `file_open()` | error / bool / error / — / bool | Error and session state |
 | `set_read_chunk_bytes(n)` / `read_chunk_bytes()` / `set_write_chunk_bytes(n)` / `write_chunk_bytes()` | — / int | Clamped 1..1024 for reads and 1..512 for writes; auto-sized from capabilities unless set |
 
-Value objects and exports: `MicroSDExpError` (0–11); `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (same fields as CircuitPython, plus `valid_mode_mask(pin)`, `pin_name(pin)`, `pin_supports_mode(pin, mode)`); `CardInfo` (including `err_code`, `err_data`, `free_bytes` property); `DirEntry(is_dir, name, size)`; `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); `AsyncOp`; module constants `MICROSDEXP_PIN_PA0=0, PA1=1, PA4=4, PA5=5, PB2=2, PB3=3`, `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=1`, `_SCRIPT=2`, `MICROSDEXP_CMD_*`, `MICROSDEXP_RAW_SECTOR_SIZE=512`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. There is no module-level `open_file()` helper in this port.
+Value objects and exports: `MicroSDExpError` (0–11); `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (same fields as CircuitPython, plus `valid_mode_mask(pin)`, `pin_name(pin)`, `pin_supports_mode(pin, mode)`); `CardInfo` (including `err_code`, `err_data`, `free_bytes` property); `DirEntry(is_dir, name, size)`; `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); `AsyncOp`; module constants `MICROSDEXP_PIN_PA0=0, PA1=1, PA4=4, PA5=5, PA6=2, PA7=3`, `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=1`, `_SCRIPT=2`, `MICROSDEXP_CMD_*`, `MICROSDEXP_RAW_SECTOR_SIZE=512`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. There is no module-level `open_file()` helper in this port.
 
 **VFS facade and raw block device.** `I2CmicroSDVfs(microsd_dev)` provides `mount(readonly=False, mkfs=False)`, `umount()`, `open(path, mode='r')`, `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `rename()`, `sync()`, `ioctl()`; it maps driver errors to `OSError`, rejects file operations unless capability byte 21 reports file mode, and raises `OSError` for unsupported operations (`ENOTSUP`). `I2CSDBlockDev(microsd_dev, start_block=0, block_count=None)` provides `readblocks()`, `writeblocks()`, `ioctl()` and `sync()` with 512-byte sectors (`None` on success or negative error code; `ioctl` ops 1–6).
 
@@ -925,7 +919,7 @@ Constructor: `I2CmicroSD(i2c, address=0x6E, poll_ms=10, flow_poll_ms=FLOW_POLL_M
 | `raw_read_sector(lba)` / `raw_write_sector(lba, data)` | bytes or None / bool | 512-byte sector in raw mode; gated locally (`WRONG_MODE`/`UNSUPPORTED`) |
 | `last_error` / `sticky_error` / `last_ok()` / `clear_error()` / `file_open()` | error / bool | Error and session state |
 
-Value objects: `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (`rev, fw_major, fw_minor, fw_patch, features_a, features_b, max_path, rx_block_bytes, tx_block_bytes, expansion_pin_count, card_detect_present, max_open_files, current_storage_mode, max_file_name, pin_name_scheme, pin_valid_modes`, helpers `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)`, `pin_supports_mode(pin_id, mode)`); `MicroSDExpError` (0–11); `CardInfo` (including `err_code`, `err_data`); `DirEntry`; `AsyncOp` (`done_before`, `kind`); `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); module helper `open_file(microSDexp, path, mode="r")`. Module constants: `__version__`, `DEFAULT_ADDRESS=0x6E`, `PATH_MAX=259`, `CHUNK=64`, `WRITE_CHUNK_MAX=512`, `READ_CHUNK_MAX=1024`, `RAW_SECTOR_SIZE=512`, `BITBANG_WORKSPACE_SIZE=256`, `FLOW_POLL_MS=1`, `READ_POLL_MS=1`, `OP_TIMEOUT_MS=15000`, `COMMIT_TIMEOUT_MS=30000`, `FORMAT_TIMEOUT_MS=300000`, `CMD_*` (e.g. `CMD_STATUS=0x20`, `CMD_VERSION=0x0F`, `CMD_OPEN_WRITE=0x21`, `CMD_WRITE=0x22`, `CMD_READ=0x23`, `CMD_CLOSE_FLUSH=0x24`, `CMD_OPEN_READ=0x25`, `CMD_CARD_PRESENT=0x39`, `CMD_CAPABILITIES=0x45`, `CMD_RAW_READ_SECTOR=0x50`, `CMD_RAW_WRITE_SECTOR=0x51`, `CMD_BLOCK_MODE=0x53`), `CAP_FEAT_RAW_READ=1<<20`, `CAP_FEAT_RAW_WRITE=1<<21`, `CAP_FEAT_BLOCK_MODE=1<<23`, `CAP_FEAT_BLOCK_MODE_PERSIST=1<<4`, `PIN_PA0=0`, `PIN_PA1=1`, `PIN_PA4=4`, `PIN_PA5=5`, `PIN_PB2=2`, `PIN_PB3=3`, `PIN_MODE_DIGITAL_OUTPUT=0`..`PIN_MODE_ANALOG_INPUT=4`, `BITBANG_PROFILE_NEOPIXEL=0x01`, `BITBANG_PROFILE_SCRIPT=0x02`, `ST_IDLE`..`ST_OVERFLOW`, `ST_ERR_NONE`..`ST_ERR_OVERFLOW`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. The remaining `CMD_*` constants name wire commands not wrapped by the driver.
+Value objects: `StatusFrame` (`rev, state, op_done, error, rx_free, tx_avail, result`); `Capabilities` (`rev, fw_major, fw_minor, fw_patch, features_a, features_b, max_path, rx_block_bytes, tx_block_bytes, expansion_pin_count, card_detect_present, max_open_files, current_storage_mode, max_file_name, pin_name_scheme, pin_valid_modes`, helpers `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)`, `pin_supports_mode(pin_id, mode)`); `MicroSDExpError` (0–11); `CardInfo` (including `err_code`, `err_data`); `DirEntry`; `AsyncOp` (`done_before`, `kind`); `MicroSDExpFile` (`write`, `read`, `sync`, `close`, `is_open`, `microSDexp`); module helper `open_file(microSDexp, path, mode="r")`. Module constants: `__version__`, `DEFAULT_ADDRESS=0x6E`, `PATH_MAX=259`, `CHUNK=64`, `WRITE_CHUNK_MAX=512`, `READ_CHUNK_MAX=1024`, `RAW_SECTOR_SIZE=512`, `BITBANG_WORKSPACE_SIZE=256`, `FLOW_POLL_MS=1`, `READ_POLL_MS=1`, `OP_TIMEOUT_MS=15000`, `COMMIT_TIMEOUT_MS=30000`, `FORMAT_TIMEOUT_MS=300000`, `CMD_*` (e.g. `CMD_STATUS=0x20`, `CMD_VERSION=0x0F`, `CMD_OPEN_WRITE=0x21`, `CMD_WRITE=0x22`, `CMD_READ=0x23`, `CMD_CLOSE_FLUSH=0x24`, `CMD_OPEN_READ=0x25`, `CMD_CARD_PRESENT=0x39`, `CMD_CAPABILITIES=0x45`, `CMD_RAW_READ_SECTOR=0x50`, `CMD_RAW_WRITE_SECTOR=0x51`, `CMD_BLOCK_MODE=0x53`), `CAP_FEAT_RAW_READ=1<<20`, `CAP_FEAT_RAW_WRITE=1<<21`, `CAP_FEAT_BLOCK_MODE=1<<23`, `CAP_FEAT_BLOCK_MODE_PERSIST=1<<4`, `PIN_PA0=0`, `PIN_PA1=1`, `PIN_PA4=4`, `PIN_PA5=5`, `PIN_PA6=2`, `PIN_PA7=3`, `PIN_MODE_DIGITAL_OUTPUT=0`..`PIN_MODE_ANALOG_INPUT=4`, `BITBANG_PROFILE_NEOPIXEL=0x01`, `BITBANG_PROFILE_SCRIPT=0x02`, `ST_IDLE`..`ST_OVERFLOW`, `ST_ERR_NONE`..`ST_ERR_OVERFLOW`, `ASYNC_BUSY=-1`, `ASYNC_OK=0`, `ASYNC_IOERR=-2`. The remaining `CMD_*` constants name wire commands not wrapped by the driver.
 
 **VFS facade and raw block device.** `I2CmicroSDVfs(microsd_dev)` provides `mount(readonly=False, mkfs=False)`, `umount()`, `open(path, mode)` (`r`/`rb`/`w`/`wb`/`a`/`ab`), `ilistdir()`, `listdir()`, `stat()`, `statvfs()`, `mkdir()`, `remove()`, `rmdir()`, `rename()`, `sync()`, `ioctl()`. File handles are context managers with `read()`, `readinto()`, `write()`, `flush()`, `close()`. It keeps the single-open-file rule, maps driver errors to `OSError`, rejects file operations unless capability byte 21 reports file mode, and raises `ENOTSUP` for `mkfs` and `rename`. It can be mounted with `vfs.mount(sd_vfs, "/sd")` or called directly. `I2CSDBlockDev(microsd_dev, start_block=0, block_count=None)` works with `VfsFat`, `VfsLfs2` or direct sector calls; `readblocks(block_num, buf, offset=0)` and `writeblocks(block_num, buf, offset=None)` return `None` or a negative error (`-22` invalid/wrong mode, `-5` card/bus failure); `ioctl()` supports ops 1–6; `sync()` returns `None` or `-1`. All calls require raw mode and the matching raw feature bit.
 
@@ -1041,7 +1035,7 @@ if (!microSDexp.begin(21, 22, 0x6E, 400000)) {
 | `int pollOp(MicroSDExpOp &op)` | int | `BUSY` (-1) while running, `OK` (0) or a module error code once finished, `IOERR` (-2) when the STATUS read failed (operation stays pending); a finished token stays latched |
 | `size_t writeNow(const uint8_t *buf, size_t len)` / `size_t readNow(uint8_t *buf, size_t len)` / `uint32_t committedBytes()` | size_t / uint32_t | Non-blocking moves and committed-byte count |
 
-Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `CapABit::{CARD_PRESENT, FILE_CRC32_BEGIN, FILE_CRC32_RESULT, COPY_PROGRESS}`; `CapBBit::{PKT_CRC16, FILE_CRC32, BLOCK_MODE_PERSIST, BLOCK_ERASE_IOCTL, UTF8_NAMES, TWO_OPEN_FILES, EXFAT, NEO_LOOP}`; legacy `MICROSDEXP_CAPB_*` shifted masks for `supports()`. In raw mode (cached capability byte 21 = 1), file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11); this port has no raw-sector calls.
+Constants: `I2CMICROSD_DEFAULT_ADDRESS` (`0x6E`); `MICROSDEXP_PIN_PA0=0, PA1=1, PA6=2, PA7=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0, PWM_OUTPUT=1, DIGITAL_INPUT=2, INPUT_PULLUP=3, ANALOG_INPUT=4, INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `CapABit::{CARD_PRESENT, FILE_CRC32_BEGIN, FILE_CRC32_RESULT, COPY_PROGRESS}`; `CapBBit::{PKT_CRC16, FILE_CRC32, BLOCK_MODE_PERSIST, BLOCK_ERASE_IOCTL, UTF8_NAMES, TWO_OPEN_FILES, EXFAT, NEO_LOOP}`; legacy `MICROSDEXP_CAPB_*` shifted masks for `supports()`. In raw mode (cached capability byte 21 = 1), file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11); this port has no raw-sector calls.
 
 **Error handling.** Check every return; on failure read `lastError()` (`MicroSDEXP_*`, 0–11) and keep `stickyError()`. `diagnostics(buf, len)` or `logDiagnostics()` summarizes STATUS, firmware banner, module clock, card info and capability limits for field debugging. No exceptions are used.
 
@@ -1170,7 +1164,7 @@ if (microsdexp_init_from_dt(&sd, DT_NODELABEL(microsdexp)) != 0 ||
 | `microsdexp_poll_op(dev, struct microsdexp_op *op)` | int | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), a module error code, or `MICROSDEXP_ASYNC_IOERR` (-2); finished token stays latched |
 | `microsdexp_write_now(dev, buf, len)` / `microsdexp_read_now(dev, buf, len)` | size_t | Non-blocking moves (async builds) |
 
-Constants: `MICROSDEXP_PIN_PA0=0, PA1=1, PB2=2, PB3=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `MICROSDEXP_CAP_RENAME, ATOMIC_REPLACE, SEEK, TELL, CRC16` (bitmap A bits 0–4); `MICROSDEXP_CAPA_CARD_PRESENT` etc. (bitmap A 16–31, pass to `microsdexp_supports_a`); `MICROSDEXP_CAPB_*` legacy shifted masks for `microsdexp_supports()`; `MICROSDEXP_PIN_VALID_MODE_*` bits. This port has no raw-block sector calls and no re-address helper; when the cached capability frame reports raw mode, file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11).
+Constants: `MICROSDEXP_PIN_PA0=0, PA1=1, PA6=2, PA7=3, PA4=4, PA5=5`; `MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT=0`..`ANALOG_INPUT=4`, `INVALID=0xFF`; `MICROSDEXP_SEEK_ORIGIN_START=0`; `MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=0x01, _SCRIPT=0x02`; `MICROSDEXP_CAP_RENAME, ATOMIC_REPLACE, SEEK, TELL, CRC16` (bitmap A bits 0–4); `MICROSDEXP_CAPA_CARD_PRESENT` etc. (bitmap A 16–31, pass to `microsdexp_supports_a`); `MICROSDEXP_CAPB_*` legacy shifted masks for `microsdexp_supports()`; `MICROSDEXP_PIN_VALID_MODE_*` bits. This port has no raw-block sector calls and no re-address helper; when the cached capability frame reports raw mode, file/directory/query/format/positioning calls fail locally with `MICROSDEXP_WRONG_MODE` (11).
 
 **Error handling.** Every bus call returns `bool`, `size_t`, `uint8_t` or a negative errno; check it and read `microsdexp_last_error(&sd)` (or `microsdexp_sticky_error(&sd)`). `microsdexp_diagnostics(&sd, buf, len)` fills a caller buffer. With `CONFIG_MICROSDEXP_THREAD_SAFE=y` (default) each call holds the instance mutex; disable it only for single-threaded applications.
 
@@ -1376,9 +1370,9 @@ interval:
 | Single handle | Use one open file per module; close it before opening another; call one library instance from one context. | Do not open a second file while one is open; do not submit an async operation while another is pending; do not call from an ISR or from multiple tasks without external locking. |
 | Idle timeout | Know that the module flushes and closes an open file after 5 s of I²C silence. | Do not keep a handle open across long idle gaps and expect the cursor/stream to stay unchanged without re-opening. |
 | Raw block mode | Read `CAPABILITIES` byte 21 (`storage_mode` / `current_storage_mode`) before choosing file or raw calls; re-read it after `set_block_mode()`; unmount and sync any host filesystem before `set_block_mode(0)`. | Do not mount FAT/exFAT on the host while the module is in file mode; do not call the module file API in raw mode (`WRONG_MODE`, 11) or mix raw and file calls; do not switch to file mode while a host filesystem is mounted; do not forget raw mode persists in EEPROM across power cycles. |
-| Pin validation | Read `pin_name_scheme` and `pin_valid_modes[]` from `CAPABILITIES` (or use `pin_supports_mode()` / `pin_mode_mask()` / `microsdexp_pin_valid_modes()`). Use logical IDs: PA0=0, PA1=1, PB2/PA6=2, PB3/PA7=3, PA4=4, PA5=5. | Do not assume a pin exists or a mode is valid: PA6/PA7 and PA0 have no PWM; PA1 has no analog input; three-pin boards lack PA0/PA1/PA4; PB2 and PB3 accept no ADC reads; PA6/PA7 accept analog-input mode but have no ADC read command. |
-| PWM | Put the pin in mode 1 first, then send duty 0..255 (`pwm_write` / `pwmWrite`). | Do not expect true PWM on three-pin PB3 (mode 1 is threshold-only: 0–127 low, 128–255 high); do not PWM PA6, PA7 or PA0. |
-| ADC | Use `ADC_READ_PA5` (`0x18`) or `ADC_READ_PA4` (`0x34`) through `adc_pin()` / `adcPA5()` / `adcPa5`; treat `0xFFFF` as the error sentinel. | Do not send `0x19` expecting a value (always `0xFF`); do not expect ADC reads on PB2, PB3, PA6, PA7, PA0 or PA1. |
+| Pin validation | Read `pin_valid_modes[]` from `CAPABILITIES` (or use `pin_supports_mode()` / `pin_mode_mask()` / `microsdexp_pin_valid_modes()`). Use logical IDs: PA0=0, PA1=1, PA6=2, PA7=3, PA4=4, PA5=5; the six-pin layout is the only supported layout and `pin_name_scheme` is always `1`. | Do not assume a pin exists or a mode is valid: PA6/PA7 and PA0 have no PWM; PA1 has no analog input; PA6 and PA7 accept no ADC reads; PA6/PA7 accept analog-input mode but have no ADC read command. |
+| PWM | Put the pin in mode 1 first, then send duty 0..255 (`pwm_write` / `pwmWrite`). | Do not PWM PA6, PA7 or PA0. |
+| ADC | Use `ADC_READ_PA5` (`0x18`) or `ADC_READ_PA4` (`0x34`) through `adc_pin()` / `adcPA5()` / `adcPa5`; treat `0xFFFF` as the error sentinel. | Do not send `0x19` expecting a value (always `0xFF`); do not expect ADC reads on PA6, PA7, PA6, PA7, PA0 or PA1. |
 | WS2812B / bit-bang | Set the data pin to digital output (`set_pin_mode(pin, 0)`) before `show_neopixels()`; use pin IDs 5, 2 or 3 only; send raw GRB triplets; keep frames ≤ 255 bytes (85 pixels); keep the bus quiet ~30 µs per pixel plus latch reset after `EXECUTE`; call `bitbang_clear()` before a shorter frame. | Do not send RGB bytes (the strip expects GRB); do not exceed 85 pixels in one frame without using the loop profile correctly; do not upload a script while a loop runs; do not use 5 V strip data without a level shifter on DIN (expansion pins are 3.3 V logic). |
 | Pin persistence | Pin modes apply in RAM immediately; call `save_pin_mode()` / `savePINMode()` / `save_config()` / `microsdexp_save_pin_modes()` once when configuration is final. | Do not write EEPROM on every loop iteration; do not expect modes to survive a power cycle without the explicit save. |
 | Electrical | Power from 3.3 V **or** 5 V, never both; keep the supply lead short and decoupled. | Do not tie both supply rails to the module; do not add external pull-ups on top of the fitted 3.3 kΩ without cutting `CT1`/`CT2`; do not expect the expansion pins to be 5 V tolerant. |

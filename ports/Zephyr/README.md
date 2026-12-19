@@ -69,13 +69,16 @@ Four wires connect the board to the module:
 | GND | GND |
 | 3.3 V **or** 5 V | Power (one only, never both) |
 
-- The module accepts 3.3 V or 5 V bus logic, so **no external level shifter is
-  needed** on the I²C lines.
-- 3.3 kΩ pull-ups are fitted on the module. If your board already provides
-  pull-ups, remove the module's via the underside trace cut.
-- Power the module from **one** supply only — never tie 3.3 V and 5 V together.
-- The expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter
-  on its data input.
+- SDA/SCL pass through an on-module level translator: the external side is
+  referenced to VIN (3.3 V or 5 V) and the MCU side is 3.3 V, so 3.3 V and 5 V
+  host logic is accepted; **no external level shifter is needed** on the I²C
+  lines.
+- 3.3 kΩ pull-ups are fitted on the module. If your board already provides
+  pull-ups, remove the module's via the underside trace cut.
+- Power the module from **one** supply only — never tie 3.3 V and 5 V together.
+- Expansion pins are direct 3.3 V MCU pins and are **not 5 V tolerant**; the
+  absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V). A 5 V WS2812B strip
+  needs a level shifter on its data input.
 
 The module answers at address `0x6E` by default.
 
@@ -296,11 +299,13 @@ if (microsdexp_supports_b(&sd, 1UL << 8)) {
 
 Older modules may not implement the capability frame; the query then reports
 `MICROSDEXP_UNSUPPORTED` and the rest of the API keeps working. Bytes 23–29 of
-the frame report `pin_name_scheme` and one valid-mode mask per pin. Frames that
-leave those bytes zero (pre-extension firmware) fall back by pin count: 6 or 3
-pins use their layout tables, and any other count reports every pin absent.
-Without a valid capability frame, scheme 0 and mask `1F` for every slot allow
-modes 0..4 locally, and the module remains the authority.
+the frame report `pin_name_scheme` (always 1, any other value normalized to 1)
+and one valid-mode mask per pin in wire order PA5, PA6, PA7, PA0, PA1, PA4.
+Any non-zero mask block is authoritative. Frames that leave those six bytes
+zero (pre-extension firmware) fall back for six pins to `1F 1D 1D 0D 0F 1F`;
+any other count reports scheme 1 with all masks `0x00`. Without a valid
+capability frame, scheme 1 and mask `1F` for every slot allow modes 0..4
+locally, and the module remains the authority.
 
 ### Expansion pins and PWM
 
@@ -318,7 +323,7 @@ microsdexp_pwm_write(&sd, MICROSDEXP_PIN_PA1, 128);   /* ~50 % */
 uint16_t adc = microsdexp_adc_pin(&sd, MICROSDEXP_PIN_PA4); /* 0xFFFF on error */
 
 /* Board names and valid modes come from the capability frame. */
-const char *name = microsdexp_pin_name(&sd, MICROSDEXP_PIN_PB2); /* PB2 or PA6 */
+const char *name = microsdexp_pin_name(&sd, MICROSDEXP_PIN_PA6); /* PA6 or PA6 */
 uint8_t mask = microsdexp_pin_valid_modes(&sd, MICROSDEXP_PIN_PA1);
 ```
 
@@ -326,11 +331,10 @@ The board has one of two expansion-pin layouts:
 
 | Layout | Pins (wire slots 0..5) | Valid modes |
 |---|---|---|
-| Three-pin | PA5, PB2, PB3 | PA5: all five modes and ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only). PA0/PA1/PA4 absent. |
 | Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all five modes and ADC read; PA6/PA7: digital + analog input, no PWM and no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all five modes and ADC read. |
 
-Pin IDs are `MICROSDEXP_PIN_PA5`, `_PB2`, `_PB3`, `_PA0`, `_PA1` and `_PA4`.
-The constants for IDs 2 and 3 are named `PB2` and `PB3`; on the six-pin layout
+Pin IDs are `MICROSDEXP_PIN_PA5`, `_PA6`, `_PA7`, `_PA0`, `_PA1` and `_PA4`.
+The constants for IDs 2 and 3 are named `PA6` and `PA7`; on the six-pin layout
 those IDs are PA6 and PA7. `microsdexp_pin_name()` resolves the board name,
 `microsdexp_pin_valid_modes()` returns the pin's mask, and
 `microsdexp_pin_mode_supported()` validates a mode before any bus traffic.

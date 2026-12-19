@@ -19,9 +19,8 @@ WHY IT MATTERS
 WHAT YOU NEED
     Module + the usual four wires. For the visual half: an LED (with resistor)
     on logical ID 2, a WS2812B strip with its DIN on ID 2, or a scope on ID 2.
-    ID 2 is PB2 on a three-pin board and PA6 on a six-pin board; both are
-    digital outputs and bit-bang data pins. A 5 V strip needs a level shifter;
-    the expansion pins are 3.3 V logic.
+    ID 2 is PA6; it is a digital output and bit-bang data pin. A 5 V strip
+    needs a level shifter; expansion pins are 3.3 V logic and not 5 V tolerant.
 
 WHAT YOU SHOULD SEE
     ID 2 toggling four times, then the strip latching red, green, blue and off
@@ -32,7 +31,7 @@ import sys
 import time
 
 import qwiic_sd_expansion_py
-from qwiic_sd_expansion_py import MICROSDEXP_PIN_PB2
+from qwiic_sd_expansion_py import MICROSDEXP_PIN_PA6
 
 # Raw GRB triplets: three bytes per pixel, green first. These frames describe
 # four pixels, so the strip's first pixel shows the colour and the rest stay
@@ -49,16 +48,16 @@ def run_example():
 
     # Mode 0 is digital output. The change applies in the module's RAM
     # immediately; nothing is written to EEPROM until save_pin_mode() below.
-    if not microSDexp.set_pin_mode(MICROSDEXP_PIN_PB2, 0):
+    if not microSDexp.set_pin_mode(MICROSDEXP_PIN_PA6, 0):
         print("Unable to set ID 2 as an output (error %d)" % microSDexp.last_error)
         return
 
     # Blink a plain output pin. This is the simplest possible proof that the
     # pin is wired to what you think it is.
     for _ in range(4):
-        microSDexp.write_pin(MICROSDEXP_PIN_PB2, 1)
+        microSDexp.write_pin(MICROSDEXP_PIN_PA6, 1)
         time.sleep(0.25)
-        microSDexp.write_pin(MICROSDEXP_PIN_PB2, 0)
+        microSDexp.write_pin(MICROSDEXP_PIN_PA6, 0)
         time.sleep(0.25)
 
     # Persist the pin modes (and the I2C address). Do this once, when the
@@ -78,7 +77,7 @@ def run_example():
         # show_neopixels() pushes the buffer and starts the bit-bang engine in
         # one call. The bytes leave the module at roughly 30 us per pixel, so
         # keep the I2C bus quiet until the frame has been latched.
-        if not microSDexp.show_neopixels(MICROSDEXP_PIN_PB2, frame, 4):
+        if not microSDexp.show_neopixels(MICROSDEXP_PIN_PA6, frame, 4):
             print("NeoPixel frame %s failed (error %d)" % (name, microSDexp.last_error))
             return
         print("Latched", name)

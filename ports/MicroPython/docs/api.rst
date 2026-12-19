@@ -163,20 +163,20 @@ Main class
    .. method:: pin_mode(pin_id) / pin_modes()
 
       Current mode of one or all expansion pins. ``0xFF`` means the pin is
-      absent on this module. ``pin_modes()`` keys use the name scheme from the
-      capability frame: PA5, PB2, PB3, PA0, PA1, PA4 on scheme 0; PA5, PA6,
-      PA7, PA0, PA1, PA4 on scheme 1.
+      absent on this module. ``pin_modes()`` keys use the fixed six-pin wire
+      order: PA5, PA6, PA7, PA0, PA1, PA4.
 
    .. method:: pin_names() / pin_name(pin_id)
    .. method:: pin_mode_mask(pin_id) / pin_supports_mode(pin_id, mode)
 
       Resolve the pin metadata from the capability frame (bytes 23–29).
+      ``pin_name_scheme`` is always ``1`` and the names are fixed.
       ``pin_mode_mask()`` returns the five-bit valid-mode mask for a logical
       pin ID; ``pin_supports_mode()`` is true when that bit is set. A
       pre-extension frame with all masks zero falls back by
-      ``expansion_pin_count`` (6 or 3); any other count reports every pin
-      absent. Without a valid capability frame, scheme 0 and mask ``1F`` for
-      every slot allow modes 0..4 locally.
+      ``expansion_pin_count``: 6 uses the six-pin masks and any other count
+      reports every pin absent. Without a valid capability frame, scheme 1 and
+      mask ``1F`` for every slot allow modes 0..4 locally.
 
    .. method:: volume_name()
 
@@ -260,19 +260,15 @@ Main class
       PWM mode the two are equivalent. ``save_pin_mode`` persists modes and
       address to EEPROM — call it once when the configuration is final.
 
-      Pin modes by layout:
+      Pin modes on the six-pin layout:
 
-      * Three-pin (PA5, PB2, PB3): PA5 accepts all five modes and has an ADC
-        read command; PB2 accepts digital and PWM modes; PB3 accepts digital
-        and PWM modes, with PWM behaving as a threshold output.
-      * Six-pin (PA5, PA6, PA7, PA0, PA1, PA4): PA5 and PA4 accept all five
-        modes and have ADC read commands; PA6 and PA7 accept digital and analog
-        input modes but no PWM; PA0 is digital-only; PA1 accepts digital and
-        PWM modes.
+      * PA5 and PA4 accept all five modes and have ADC read commands.
+      * PA6 and PA7 accept digital and analog input modes but no PWM.
+      * PA0 is digital-only; PA1 accepts digital and PWM modes.
 
-      PB2/PB3 are legacy command names for logical IDs 2 and 3; on a six-pin
-      board those IDs are PA6 and PA7. Pre-extension frames with bytes 23–29
-      zero fall back by ``expansion_pin_count``.
+      Pre-extension frames with bytes 23–29 zero fall back by
+      ``expansion_pin_count``: 6 uses the six-pin masks and any other count
+      reports every pin absent.
 
    .. method:: bitbang_set_mode(pin) / bitbang_buffer(offset, data, length=None)
    .. method:: bitbang_execute(profile) / bitbang_clear()
@@ -364,8 +360,8 @@ Value objects
    ``current_storage_mode``, ``max_file_name``, ``pin_name_scheme`` and
    ``pin_valid_modes`` (six masks in ``PIN_MODE_READ`` wire order).
    ``current_storage_mode`` is capability byte 21: 0 = file mode, 1 = raw
-   block mode. ``pin_name_scheme`` is 0 for PA5/PB2/PB3/PA0/PA1/PA4 and 1 for
-   PA5/PA6/PA7/PA0/PA1/PA4. Each mask bit 0..4 enables the matching mode
+   block mode. ``pin_name_scheme`` is always 1 for the six-pin names PA5, PA6,
+   PA7, PA0, PA1, PA4. Each mask bit 0..4 enables the matching mode
    (digital output, PWM, digital input, input pull-up, analog input).
    Helpers: ``pin_names()``, ``pin_name(pin_id)``, ``pin_mode_mask(pin_id)``
    and ``pin_supports_mode(pin_id, mode)``.

@@ -292,12 +292,11 @@ Expansion pins and bit-bang
 
    Mode ``0`` is digital output; a nonzero ``writePin`` value means high.
    The valid modes are board-specific and come from the ``CAPABILITIES`` frame
-   (bytes 23–29, with a pin-count fallback when those bytes are zero: 3 or 6
-   pins use their tables and any other count reports every pin absent).
-   On a three-pin layout PA5 supports all five modes, PB2 and PB3 support
-   digital and PWM, and PA0/PA1/PA4 are absent. On a six-pin layout PA5 and
-   PA4 support all five modes, PA6 and PA7 support digital and analog input
-   but no PWM, PA0 is digital-only and PA1 supports digital and PWM. Mode
+   (bytes 23–29; a zero-mask block falls back to the six-pin table when the
+   count is 6, and reports every pin absent for any other count).
+   On the six-pin layout PA5 and PA4 support all five modes, PA6 and PA7
+   support digital and analog input but no PWM, PA0 is digital-only and PA1
+   supports digital and PWM. Mode
    ``1`` is PWM output; after selecting it, call ``pwmWrite()`` with a duty of
    ``0..255``. The value is sent through as the raw Control byte. The library
    rejects an absent pin or unsupported mode with ``MICROSDEXP_INVALID``
@@ -316,7 +315,7 @@ Expansion pins and bit-bang
    input) or ``0xFF`` when the pin is absent on the board. ``readPinMode()``
    maps the logical pin ID to its slot; an unknown pin returns ``false`` and
    sets ``*mode`` to ``0xFF``. Both return ``false`` on a bus/read error. Use
-   ``pinName()`` for the board labels of logical IDs 2 and 3 (PB2/PB3 or
+   ``pinName()`` for the board labels of logical IDs 2 and 3 (PA6/PA7 or
    PA6/PA7).
 
 .. cpp:function:: void I2CmicroSD::savePINMode()
@@ -443,14 +442,17 @@ caches the answer, so a sketch can adapt instead of failing.
    fields, two feature bitmaps, maximum path and block sizes, expansion-pin
    count, card-detect presence, maximum open files, storage mode, the
    per-component filename limit, ``pinNameScheme`` (byte 23) and
-   ``pinValidModes[6]`` (bytes 24–29). ``pinNameScheme`` is ``0`` for the
-   PA5/PB2/PB3/PA0/PA1/PA4 labels and ``1`` for PA5/PA6/PA7/PA0/PA1/PA4.
-   ``pinValidModes[]`` is in ``PIN_MODE_READ`` wire order; bit ``m`` (0..4)
-   means mode ``m`` is valid for that pin, and ``0`` means the pin is absent.
-   If all six masks are zero (pre-extension firmware), the host falls back by
-   ``expansionPinCount``: 6 gives scheme ``1`` and masks
-   ``1F 1D 1D 0D 0F 1F``; 3 gives scheme ``0`` and masks
-   ``1F 0F 0F 00 00 00``. ``currentStorageMode`` is capability byte 21:
+   ``pinValidModes[6]`` (bytes 24–29). ``pinNameScheme`` is always ``1``
+   and names the logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5; any
+   other scheme value is normalized to ``1``.
+   ``pinValidModes[]`` is in ``PIN_MODE_READ`` wire order (PA5, PA6, PA7,
+   PA0, PA1, PA4); bit ``m`` (0..4) means mode ``m`` is valid for that pin,
+   and ``0`` means the pin is absent. If all six masks are zero
+   (pre-extension firmware), the host uses the six-pin fallback for count 6
+   (scheme ``1``, masks ``1F 1D 1D 0D 0F 1F``) and reports every pin absent
+   for any other count. A missing or invalid capability frame uses scheme
+   ``1`` with mask ``1F`` on every slot. Any non-zero mask block is
+   authoritative for all six slots. ``currentStorageMode`` is capability byte 21:
    ``0`` = file mode, ``1`` = raw block mode. While raw mode is active the
    module file API is disabled and the host owns the card; only one side owns
    the filesystem at a time. Raw mode persists in EEPROM; restore file mode
@@ -486,10 +488,9 @@ caches the answer, so a sketch can adapt instead of failing.
 
 .. cpp:function:: bool I2CmicroSD::pinName(uint8_t pin, char *buf, uint8_t buflen)
 
-   Resolve a logical pin ID to the board's pin name in ``buf`` (at least 4
-   bytes). Logical IDs 2 and 3 become ``PB2``/``PB3`` for scheme 0 or
-   ``PA6``/``PA7`` for scheme 1. Returns ``false`` with ``MICROSDEXP_INVALID`` for an unknown
-   pin or a buffer shorter than 4 bytes.
+   Resolve a logical pin ID to its name in ``buf`` (at least 4 bytes):
+   0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5. Returns ``false`` with
+   ``MICROSDEXP_INVALID`` for an unknown pin or a buffer shorter than 4 bytes.
 
 .. cpp:function:: uint8_t I2CmicroSD::pinModeMask(uint8_t pin) const
 .. cpp:function:: bool I2CmicroSD::pinSupportsMode(uint8_t pin, uint8_t mode) const
@@ -499,7 +500,9 @@ caches the answer, so a sketch can adapt instead of failing.
    from the pin-count fallback when those bytes are zero. ``pinModeMask()``
    returns ``0`` for an absent or unknown pin; ``pinSupportsMode()`` returns
    ``false`` for an out-of-range mode or a mode the pin does not advertise.
-   Without a valid capability frame, scheme 0 and mask ``1F`` for every slot
+   Any non-zero mask block is authoritative; a zero-mask block with six pins
+   uses ``1F 1D 1D 0D 0F 1F`` and any other count reports every pin absent.
+   Without a valid capability frame, scheme 1 and mask ``1F`` for every slot
    allow modes 0..4 locally.
 
 Non-blocking API

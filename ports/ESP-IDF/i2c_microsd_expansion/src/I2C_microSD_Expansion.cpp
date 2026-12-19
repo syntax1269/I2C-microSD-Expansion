@@ -474,7 +474,7 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
   c.maxOpenFiles = _scratch[20];
   c.currentStorageMode = _scratch[21];
   c.maxFileName = _scratch[22];
-  c.pinNameScheme = _scratch[23] <= 1 ? _scratch[23] : 0;
+  c.pinNameScheme = 1;
   bool anyMask = false;
   for (uint8_t i = 0; i < 6; ++i) {
     c.pinValidModes[i] = _scratch[24 + i] & 0x1F;
@@ -484,14 +484,8 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
     // Pre-extension frame: derive the board layout from the pin count.
     if (c.expansionPinCount == 6) {
       static const uint8_t six[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
-      c.pinNameScheme = 1;
       for (uint8_t i = 0; i < 6; ++i) c.pinValidModes[i] = six[i];
-    } else if (c.expansionPinCount == 3) {
-      static const uint8_t three[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
-      c.pinNameScheme = 0;
-      for (uint8_t i = 0; i < 6; ++i) c.pinValidModes[i] = three[i];
     } else {
-      c.pinNameScheme = 0;
       for (uint8_t i = 0; i < 6; ++i) c.pinValidModes[i] = 0;
     }
   }
@@ -531,8 +525,8 @@ bool I2CmicroSD::supportsB(CapBBit bit) const {
 static uint8_t logicalPinSlot(uint8_t pin) {
   switch (pin) {
     case MICROSDEXP_PIN_PA5: return 0;
-    case MICROSDEXP_PIN_PB2: return 1;
-    case MICROSDEXP_PIN_PB3: return 2;
+    case MICROSDEXP_PIN_PA6: return 1;
+    case MICROSDEXP_PIN_PA7: return 2;
     case MICROSDEXP_PIN_PA0: return 3;
     case MICROSDEXP_PIN_PA1: return 4;
     case MICROSDEXP_PIN_PA4: return 5;
@@ -550,10 +544,8 @@ void I2CmicroSD::ensureCapsAttempted() {
 
 const char *I2CmicroSD::pinSlotName(uint8_t slot) const {
   if (slot >= 6) return nullptr;
-  static const char *const legacy[6] = {"PA5", "PB2", "PB3", "PA0", "PA1", "PA4"};
-  static const char *const sixPin[6] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
-  bool useSixPin = _capsOk && _caps.pinNameScheme == 1;
-  return (useSixPin ? sixPin : legacy)[slot];
+  static const char *const names[6] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
+  return names[slot];
 }
 
 const char *I2CmicroSD::pinName(uint8_t pin) const {
@@ -1444,8 +1436,8 @@ bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_SET_MODE; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_SET_MODE; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_SET_MODE; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_SET_MODE; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_SET_MODE; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_SET_MODE; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_SET_MODE; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_SET_MODE; break;
@@ -1491,8 +1483,8 @@ bool I2CmicroSD::writePin(uint8_t pin, uint8_t value) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
@@ -1511,8 +1503,8 @@ bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
     default:

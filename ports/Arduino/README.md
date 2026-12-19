@@ -80,15 +80,18 @@ Four wires connect the host to the module:
 | GND | GND |
 | 3.3 V **or** 5 V | Power (choose one — never both) |
 
-- **No external level shifter is needed** — the module handles 3.3 V and 5 V
-  bus logic.
+- **I²C level translation:** SDA/SCL pass through an on-module level
+  translator. The external side is referenced to VIN (3.3 V or 5 V), so 3.3 V
+  and 5 V host logic is accepted and no external shifter is needed on the bus.
+  The MCU side runs at 3.3 V.
 - **Pull-ups:** 3.3 kΩ are fitted on the module. If your host already supplies
   pull-ups, remove the module's via the underside trace cut. 3.3 kΩ is chosen
   over 4.7 kΩ so 1 MHz (Fm+) works reliably.
 - **Power: 5 V *or* 3.3 V — pick one.** Never tie both supplies to the module.
-- All expansion pins are 3.3 V logic (the board layout uses either
-  PA5/PB2/PB3 or PA5/PA6/PA7/PA0/PA1/PA4). A 5 V WS2812B strip needs a level
-  shifter on its DIN.
+- **Expansion pins are direct 3.3 V MCU pins and are not 5 V tolerant.** The
+  absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V). The board exposes
+  PA5, PA6, PA7, PA0, PA1 and PA4. A 5 V WS2812B strip needs a level shifter
+  on its DIN.
 
 On boards where Wire does not default to the pins you want, call
 `Wire.begin(sda, scl)` **before** `microSDexp.begin()`. On boards with default
@@ -327,12 +330,12 @@ builds). See `examples/SetClock/`.
 
 ```cpp
 #include <I2C_microSD_Expansion.h>
-// Logical IDs: PA0 (0), PA1 (1), PA4 (4), PA5 (5), ID 2, ID 3 (PF7=7 reserved)
-// ID 2/3 are PB2/PB3 on a three-pin layout and PA6/PA7 on a six-pin layout.
+// Logical IDs: 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5 (ID 6 absent, ID 7 reserved)
+// Commissioned layout: six pins PA5, PA6, PA7, PA0, PA1, PA4.
 
-microSDexp.setPinMode(MICROSDEXP_PIN_PB2, 0);  // mode 0 = digital output
-microSDexp.writePin(MICROSDEXP_PIN_PB2, 1);    // level 1 = high
-microSDexp.writePin(MICROSDEXP_PIN_PB2, 0);    // level 0 = low
+microSDexp.setPinMode(MICROSDEXP_PIN_PA6, 0);  // mode 0 = digital output
+microSDexp.writePin(MICROSDEXP_PIN_PA6, 1);    // level 1 = high
+microSDexp.writePin(MICROSDEXP_PIN_PA6, 0);    // level 0 = low
 
 // PWM: select mode 1, then send a duty of 0..255
 microSDexp.setPinMode(MICROSDEXP_PIN_PA1, 1);  // 1 = PWM output
@@ -342,26 +345,33 @@ uint16_t adc = microSDexp.adcPA5();            // PA5's 12-bit ADC input
 uint16_t adc4 = microSDexp.adcPin(MICROSDEXP_PIN_PA4);  // PA4 ADC
 ```
 
-The board layout decides which pins are present and what each pin accepts:
+The six-pin layout is the only supported layout. Logical IDs map to pins as
+`0`=PA0, `1`=PA1, `2`=PA6, `3`=PA7, `4`=PA4, `5`=PA5; the `PIN_MODE_READ`
+wire slots are `0..5` = PA5, PA6, PA7, PA0, PA1, PA4.
 
-| Layout | Pins | Valid modes |
-|---|---|---|
-| Three-pin | PA5, PB2, PB3 | PA5: all five modes + ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only); PA0/PA1/PA4 absent |
-| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all five modes + ADC read; PA6/PA7: digital + analog input, no PWM, no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all five modes + ADC read |
+| Pin | Valid modes |
+|---|---|
+| PA5 | all five modes + ADC read (`0x18`) |
+| PA6 | digital + analog input; no PWM, no ADC read command |
+| PA7 | digital + analog input; no PWM, no ADC read command |
+| PA0 | digital only |
+| PA1 | digital + PWM |
+| PA4 | all five modes + ADC read (`0x34`) |
 
 Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input with
 pull-up and `4` analog input. ADC read commands exist only for PA5 and PA4.
-The `CAPABILITIES` frame reports `pinNameScheme` and `pinValidModes[6]`; the
-library validates `setPinMode()`, `pwmWrite()` and `adcPin()` against those
-masks before sending a command. `pinName()`, `pinModeMask()` and
-`pinSupportsMode()` expose the resolved values; frames that leave bytes 23–29
-zero use a pin-count fallback: 6 or 3 pins use the tables above, and any other
-count reports every pin absent. Without a valid capability frame, scheme 0 and
-mask `1F` for every slot allow modes 0..4 locally, and the module remains the
-authority.
+The `CAPABILITIES` frame reports `pinNameScheme` (always `1`) and
+`pinValidModes[6]`; the library normalizes any other scheme value to `1` and
+validates `setPinMode()`, `pwmWrite()` and `adcPin()` against those masks
+before sending a command. `pinName()`, `pinModeMask()` and `pinSupportsMode()`
+expose the resolved values; a zero-mask block with six pins uses
+`1F 1D 1D 0D 0F 1F`, a zero-mask block with any other count reports everything
+absent, and a missing or invalid capability frame uses scheme `1` with mask
+`1F` on every slot and the module remains the authority. Any non-zero mask
+block is authoritative for all six slots.
 
-`PB2_SET_MODE` / `PB3_SET_MODE` are legacy command names for logical IDs 2 and
-3; on a six-pin layout they address PA6 and PA7. ID `7` is reserved.
+`PA6_SET_MODE` / `PA7_SET_MODE` are command names for logical IDs 2 and 3
+(PA6 and PA7). ID `7` is reserved.
 
 Pin IDs have named aliases; the mode, level and format values below are raw
 module protocol values and have no named aliases:
@@ -880,8 +890,8 @@ I2C address:       0x6E
 I2C speed:         400 kHz (shared bus)
 Module Clock:      20000000 Hz
 PIN PA5:           DIGITAL_OUTPUT
-PIN PB2:           DIGITAL_OUTPUT
-PIN PB3:           DIGITAL_OUTPUT
+PIN PA6:           DIGITAL_OUTPUT
+PIN PA7:           DIGITAL_OUTPUT
 PIN PA0:           absent
 PIN PA1:           absent
 PIN PA4:           absent
@@ -891,8 +901,7 @@ Communication:     OK
 The three banner lines are printed verbatim, one per row, with no extra prefix.
 `Current Date/Time` is the module's software RTC (see above) printed as
 `YYYY-MM-DD HH:MM:SS`, or `n/a` when the read fails; `0xFF` pin modes print as
-`absent`. The example above is a three-pin board; a six-pin board prints
-`PA5`, `PA6`, `PA7`, `PA0`, `PA1` and `PA4` instead. In `I2CSDMODULE_MINIMAL` builds the new fields print
+`absent`. A six-pin board prints `PA5`, `PA6`, `PA7`, `PA0`, `PA1` and `PA4`. In `I2CSDMODULE_MINIMAL` builds the new fields print
 `n/a (build flavor)`; the `Tinyi2cStorage` flavor does not compile
 `diagnostics()` at all. It is safe to call when `begin()` failed; unreadable
 fields show as `n/a`.

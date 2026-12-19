@@ -23,14 +23,14 @@
 
 #define CMD_PA5_SET_MODE 0x10
 #define CMD_PA5_CONTROL  0x11
-#define CMD_PB2_SET_MODE 0x12
-#define CMD_PB2_CONTROL  0x13
-#define CMD_PB3_SET_MODE 0x14
-#define CMD_PB3_CONTROL  0x15
+#define CMD_PA6_SET_MODE 0x12
+#define CMD_PA6_CONTROL  0x13
+#define CMD_PA7_SET_MODE 0x14
+#define CMD_PA7_CONTROL  0x15
 #define CMD_I2C_SET_ADDR 0x16
 #define CMD_TEMP_READ    0x17
 #define CMD_ADC_READ_PA5 0x18
-#define CMD_ADC_READ_PB3 0x19  // always 0xFF: no ADC read command for ID 3
+#define CMD_ADC_READ_PA7 0x19  // always 0xFF: no ADC read command for ID 3
 #define CMD_SAVE_EEPROM  0x1A
 #define CMD_MODULE_CLOCK 0x1B
 #define CMD_PIN_STATE_READ 0x1C

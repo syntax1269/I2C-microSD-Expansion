@@ -4,6 +4,22 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.14] - 2026-12-19
+
+### Changed
+
+- **Six-pin-only canonical pin layout.** `pinNameScheme` is always 1 with
+  logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5 and wire slots 0..5 =
+  PA5, PA6, PA7, PA0, PA1, PA4. Retired alternate layout tables and constants
+  were removed. Non-zero mask blocks are authoritative; a zero-mask block with
+  six pins uses `1F 1D 1D 0D 0F 1F`, any other count reports everything absent,
+  and a missing or invalid capability frame uses scheme 1 with all masks `1F`.
+- Documentation, examples and wiring notes describe the six-pin layout and
+  the voltage limits: VIN accepts 3.3 V or 5 V (one supply only), SDA/SCL are
+  translated with the external side VIN-referenced, and expansion pins are
+  direct 3.3 V MCU pins that are not 5 V tolerant (absolute maximum
+  VDD + 0.3 V, 3.6 V at VDD = 3.3 V).
+
 ## [0.1.13] - 2026-12-18
 
 ### Fixed
@@ -18,8 +34,8 @@ component uses [semantic versioning](https://semver.org/).
 ### Fixed
 
 - **Pin fallback corners follow the protocol reference.** A zero-mask
-  pre-extension frame with an expansion pin count other than 3 or 6 now reports
-  scheme 0 with every pin absent; without a valid capability frame, scheme 0
+  pre-extension frame with an expansion pin count other than 6 now reports
+  scheme 1 with every pin absent; without a valid capability frame, scheme 1
   and mask `1F` on every slot allow modes 0..4 locally.
 
 ## [0.1.11] - 2026-12-18
@@ -120,8 +136,8 @@ component uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- Documentation and examples describe both pin layouts (three-pin
-  PA5/PB2/PB3 and six-pin PA5/PA6/PA7/PA0/PA1/PA4) and exFAT formatting.
+- Documentation and examples describe the six-pin layout
+  (PA5/PA6/PA7/PA0/PA1/PA4) and exFAT formatting.
 
 ## [0.1.5] - 2026-12-13
 

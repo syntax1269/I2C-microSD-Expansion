@@ -34,7 +34,7 @@ mode (`1`); only one side owns the filesystem at a time.
 **Expansion I/O.** Up to six module pins addressable as digital I/O, PWM, analog
 input, NeoPixel and timed bit-bang output, driven from the host over the same
 two wires. They do not consume host GPIOs. The board layout uses either
-PA5/PB2/PB3 or PA5/PA6/PA7/PA0/PA1/PA4; the `CAPABILITIES` frame reports the pin
+PA5/PA6/PA7 or PA5/PA6/PA7/PA0/PA1/PA4; the `CAPABILITIES` frame reports the pin
 names and the valid modes of every pin.
 
 **Diagnostics.** Status frames, protocol error codes, a signed diagnostics block
@@ -68,13 +68,13 @@ independently; the protocol revision is what they share.
 
 | Library | Language | Version | Documentation | Repository |
 |---|---|---|---|---|
-| Arduino | C++ | 0.1.72 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
-| CircuitPython | Python | 1.0.28 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
-| Qwiic Python | Python | 1.0.29 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
-| MicroPython | Python | 1.0.18 | [Read the Docs](https://i2c-microsd-expansion-micropython.readthedocs.io/) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
-| ESP-IDF | C++ | 0.1.13 | [Read the Docs](https://i2c-microsd-expansion-esp-idf.readthedocs.io/) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
-| Zephyr | C | 1.0.12 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
-| ESPHome | C++ | 0.1.7 | [Read the Docs](https://i2c-microsd-expansion-esphome.readthedocs.io/) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
+| Arduino | C++ | 0.1.73 | [Read the Docs](https://i2c-microsd-expansion-arduino.readthedocs.io/) | [I2C-microSD-Expansion_Arduino](https://github.com/syntax1269/I2C-microSD-Expansion_Arduino) |
+| CircuitPython | Python | 1.0.29 | [Read the Docs](https://i2c-microsd-expansion-circuitpython.readthedocs.io/) | [I2C_microSD_Expansion_CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython) |
+| Qwiic Python | Python | 1.0.30 | [Read the Docs](https://i2c-microsd-expansion-qwiic-py.readthedocs.io/) | [I2C_microSD_Expansion_Qwiic_Py](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py) |
+| MicroPython | Python | 1.0.19 | [Read the Docs](https://i2c-microsd-expansion-micropython.readthedocs.io/) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
+| ESP-IDF | C++ | 0.1.14 | [Read the Docs](https://i2c-microsd-expansion-esp-idf.readthedocs.io/) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
+| Zephyr | C | 1.0.13 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
+| ESPHome | C++ | 0.1.8 | [Read the Docs](https://i2c-microsd-expansion-esphome.readthedocs.io/) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
 
 Install the current version of the library for your host from its package
 channel; the [compatibility matrix](compatibility.md) records the channels and

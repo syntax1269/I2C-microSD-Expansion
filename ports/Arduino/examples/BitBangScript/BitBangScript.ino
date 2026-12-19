@@ -25,7 +25,7 @@
 #include <I2C_microSD_Expansion.h>
 #include <Wire.h>
 
-#define BB_PIN MICROSDEXP_PIN_PA5  // PA5, or ID 2/3 (PB2/PB3 or PA6/PA7)
+#define BB_PIN MICROSDEXP_PIN_PA5  // PA5, or ID 2/3 (PA6/PA7 or PA6/PA7)
 
 // Blink: 200 ms high, 200 ms low, five passes (2 s).
 // Byte offsets: 0 = SET_HIGH, 1 = DELAY_MS(200), 3 = SET_LOW,

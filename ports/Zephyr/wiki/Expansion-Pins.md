@@ -1,37 +1,37 @@
 # Expansion pins
 
-The module exposes up to six expansion pins, depending on the board layout.
-Your host board needs no free GPIO, timer or LED peripheral to use them. The
-`CAPABILITIES` frame reports the pin-name scheme and each pin's valid-mode
-mask; the driver uses it for names and local mode validation.
+The module exposes six expansion pins: PA5, PA6, PA7, PA0, PA1 and PA4. Your
+host board needs no free GPIO, timer or LED peripheral to use them. They are
+direct 3.3 V MCU pins and are **not 5 V tolerant**; the absolute maximum is
+VDD + 0.3 V (3.6 V at VDD = 3.3 V). The `CAPABILITIES` frame reports the pin
+names and each pin's valid-mode mask; the driver uses it for names and local
+mode validation.
 
-## Pin layouts
+## Pin layout
 
-| Layout | Pin | Digital | PWM | Analog input | ADC read | Bit-bang data |
-|---|---|---|---|---|---|---|
-| Three-pin | PA5 (ID 5) | yes | yes | yes | `0x18` | yes |
-| Three-pin | PB2 (ID 2) | yes | yes | no | no | yes |
-| Three-pin | PB3 (ID 3) | yes | threshold-only | no | no | yes |
-| Six-pin | PA5 (ID 5) | yes | yes | yes | `0x18` | yes (default) |
-| Six-pin | PA6 (ID 2) | yes | no | yes | no | yes |
-| Six-pin | PA7 (ID 3) | yes | no | yes | no | yes |
-| Six-pin | PA0 (ID 0) | yes | no | no | no | no |
-| Six-pin | PA1 (ID 1) | yes | yes | no | no | no |
-| Six-pin | PA4 (ID 4) | yes | yes | yes | `0x34` | no |
+| Pin | Digital | PWM | Analog input | ADC read | Bit-bang data |
+|---|---|---|---|---|---|
+| PA5 (ID 5) | yes | yes | yes | `0x18` | yes (default) |
+| PA6 (ID 2) | yes | no | yes | no | yes |
+| PA7 (ID 3) | yes | no | yes | no | yes |
+| PA0 (ID 0) | yes | no | no | no | no |
+| PA1 (ID 1) | yes | yes | no | no | no |
+| PA4 (ID 4) | yes | yes | yes | `0x34` | no |
 
-On the three-pin layout PA0, PA1 and PA4 are absent. On the six-pin layout the
-wire slots for logical IDs 2 and 3 are PA6 and PA7, even though the command
-constants are named `MICROSDEXP_PIN_PB2` and `MICROSDEXP_PIN_PB3`.
+Logical IDs map 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5; wire slots 0..5 in
+`PIN_MODE_READ` order are PA5, PA6, PA7, PA0, PA1, PA4. `pin_name_scheme` is
+always 1; any other value is normalized to 1. The command constants
+`MICROSDEXP_PIN_PA6` and `MICROSDEXP_PIN_PA7` address logical IDs 2 and 3.
 
 Modes: `DIGITAL_OUTPUT`, `PWM_OUTPUT`, `DIGITAL_INPUT`, `INPUT_PULLUP`,
 `ANALOG_INPUT`.
 
-A pre-extension frame with all mode masks zero falls back by
-`expansion_pin_count`: 6 pins use scheme 1 and masks `1F 1D 1D 0D 0F 1F`; 3 pins
-use scheme 0 and masks `1F 0F 0F 00 00 00`; any other count uses scheme 0 and
-all masks `00` (every slot absent). Without a valid capability frame, scheme 0
-and mask `1F` for every slot allow modes 0..4 locally, and the module remains
-the authority.
+Any non-zero mask block is authoritative for all six slots. A pre-extension
+frame with all mode masks zero falls back by `expansion_pin_count`: 6 pins use
+scheme 1 and masks `1F 1D 1D 0D 0F 1F`; any other count uses scheme 1 and all
+masks `00` (every slot absent). Without a valid capability frame, scheme 1 and
+mask `1F` for every slot allow modes 0..4 locally, and the module remains the
+authority.
 
 - `microsdexp_set_pin_mode()` applies a mode in RAM immediately; a redundant
   apply is a local no-op and costs no bus transaction. A pin or mode not
@@ -41,8 +41,7 @@ the authority.
 - `microsdexp_read_pin_mode()` / `microsdexp_read_all_pin_modes()` read the
   current modes. `microsdexp_read_all_pin_modes()` returns them in wire order:
   PA5, ID 2, ID 3, PA0, PA1, PA4. `0xFF` means the pin is absent.
-- `microsdexp_pin_name()` resolves the board name (`PA6`/`PA7` for scheme 1,
-  `PB2`/`PB3` for scheme 0).
+- `microsdexp_pin_name()` resolves 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5.
 - `microsdexp_pin_valid_modes()` returns the pin's bitmask and
   `microsdexp_pin_mode_supported()` checks one mode.
 

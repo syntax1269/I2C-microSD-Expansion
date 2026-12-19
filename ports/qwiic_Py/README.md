@@ -76,11 +76,13 @@ microSDexp = qwiic_sd_expansion_py.QwiicSDExpansion()
 | GND | GND |
 | 3.3 V **or** 5 V | Power (one only, never both) |
 
-- No external level shifter — the module handles 3.3 V / 5 V bus logic.
+- No external level shifter on the I²C bus — SDA/SCL are translated for
+  3.3 V / 5 V bus logic.
 - 3.3 kΩ pull-ups are fitted on the module; remove via the underside trace cut if
   your host supplies its own.
-- The expansion pins are 3.3 V logic; a 5 V WS2812B strip needs a level shifter
-  on DIN.
+- Expansion pins (PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V MCU pins, are
+  **not 5 V tolerant**, and have an absolute maximum of VDD + 0.3 V (3.6 V with
+  the 3.3 V rail). A 5 V WS2812B strip needs a level shifter on DIN.
 
 See [docs/wiring.md](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py/blob/main/docs/wiring.md) for board notes.
 
@@ -311,9 +313,8 @@ st = microSDexp.read_status()            # raw 12-byte StatusFrame
 `PA0 = 0`, `PA1 = 1`, `PA4 = 4`) and returns mode `0` DIGITAL_OUTPUT,
 `1` PWM_OUTPUT, `2` DIGITAL_INPUT, `3` INPUT_PULLUP or `4` ANALOG_INPUT;
 `0xFF` means the pin is not present on the board. `pin_modes()` reads all six
-in one transaction and uses the board's names from `CAPABILITIES`: PA5, PB2,
-PB3, PA0, PA1, PA4 on a three-pin board; PA5, PA6, PA7, PA0, PA1, PA4 on a
-six-pin board. Absent pins are `None`.
+in one transaction using the fixed six-pin names: PA5, PA6, PA7, PA0, PA1,
+PA4. Absent pins are `None`.
 
 `capabilities()` returns the parsed frame. Its `pin_name_scheme` and
 `pin_valid_modes` fields, plus `pin_names()`, `pin_name()` and
@@ -330,15 +331,13 @@ microSDexp.set_pin_mode(MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_MODE_PWM_OUTPUT)
 microSDexp.pwm_write(MICROSDEXP_PIN_PA1, 128)   # ~50% duty
 ```
 
-The board layout decides the PWM pins. On a six-pin board, PA5, PA1 and PA4
-have PWM; PA6 and PA7 (logical IDs 2 and 3) and PA0 do not. On a three-pin
-board, PA5, PB2 and PB3 have PWM; PB3 is a threshold output, not a smooth timer
-PWM. The `CAPABILITIES` frame reports each pin's valid modes, and
-`set_pin_mode()` / `pwm_write()` reject a mode the pin does not advertise
-before any bus traffic. Without a valid capability frame, scheme `0` and mask
-`1F` for every slot allow modes 0..4 locally, and the module remains the
-authority. A zero-mask pre-extension frame with a pin count other than 3 or 6
-reports every pin absent.
+PA5, PA1 and PA4 have PWM; PA6 and PA7 (logical IDs 2 and 3) and PA0 do not.
+The `CAPABILITIES` frame reports each pin's valid modes, and `set_pin_mode()` /
+`pwm_write()` reject a mode the pin does not advertise before any bus traffic.
+`pin_name_scheme` is always `1` for the six-pin names. Without a valid
+capability frame, scheme `1` and mask `1F` for every slot allow modes 0..4
+locally, and the module remains the authority. A zero-mask pre-extension frame
+with a pin count other than 6 reports every pin absent.
 
 `read_clock()` returns the module's software RTC date/time as
 `(year, month, day, hour, minute, second)`, or `None` on a failed read. It is the
@@ -356,10 +355,10 @@ count; subtract 273.15 for °C. Both `temperature_k()` and `adc_pa5()` return
 ### Expansion pins and NeoPixel
 
 ```python
-from qwiic_sd_expansion_py import MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2
+from qwiic_sd_expansion_py import MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PA6
 
-microSDexp.set_pin_mode(MICROSDEXP_PIN_PB2, 0)   # logical ID 2: PB2 or PA6
-microSDexp.write_pin(MICROSDEXP_PIN_PB2, 1)      # level 1 = high
+microSDexp.set_pin_mode(MICROSDEXP_PIN_PA6, 0)   # logical ID 2: PA6 or PA6
+microSDexp.write_pin(MICROSDEXP_PIN_PA6, 1)      # level 1 = high
 microSDexp.save_pin_mode()               # persist modes + address once, when final
 
 # PA0 (0), PA1 (1) and PA4 (4) are present on the six-pin layout:
@@ -582,8 +581,8 @@ microSDexp.begin()
 print(microSDexp.diagnostics())
 ```
 
-The pin rows below are a three-pin board; a six-pin board prints PA6 and PA7
-instead of PB2 and PB3.
+The pin rows below are from a module with PA0, PA1 and PA4 absent (mode read
+returns `0xFF`); a module with those pins configured prints their modes.
 
 ```text
 I2C microSD Expansion
@@ -603,8 +602,8 @@ I2C address:       0x6E
 I2C speed:         n/a (host bus)
 Module Clock:      20000000 Hz
 PIN PA5:           DIGITAL_OUTPUT
-PIN PB2:           DIGITAL_OUTPUT
-PIN PB3:           DIGITAL_OUTPUT
+PIN PA6:           DIGITAL_OUTPUT
+PIN PA7:           DIGITAL_OUTPUT
 PIN PA0:           absent
 PIN PA1:           absent
 PIN PA4:           absent

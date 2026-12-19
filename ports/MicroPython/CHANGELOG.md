@@ -2,13 +2,25 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.19] - 2026-12-19
+
+### Changed
+
+- **Six-pin layout only.** Removed the retired legacy internal layout from
+  constants, pin tables and fallback handling. `pin_name_scheme` is always `1`
+  with the six-pin PA5, PA6, PA7, PA0, PA1, PA4 names; any other scheme value
+  is normalized to `1`. Zero-mask fallback uses six-pin masks for pin count 6
+  and reports every slot absent for any other count. A missing or invalid
+  capability frame uses scheme `1` with permissive mask `0x1F`.
+- Clarified that expansion pins are 3.3 V logic and not 5 V tolerant.
+
 ## [1.0.18] - 2026-12-18
 
 ### Fixed
 
 - **Pin fallback corners follow the protocol reference.** Without a
-  CAPABILITIES frame every pin allows modes 0..4 locally (scheme 0, masks
-  `1F`); a zero-mask pre-extension frame with a pin count other than 3 or 6
+  CAPABILITIES frame every pin allows modes 0..4 locally (permissive baseline
+  masks `1F`); a zero-mask pre-extension frame with a pin count other than 6
   reports every pin absent.
 
 ## [1.0.17] - 2026-12-18
@@ -135,7 +147,7 @@ All notable changes to the MicroPython port are documented here.
   other value with `INVALID` before any bus traffic. Mode `0` selects
   FAT16/FAT32 on cards up to 32 GiB and exFAT above 32 GiB.
 - **Capability-frame pin metadata.** `Capabilities` parses bytes 23–29:
-  `pin_name_scheme` (0 = PA5/PB2/PB3/PA0/PA1/PA4, 1 = PA5/PA6/PA7/PA0/PA1/PA4)
+  `pin_name_scheme` (six-pin names PA5, PA6, PA7, PA0, PA1, PA4)
   and `pin_valid_modes` (six mode bitmasks in `PIN_MODE_READ` order). It adds
   `pin_names()`, `pin_name(pin_id)`, `pin_mode_mask(pin_id)` and
   `pin_supports_mode(pin_id, mode)`; `I2CmicroSD` exposes the same helpers.
@@ -146,7 +158,7 @@ All notable changes to the MicroPython port are documented here.
 
 - **Pin names follow the board layout.** `pin_modes()` and `diagnostics()` use
   the resolved scheme names: PA5/PA6/PA7/PA0/PA1/PA4 on a six-pin board instead
-  of the legacy PB2/PB3 labels.
+  of the legacy PA6/PA7 labels.
 - **Pin mode checks use the advertised masks.** `set_pin_mode()`, `pwm_write()`
   and `adc_pin()` reject an absent pin or a mode the pin does not advertise
   locally with `INVALID`. On the six-pin layout PA6/PA7 reject PWM, PA0 is
@@ -169,8 +181,8 @@ All notable changes to the MicroPython port are documented here.
 - **`format()` rejects an invalid mode.** A negative value passed the old
   `mode > 1` check and reached the wire as `255`; only `0` (auto) and `1`
   (force FAT) are accepted.
-- **`bitbang_set_mode()` accepts only the pins the engine drives** (PA5, PB2,
-  PB3). Any other pin is refused with `INVALID` and no bus traffic.
+- **`bitbang_set_mode()` accepts only the pins the engine drives** (PA5, PA6,
+  PA7). Any other pin is refused with `INVALID` and no bus traffic.
 - **`bitbang_clear()` returns a result** (`True` on ACK, `False` on NACK), and
   `reboot()` returns its result and releases the file state the reset dropped.
 - **`valid_path()` rejects an embedded NUL**, and `read()` / `read_now()`
@@ -336,7 +348,7 @@ All notable changes to the MicroPython port are documented here.
   atomically (no `close()` needed). Streaming API is unchanged.
 - **`pwm_write(pin, duty)`** — raw duty `0..255` for a pin already in
   `PIN_MODE_PWM_OUTPUT`. `write_pin()` now passes its value through unchanged
-  instead of coercing it to `0/1`. PA0 is rejected; PB3 is threshold-only.
+  instead of coercing it to `0/1`. PA0 is rejected; PA7 is threshold-only.
   New `examples/ex12_pwm_fade.py`.
 
 - Initial MicroPython driver using `machine.I2C` or `SoftI2C`: protocol rev 2

@@ -31,7 +31,7 @@ surface of all seven ports.
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
 | Capabilities | Shared scenarios `capability-missing`, `capability-malformed`, `capability-reserved`: read and CRC-check the 32-byte frame; validate `storage_mode` (byte 21, `0` file or `1` raw) and use `pin_name_scheme` and `pin_valid_modes[]` (bytes 23–29), with the documented fallback when masks are zero; malformed frames are discarded and optional bits are required before optional operations |
 | Storage mode | Report `storage_mode`; where the port exposes raw block access, gate file and raw calls on the cached mode and reject a mismatch before I2C traffic; ports without a raw API refuse file-tier calls in cached raw mode. See the [raw block mode guide](../docs/raw-block-mode.md) |
-| Pins | Mode read wire order slots 0..5 (PA5, ID 2, ID 3, PA0, PA1, PA4); names come from `pin_name_scheme`; `0xFF` means absent; reject a mode the pin does not advertise |
+| Pins | Mode read wire order slots 0..5 (PA5, PA6, PA7, PA0, PA1, PA4); fixed six-pin names with scheme `1`; `0xFF` means absent; reject a mode the pin does not advertise |
 | Formatting | `FORMAT` accepts modes `0` auto, `1` force FAT and `2` force exFAT; reject other values locally |
 | Errors | Map module error codes to the port's public error type; no silent success on a short frame |
 | Timeouts | Scale with the bus clock, never below the base; `FORMAT` uses its own budget |

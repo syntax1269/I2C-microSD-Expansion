@@ -4,14 +4,31 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.8 - 2026-12-19
+
+### Changed
+
+- **Six-pin-only canonical pin layout.** `pin_name_scheme` is always 1 with
+  logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5 and wire slots 0..5 =
+  PA5, PA6, PA7, PA0, PA1, PA4; any other scheme value is normalized to 1.
+  Retired alternate layout table entries were removed. Non-zero mask blocks are
+  authoritative; a zero-mask block with six pins uses `1F 1D 1D 0D 0F 1F`, any
+  other count reports scheme 1 with all masks `0x00`, and a missing or invalid
+  capability frame uses scheme 1 with all masks `0x1F`.
+- Documentation, examples and wiring notes describe the six-pin layout and
+  the voltage limits: VIN accepts 3.3 V or 5 V (one supply only), SDA/SCL are
+  translated with the external side VIN-referenced, and expansion pins are
+  direct 3.3 V MCU pins that are not 5 V tolerant (absolute maximum
+  VDD + 0.3 V, 3.6 V at VDD = 3.3 V).
+
 ## 0.1.7 - 2026-12-18
 
 ### Fixed
 
 - **Pin fallback corners follow the protocol reference.** A zero-mask
-  pre-extension frame with an expansion pin count other than 3 or 6 now reports
-  scheme 0 with every pin absent; without a valid capability frame, scheme 0 and
-  mask `1F` for every slot allow modes 0..4 locally.
+  pre-extension frame with an expansion pin count other than 6 now reports
+  scheme 1 with every pin absent; without a valid capability frame, scheme 1
+  and mask `1F` for every slot allow modes 0..4 locally.
 
 ## 0.1.6 - 2026-12-17
 
@@ -83,8 +100,8 @@ uses [semantic versioning](https://semver.org/).
   locally with `ERR_INVALID`. Mode `2` needs exFAT support and a card of at
   least 512 MiB; older firmware rejects the mode byte.
 - The CAPABILITIES frame now decodes `pin_name_scheme` (byte 23) and
-  `pin_valid_modes[6]` (bytes 24–29), with the six-pin and three-pin fallback
-  masks when older firmware reports all six masks as zero. New helpers
+  `pin_valid_modes[6]` (bytes 24–29), with the six-pin fallback masks when
+  older firmware reports all six masks as zero. New helpers
   `pin_name(pin)`, `pin_mode_mask(pin)` and `pin_supports_mode(pin, mode)` resolve
   the layout; `capabilities()` exposes both fields.
 
@@ -94,10 +111,9 @@ uses [semantic versioning](https://semver.org/).
   against the resolved capability mask before bus traffic and set `ERR_INVALID`
   on a local refusal. Six-pin boards report PA6/PA7 and reject PWM on them;
   PA0 rejects PWM and analog input; PA1 rejects analog input.
-- Documentation, examples and logs describe both pin layouts, per-pin valid
-  modes, and all three format modes. The pin example now uses PA5 for PWM and
-  logical pin 2 (PB2 on three-pin, PA6 on six-pin) for the heartbeat so it works
-  on both layouts.
+- Documentation, examples and logs describe the six-pin layout, per-pin valid
+  modes, and all three format modes. The pin example uses PA5 for PWM and
+  logical pin 2 (PA6) for the heartbeat.
 
 ## [0.1.2] - 2026-12-12
 

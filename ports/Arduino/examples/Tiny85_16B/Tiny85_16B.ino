@@ -11,13 +11,13 @@
      * an ATtiny85 (8 KB flash, 512 B SRAM) running at 8 MHz or faster,
      * the TinyWireM library (Library Manager: "TinyWireM"),
      * the module and a FAT16/FAT32/exFAT card, 2-wire I2C wiring,
-     * PB0 = SDA, PB2 = SCL, plus GND and power to the module,
+     * PB0 = SDA, PA6 = SCL, plus GND and power to the module,
      * build flag -DTinyi2cStorage for the whole build. The #define below only
        keeps this file in agreement; it does not reach the library's own
        sources, so a build without the flag links the Wire implementation.
 
    HOW IT REPORTS
-     There is no serial console on this board (PB2 is the clock line), so the
+     There is no serial console on this board (PA6 is the clock line), so the
      sketch uses a single LED on PB1:
        * off                 = started, module found,
        * solid on            = a failure (the sketch stops where it happened),

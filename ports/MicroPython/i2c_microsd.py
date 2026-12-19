@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.18"
+__version__ = "1.0.19"
 
 DEFAULT_ADDRESS = 0x6E
 
@@ -83,14 +83,14 @@ CMD_REMOVE_FILE   = 0x0B
 # ---- Pin / housekeeping commands ------------------------------------------
 CMD_PA5_SET_MODE  = 0x10
 CMD_PA5_CONTROL   = 0x11
-CMD_PB2_SET_MODE  = 0x12
-CMD_PB2_CONTROL   = 0x13
-CMD_PB3_SET_MODE  = 0x14
-CMD_PB3_CONTROL   = 0x15
+CMD_PA6_SET_MODE  = 0x12
+CMD_PA6_CONTROL   = 0x13
+CMD_PA7_SET_MODE  = 0x14
+CMD_PA7_CONTROL   = 0x15
 CMD_I2C_SET_ADDR  = 0x16
 CMD_TEMP_READ     = 0x17
 CMD_ADC_READ_PA5  = 0x18
-CMD_ADC_READ_PB3  = 0x19  # always 0xFF: no ADC read command for ID 3
+CMD_ADC_READ_PA7  = 0x19  # always 0xFF: no ADC read command for ID 3
 CMD_SAVEEEPROM    = 0x1A
 CMD_PIN_STATE_READ = 0x1C
 CMD_FORMAT        = 0x28  # write: 1 B mode (0=auto, 1=force FAT, 2=force exFAT)
@@ -114,8 +114,8 @@ PIN_PA0 = 0
 PIN_PA1 = 1
 PIN_PA4 = 4
 PIN_PA5 = 5
-PIN_PB2 = 2
-PIN_PB3 = 3
+PIN_PA6 = 2
+PIN_PA7 = 3
 PIN_PF7 = 7  # reserved
 
 # Pin modes accepted by SET_MODE / reported by PIN_MODE_READ (0x1E).
@@ -124,8 +124,7 @@ PIN_MODE_PWM_OUTPUT = 1
 PIN_MODE_DIGITAL_INPUT = 2
 PIN_MODE_INPUT_PULLUP = 3
 PIN_MODE_ANALOG_INPUT = 4
-# CAPABILITIES byte 23 pin label schemes.
-PIN_NAME_SCHEME_PB2_PB3 = 0
+# CAPABILITIES byte 23 (pin label scheme; always six-pin PA6/PA7 names).
 PIN_NAME_SCHEME_PA6_PA7 = 1
 
 # ---- Bit-bang engine profiles ---------------------------------------------
@@ -260,19 +259,13 @@ class Capabilities:
         advertised = 0
         for mask in raw:
             advertised |= mask
+        self.pin_name_scheme = PIN_NAME_SCHEME_PA6_PA7
         if not advertised:
             if self.expansion_pin_count == 6:
-                self.pin_name_scheme = PIN_NAME_SCHEME_PA6_PA7
                 self.pin_valid_modes = _PIN_MODE_MASKS_SIX
-            elif self.expansion_pin_count == 3:
-                self.pin_name_scheme = PIN_NAME_SCHEME_PB2_PB3
-                self.pin_valid_modes = _PIN_MODE_MASKS_THREE
             else:
-                self.pin_name_scheme = PIN_NAME_SCHEME_PB2_PB3
                 self.pin_valid_modes = (0, 0, 0, 0, 0, 0)
         else:
-            self.pin_name_scheme = (b[23] if b[23] <= 1
-                                    else PIN_NAME_SCHEME_PB2_PB3)
             masks = []
             for i in range(6):
                 masks.append(raw[i] if i < self.expansion_pin_count else 0)
@@ -280,7 +273,7 @@ class Capabilities:
 
     def pin_names(self):
         """Pin names in PIN_MODE_READ wire order (six slots)."""
-        return _PIN_MODE_NAMES_BY_SCHEME[self.pin_name_scheme]
+        return _PIN_MODE_NAMES
 
     def pin_name(self, pin_id):
         """Resolved name of a logical pin ID, or None for an unknown ID."""
@@ -320,38 +313,33 @@ def _le64(b, off):
 
 
 # Pin mapping tables (mirror the CircuitPython/Qwiic ports).
-_PIN_IDS = (PIN_PA0, PIN_PA1, PIN_PA4, PIN_PA5, PIN_PB2, PIN_PB3)
+_PIN_IDS = (PIN_PA0, PIN_PA1, PIN_PA4, PIN_PA5, PIN_PA6, PIN_PA7)
 # Wire order of the 6-byte CMD_PIN_MODE_READ (0x1E) answer.
-_PIN_MODE_READ_ORDER = (PIN_PA5, PIN_PB2, PIN_PB3, PIN_PA0, PIN_PA1,
+_PIN_MODE_READ_ORDER = (PIN_PA5, PIN_PA6, PIN_PA7, PIN_PA0, PIN_PA1,
                         PIN_PA4)
-_PIN_MODE_NAMES_BY_SCHEME = (
-    ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4"),
-    ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4"),
-)
+_PIN_MODE_NAMES = ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
 _PIN_MODE_LABELS = ("DIGITAL_OUTPUT", "PWM_OUTPUT", "DIGITAL_INPUT",
                     "INPUT_PULLUP", "ANALOG_INPUT")
 _PIN_ABSENT = 0xFF
-# Valid-mode masks for the six-pin and three-pin layouts, and the permissive
-# baseline used when the module does not implement CAPABILITIES.
+# Valid-mode masks for the six-pin layout and the permissive baseline used
+# when the module does not implement CAPABILITIES.
 _PIN_MODE_MASKS_SIX = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
-_PIN_MODE_MASKS_THREE = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
 _PIN_MODE_MASKS_BASELINE = (0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F)
-# Pins the bit-bang engine can drive: IDs 5, 2 and 3 (PA5 and the two
-# slot-dependent pins PB2/PB3 or PA6/PA7).
-_BITBANG_PINS = frozenset((PIN_PA5, PIN_PB2, PIN_PB3))
+# Pins the bit-bang engine can drive: IDs 5, 2 and 3 (PA5, PA6, PA7).
+_BITBANG_PINS = frozenset((PIN_PA5, PIN_PA6, PIN_PA7))
 
 _PIN_MODE_CMD = {
     PIN_PA5: CMD_PA5_SET_MODE,
-    PIN_PB2: CMD_PB2_SET_MODE,
-    PIN_PB3: CMD_PB3_SET_MODE,
+    PIN_PA6: CMD_PA6_SET_MODE,
+    PIN_PA7: CMD_PA7_SET_MODE,
     PIN_PA0: CMD_PA0_SET_MODE,
     PIN_PA1: CMD_PA1_SET_MODE,
     PIN_PA4: CMD_PA4_SET_MODE,
 }
 _PIN_CONTROL_CMD = {
     PIN_PA5: CMD_PA5_CONTROL,
-    PIN_PB2: CMD_PB2_CONTROL,
-    PIN_PB3: CMD_PB3_CONTROL,
+    PIN_PA6: CMD_PA6_CONTROL,
+    PIN_PA7: CMD_PA7_CONTROL,
     PIN_PA0: CMD_PA0_CONTROL,
     PIN_PA1: CMD_PA1_CONTROL,
     PIN_PA4: CMD_PA4_CONTROL,
@@ -586,7 +574,7 @@ class I2CmicroSD:
         caps = self._ensure_caps()
         if caps is not None:
             return caps.pin_names()
-        return _PIN_MODE_NAMES_BY_SCHEME[PIN_NAME_SCHEME_PB2_PB3]
+        return _PIN_MODE_NAMES
 
     def pin_name(self, pin_id):
         """Resolved name of a logical pin ID, or None for an unknown ID."""
@@ -2091,8 +2079,7 @@ class I2CmicroSD:
         """Set PWM duty 0..255 on a pin already in PWM mode.
 
         PWM is valid only where the capability frame advertises mode 1: PA5,
-        PA1 and PA4 on the six-pin layout (PA6/PA7 have no PWM), and PA5,
-        PB2 and PB3 on the three-pin layout (PB3 is threshold-only).
+        PA1 and PA4. PA6, PA7 and PA0 have no PWM.
         """
         if (pin not in _PIN_CONTROL_CMD
                 or not self.pin_supports_mode(pin, PIN_MODE_PWM_OUTPUT)
@@ -2105,9 +2092,8 @@ class I2CmicroSD:
     def bitbang_set_mode(self, pin):
         """Select the bit-bang engine's data pin (ID 5, 2 or 3).
 
-        ID 5 is PA5; IDs 2 and 3 are PB2/PB3 on the three-pin layout and
-        PA6/PA7 on the six-pin layout. This only selects the pin; set its
-        direction with set_pin_mode(). A pin the engine cannot drive is
+        ID 5 is PA5; IDs 2 and 3 are PA6 and PA7. This only selects the pin;
+        set its direction with set_pin_mode(). A pin the engine cannot drive is
         refused with INVALID and no bus traffic.
         """
         if pin not in _BITBANG_PINS:

@@ -1,22 +1,11 @@
 # Expansion Pins Over Raw I²C
 
-Besides storage, the module exposes up to six expansion pins. The board layout
-decides the names and the valid modes; the `CAPABILITIES` frame (`0x45`) is the
-authority. This page gives the raw commands; the host libraries wrap them as
+Besides storage, the module exposes six expansion pins on the six-pin layout,
+the only supported layout. The valid modes come from the `CAPABILITIES` frame
+(`0x45`). This page gives the raw commands; the host libraries wrap them as
 `set_pin_mode()` / `write_pin()` / `pwm_write()`.
 
 ## Pin IDs vs. connector pins
-
-**Three-pin layout** (scheme `0`):
-
-| Signal | Pin ID | Digital | PWM | Analog input | ADC read |
-|---|---|---|---|---|---|
-| PA5 | `5` | yes | yes | yes | yes (`0x18`) |
-| PB2 | `2` | yes | yes | no | no |
-| PB3 | `3` | yes | threshold-only* | no | no |
-| PA0 / PA1 / PA4 | `0` / `1` / `4` | absent | — | — | — |
-
-**Six-pin layout** (scheme `1`):
 
 | Signal | Pin ID | Digital | PWM | Analog input | ADC read |
 |---|---|---|---|---|---|
@@ -27,24 +16,20 @@ authority. This page gives the raw commands; the host libraries wrap them as
 | PA1 | `1` | yes | yes | no | no |
 | PA4 | `4` | yes | yes | yes | yes (`0x34`) |
 
-\* PB3 mode `1` is a threshold output, not true timer PWM: duty `0..127`
-drives LOW and `128..255` drives HIGH. Use PA5, PB2 or PA1 for real PWM on a
-three-pin board. On a six-pin board use PA5, PA1 or PA4.
-
 Pin IDs are the module's port-pin names, **not** the expansion-connector pin
-positions. ID `2` and ID `3` are PB2/PB3 on the three-pin layout and PA6/PA7 on
-the six-pin layout. ID `7` is reserved.
+positions: `PA5=5`, `PA6=2`, `PA7=3`, `PA0=0`, `PA1=1`, `PA4=4`. ID `7` is
+reserved.
 
 ## Capability frame
 
-`CAPABILITIES` byte `23` is `pin_name_scheme`: `0` names the six wire slots
-PA5, PB2, PB3, PA0, PA1, PA4; `1` names them PA5, PA6, PA7, PA0, PA1, PA4.
-Bytes `24`–`29` are one valid-mode mask per slot, in `PIN_MODE_READ` order.
-Bit `m` (0–4) is set when mode `m` is valid; `0x00` means the slot is absent.
+`CAPABILITIES` byte `23` is `pin_name_scheme`, always `1` for the six names
+PA5, PA6, PA7, PA0, PA1, PA4. Bytes `24`–`29` are one valid-mode mask per
+slot, in `PIN_MODE_READ` order. Bit `m` (0–4) is set when mode `m` is valid;
+`0x00` means the slot is absent.
 
-A six-pin board reports masks `1F 1D 1D 0D 0F 1F`; a three-pin board reports
-`1F 0F 0F 00 00 00`. Firmware that leaves bytes `23`–`29` zero uses the same
-table by `expansion_pin_count` as a fallback. The driver exposes the result as
+The six-pin board reports masks `1F 1D 1D 0D 0F 1F`. Firmware that leaves bytes
+`23`–`29` zero falls back by `expansion_pin_count`: 6 uses the six-pin masks
+and any other count sets all masks to `00`. The driver exposes the result as
 `capabilities().pin_name_scheme`, `pin_valid_modes`, `pin_names()`,
 `pin_name(pin)` and `pin_supports_mode(pin, mode)`, and rejects an invalid mode
 before sending a command.
@@ -54,8 +39,8 @@ before sending a command.
 | Cmd | Name | Payload |
 |---|---|---|
 | `0x10` | `PA5_SET_MODE` | 1 byte mode |
-| `0x12` | `PB2_SET_MODE` | 1 byte mode |
-| `0x14` | `PB3_SET_MODE` | 1 byte mode |
+| `0x12` | `PA6_SET_MODE` | 1 byte mode |
+| `0x14` | `PA7_SET_MODE` | 1 byte mode |
 | `0x32` | `PA0_SET_MODE` | 1 byte mode (digital only) |
 | `0x35` | `PA1_SET_MODE` | 1 byte mode |
 | `0x37` | `PA4_SET_MODE` | 1 byte mode |
@@ -65,7 +50,7 @@ pull-up and `4` analog input. The pin's `CAPABILITIES` mask says which modes it
 accepts; a PWM request on PA0 or PA6/PA7 is NACKed.
 
 ```
-W [0x12, 0x00]        # set ID 2 (PB2 or PA6) to digital output
+W [0x12, 0x00]        # set ID 2 (PA6) to digital output
 ```
 
 Key behaviors:
@@ -81,8 +66,8 @@ Key behaviors:
 | Cmd | Name | Payload |
 |---|---|---|
 | `0x11` | `PA5_CONTROL` | mode-dependent value |
-| `0x13` | `PB2_CONTROL` | mode-dependent value |
-| `0x15` | `PB3_CONTROL` | mode-dependent value |
+| `0x13` | `PA6_CONTROL` | mode-dependent value |
+| `0x15` | `PA7_CONTROL` | mode-dependent value |
 | `0x33` | `PA0_CONTROL` | level (digital only) |
 | `0x36` | `PA1_CONTROL` | level or PWM duty |
 | `0x38` | `PA4_CONTROL` | level or PWM duty |
@@ -107,8 +92,8 @@ W [0x36, 0x80]        # PA1 = 128/255 duty (~50%)
 | Bit | Pin |
 |---|---|
 | 0 | PA5 |
-| 1 | ID 2 (PB2 or PA6) |
-| 2 | ID 3 (PB3 or PA7) |
+| 1 | ID 2 (PA6 or PA6) |
+| 2 | ID 3 (PA7 or PA7) |
 | 3 | PA4 |
 | 4 | PA0 |
 | 5 | PA1 |
@@ -149,7 +134,7 @@ I²C address** to the module's EEPROM so they survive reset/power loss.
 
 ```
 W [0x10, 0x00]        # PA5 output
-W [0x12, 0x00]        # PB2 output
+W [0x12, 0x00]        # PA6 output
 ...                    # final configuration
 W [0x1A]              # persist once, at teardown
 ```
@@ -175,7 +160,7 @@ module — all six addresses are discoverable by the Qwiic driver.
 ## 8. Blinking a pin from raw commands
 
 ```
-W [0x14, 0x00]        # ID 3 (PB3 or PA7) = output
+W [0x14, 0x00]        # ID 3 (PA7 or PA7) = output
 loop:
     W [0x15, 0x01]    # ID 3 high
     delay(200)

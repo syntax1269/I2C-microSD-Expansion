@@ -861,8 +861,8 @@ bool I2CmicroSD::setPinMode(uint8_t pin, uint8_t mode) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_SET_MODE; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_SET_MODE; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_SET_MODE; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_SET_MODE; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_SET_MODE; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_SET_MODE; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_SET_MODE; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_SET_MODE; break;
@@ -882,8 +882,8 @@ bool I2CmicroSD::writePin(uint8_t pin, uint8_t value) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA0: cmd = MICROSDEXP_CMD_PA0_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
@@ -900,8 +900,8 @@ bool I2CmicroSD::pwmWrite(uint8_t pin, uint8_t duty) {
   uint8_t cmd;
   switch (pin) {
     case MICROSDEXP_PIN_PA5: cmd = MICROSDEXP_CMD_PA5_CONTROL; break;
-    case MICROSDEXP_PIN_PB2: cmd = MICROSDEXP_CMD_PB2_CONTROL; break;
-    case MICROSDEXP_PIN_PB3: cmd = MICROSDEXP_CMD_PB3_CONTROL; break;
+    case MICROSDEXP_PIN_PA6: cmd = MICROSDEXP_CMD_PA6_CONTROL; break;
+    case MICROSDEXP_PIN_PA7: cmd = MICROSDEXP_CMD_PA7_CONTROL; break;
     case MICROSDEXP_PIN_PA1: cmd = MICROSDEXP_CMD_PA1_CONTROL; break;
     case MICROSDEXP_PIN_PA4: cmd = MICROSDEXP_CMD_PA4_CONTROL; break;
     default:

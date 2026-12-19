@@ -78,12 +78,16 @@ or the bus (the HTTP examples rely on the server task serializing handlers).
 | GND | GND |
 | 3.3 V **or** 5 V | Power (choose one — never both) |
 
-* The module handles 3.3 V and 5 V bus logic on the I²C lines.
+* SDA/SCL pass through an on-module level translator: the external side is
+  referenced to VIN (3.3 V or 5 V) so 3.3 V and 5 V host logic is accepted;
+  the MCU side is 3.3 V.
 * 3.3 kΩ pull-ups are fitted on the module. If your board already has them,
   remove the module's via the underside trace cut.
-* Expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter on
-  its data input. The pin names and valid modes come from the capability frame;
-  see [Expansion pins, PWM and NeoPixel](#expansion-pins-pwm-and-neopixel).
+* Expansion pins are direct 3.3 V MCU pins and are not 5 V tolerant; the
+  absolute maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V). A 5 V WS2812B strip
+  needs a level shifter on its data input. The pin names and valid modes come
+  from the capability frame; see
+  [Expansion pins, PWM and NeoPixel](#expansion-pins-pwm-and-neopixel).
 
 The pins are passed to `begin()`; there is no separate `Wire.begin()` step.
 See [docs/wiring.md](docs/wiring.md) for the pinout and board notes.
@@ -256,33 +260,36 @@ if (microSDexp.capabilities(&caps)) {
 A module that predates the capability frame answers `MICROSDEXP_UNSUPPORTED`,
 which is not fatal: the core file, pin and bit-bang API still work.
 
-Bytes 23–29 of the frame carry the pin layout: `pinNameScheme` and six
-`pinValidModes` masks in wire-slot order (PA5, ID 2, ID 3, PA0, PA1, PA4). Scheme
-`0` names ID 2/3 **PB2/PB3**; scheme `1` names them **PA6/PA7**. Each mask bit is
-one mode (`0` digital output, `1` PWM, `2` digital input, `3` input with
-pull-up, `4` analog input); zero means absent. A pre-extension frame that leaves
-all masks zero uses the documented fallback by `expansionPinCount` (six pins:
-scheme `1` with masks `1F 1D 1D 0D 0F 1F`; three pins: scheme `0` with masks
-`1F 0F 0F 00 00 00`; any other count: scheme `0` with all masks `00`). Without
-a valid capability frame, scheme `0` and mask `1F` for every slot allow modes
-0..4 locally, and the module remains the authority. Use `pinSlotName()`,
-`pinName()`, `pinModeMask()` and `pinSupportsMode()` to read the resolved
-values.
+Bytes 23–29 of the frame carry the pin layout: `pinNameScheme` (always `1`)
+and six `pinValidModes` masks in wire-slot order (PA5, PA6, PA7, PA0, PA1, PA4).
+Logical IDs map 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5; any other scheme value
+is normalized to `1`. Each mask bit is one mode (`0` digital output, `1` PWM,
+`2` digital input, `3` input with pull-up, `4` analog input); zero means
+absent. Any non-zero mask block is authoritative for all six slots. A
+pre-extension frame that leaves all masks zero uses the six-pin fallback for
+count 6 (`1F 1D 1D 0D 0F 1F`) and reports scheme `1` with all masks `0x00` for
+any other count. A missing or invalid capability frame uses scheme `1` with
+mask `1F` on every slot and the module remains the authority. Use
+`pinSlotName()`, `pinName()`, `pinModeMask()` and `pinSupportsMode()` to read
+the resolved values.
 
 ### Expansion pins, PWM and NeoPixel
 
-There are two board layouts:
+The six-pin layout is the only supported layout:
 
-| Layout | Pins (wire slots 0..5) | Valid modes |
-|---|---|---|
-| Three-pin | PA5, PB2, PB3 | PA5: all 5 modes + ADC read; PB2: digital + PWM; PB3: digital + threshold-only PWM; PA0/PA1/PA4 absent |
-| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5 and PA4: all 5 modes + ADC read; PA6 and PA7: digital + analog input, no PWM (no ADC read command); PA0: digital only; PA1: digital + PWM |
+| Pin (wire slot 0..5) | Valid modes |
+|---|---|
+| PA5 | all 5 modes + ADC read (`0x18`) |
+| PA6 | digital + analog input; no PWM, no ADC read command |
+| PA7 | digital + analog input; no PWM, no ADC read command |
+| PA0 | digital only |
+| PA1 | digital + PWM |
+| PA4 | all 5 modes + ADC read (`0x34`) |
 
-The command names `PB2_SET_MODE` and `PB3_SET_MODE` are legacy slot names for
-logical IDs 2 and 3; on the six-pin layout they address PA6 and PA7. The library
-checks `pinSupportsMode()` before sending `setPinMode()`, `pwmWrite()` or
-`adcPin()`, and rejects an absent pin or unsupported mode with
-`MICROSDEXP_INVALID` and no bus traffic.
+The command names `PA6_SET_MODE` and `PA7_SET_MODE` address logical IDs 2 and 3
+(PA6 and PA7). The library checks `pinSupportsMode()` before sending
+`setPinMode()`, `pwmWrite()` or `adcPin()`, and rejects an absent pin or
+unsupported mode with `MICROSDEXP_INVALID` and no bus traffic.
 
 ```cpp
 microSDexp.setPinMode(MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_MODE_DIGITAL_OUTPUT);

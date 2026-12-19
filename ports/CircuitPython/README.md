@@ -79,11 +79,13 @@ so the module can be built with `circuitpython-build-tools`.
 | GND | GND |
 | 3.3 V **or** 5 V | Power (one only, never both) |
 
-- The module handles 3.3 V / 5 V bus logic — no external level shifter.
+- SDA/SCL are translated and accept 3.3 V / 5 V bus logic — no external level
+  shifter on the I²C bus.
 - 3.3 kΩ pull-ups are fitted on the module; remove them via the underside trace
   cut if your host supplies its own.
-- Power from 5 V *or* 3.3 V, never both. The expansion pins are 3.3 V logic;
-  a 5 V LED strip needs a level shifter on DIN.
+- Power from 5 V *or* 3.3 V, never both. Expansion pins are direct 3.3 V MCU
+  pins, are **not 5 V tolerant**, and have an absolute maximum of VDD + 0.3 V
+  (3.6 V with the 3.3 V rail); a 5 V LED strip needs a level shifter on DIN.
 
 See [docs/wiring.md](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython/blob/main/docs/wiring.md) for board-specific pin notes.
 
@@ -289,41 +291,32 @@ unavailable ADC channel — so check for it.
 
 ### Expansion pins
 
-The board layout determines which pins exist and which modes each pin accepts.
-Read the pin names and valid modes from the capability frame instead of
-assuming them from the logical pin ID:
+The six-pin layout is the only supported layout. Read the valid modes from the
+capability frame instead of assuming them from the logical pin ID:
 
-| Layout | Pins (wire slots 0..5) |
-|---|---|
-| Three-pin | PA5, PB2, PB3; PA0/PA1/PA4 absent |
-| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 |
-
-| Pin (three-pin) | Pin (six-pin) | Logical ID | Valid modes | ADC read command |
-|---|---|---|---|---|
-| PA5 | PA5 | `5` | all five modes | `adc_pa5()` / `adc_pin(PA5)` |
-| PB2 | PA6 | `2` | three-pin: digital + PWM; six-pin: digital + analog input, no PWM | none |
-| PB3 | PA7 | `3` | three-pin: digital + threshold PWM; six-pin: digital + analog input, no PWM | none |
-| absent | PA0 | `0` | digital only | none |
-| absent | PA1 | `1` | digital + PWM | none |
-| absent | PA4 | `4` | all five modes | `adc_pin(PA4)` |
+| Pin | Logical ID | Valid modes | ADC read command |
+|---|---|---|---|
+| PA5 | `5` | all five modes | `adc_pa5()` / `adc_pin(PA5)` |
+| PA6 | `2` | digital + analog input, no PWM | none |
+| PA7 | `3` | digital + analog input, no PWM | none |
+| PA0 | `0` | digital only | none |
+| PA1 | `1` | digital + PWM | none |
+| PA4 | `4` | all five modes | `adc_pin(PA4)` |
 
 Modes are `0` digital output, `1` PWM output, `2` digital input, `3` input
-with pull-up and `4` analog input. On the three-pin layout PB3 mode `1` is a
-threshold output (duty 0..127 LOW, 128..255 HIGH). On the six-pin layout PA6
-and PA7 accept analog input mode but have no ADC read command in this protocol;
-the ADC read commands address PA5 and PA4 only.
-
-`PB2_SET_MODE` / `PB3_SET_MODE` are the legacy command names for logical IDs
-`2` and `3`; on a six-pin board those commands address PA6 and PA7.
+with pull-up and `4` analog input. PA6 and PA7 accept analog input mode but
+have no PWM and no ADC read command; the ADC read commands address PA5 and PA4
+only. `PA6_SET_MODE` / `PA7_SET_MODE` are the commands for logical IDs `2` and
+`3`.
 
 ```python
 from i2c_microsd_module import protocol
 
 caps = microSDexp.capabilities()
 if caps is not None:
-    print(caps.pin_names())       # ("PA5", "PB2", ...) or ("PA5", "PA6", ...)
-    print(caps.pin_name(protocol.MICROSDEXP_PIN_PB2))   # "PB2" or "PA6"
-    print(caps.pin_mode_mask(protocol.MICROSDEXP_PIN_PB2))
+    print(caps.pin_names())       # ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
+    print(caps.pin_name(protocol.MICROSDEXP_PIN_PA6))   # "PA6"
+    print(caps.pin_mode_mask(protocol.MICROSDEXP_PIN_PA6))
 
 microSDexp.set_pin_mode(protocol.MICROSDEXP_PIN_PA5, 0)   # digital output
 microSDexp.write_pin(protocol.MICROSDEXP_PIN_PA5, 1)      # level 1 = high
@@ -588,8 +581,8 @@ I2C address:       0x6E
 I2C speed:         400 kHz (bus)
 Module Clock:      20000000 Hz
 PIN PA5:           DIGITAL_OUTPUT
-PIN PB2:           DIGITAL_OUTPUT
-PIN PB3:           DIGITAL_OUTPUT
+PIN PA6:           DIGITAL_OUTPUT
+PIN PA7:           DIGITAL_OUTPUT
 PIN PA0:           absent
 PIN PA1:           absent
 PIN PA4:           absent
@@ -598,7 +591,7 @@ Communication:     OK
 
 It is safe to call before `begin()`; unreadable fields show as `n/a`. The call
 does not change `last_error`. The pin rows use the names reported by the
-capability frame (`PA5/PB2/PB3/...` or `PA5/PA6/PA7/...`).
+capability frame (`PA5/PA6/PA7/...` or `PA5/PA6/PA7/...`).
 
 ## Non-blocking API
 

@@ -21,7 +21,7 @@ parsing is needed. The driver exposes it through `capabilities()` and the
 | 20 | `max_open_files` | 1 when two-open-file support is absent, 2 when present |
 | 21 | `current_storage_mode` | 0 = file, 1 = raw block (raw block mode) |
 | 22 | `max_file_name` | Per-component limit for VFS `f_namemax` |
-| 23 | `pin_name_scheme` | 0 = PA5/PB2/PB3/PA0/PA1/PA4; 1 = PA5/PA6/PA7/PA0/PA1/PA4 |
+| 23 | `pin_name_scheme` | Always 1: six-pin names PA5, PA6, PA7, PA0, PA1, PA4 |
 | 24–29 | `pin_valid_modes[]` | Six valid-mode masks in `PIN_MODE_READ` wire order |
 | 30–31 | `frameCrc16` | CRC-16/CCITT-FALSE over bytes 0–29 |
 
@@ -30,25 +30,24 @@ Hosts parse bytes 0–29. The checksum bytes are validated, not stored in the
 
 ## Pin names and valid modes
 
-Bytes 23–29 let a host learn the board layout and validate pin modes before
-sending traffic. `pin_name_scheme` selects the labels for the six wire slots
-(0..5): scheme 0 is PA5, PB2, PB3, PA0, PA1, PA4; scheme 1 is PA5, PA6, PA7,
-PA0, PA1, PA4. Each `pin_valid_modes[i]` byte is a bitmask: bit 0 digital
-output, bit 1 PWM, bit 2 digital input, bit 3 input pull-up, bit 4 analog
-input. Bits 5–7 are reserved and ignored; `0x00` means absent.
+Bytes 23–29 let a host validate pin names and modes before sending traffic.
+`pin_name_scheme` is always 1 (logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4,
+5=PA5; any other value is normalized to 1). Each `pin_valid_modes[i]` byte is a
+bitmask in `PIN_MODE_READ` wire order (slots 0..5 = PA5, PA6, PA7, PA0, PA1,
+PA4): bit 0 digital output, bit 1 PWM, bit 2 digital input, bit 3 input pull-up,
+bit 4 analog input. Bits 5–7 are reserved and ignored; `0x00` means absent.
 
 | Board layout | Scheme | Masks (slots 0..5) | Valid modes |
 |---|---|---|---|
-| Three-pin | 0 | `1F 0F 0F 00 00 00` | PA5 all modes + ADC read; PB2 digital + PWM; PB3 digital + threshold PWM |
 | Six-pin | 1 | `1F 1D 1D 0D 0F 1F` | PA5 and PA4 all modes + ADC read; PA6/PA7 digital + analog input, no PWM; PA0 digital only; PA1 digital + PWM |
+| Any other count | 1 | `00 00 00 00 00 00` | every slot absent |
 
-Firmware that does not yet fill bytes 23–29 reports them as zero. When all six
-masks are zero, the driver applies the protocol fallback by
-`expansion_pin_count`: 6 -> scheme 1 and the six-pin masks; 3 -> scheme 0 and
-the three-pin masks; any other count -> scheme 0 and all masks `00` (every slot
-absent). When a non-zero mask is advertised, the frame is authoritative for
-every slot. A module without a valid `CAPABILITIES` frame uses scheme 0 and
-mask `1F` for every slot: every pin accepts modes 0..4 locally, and the module
+Any non-zero mask block is authoritative for every slot. Firmware that does not
+yet fill bytes 23–29 reports them as zero. When all six masks are zero, the
+driver applies the protocol fallback by `expansion_pin_count`: 6 -> scheme 1 and
+the six-pin masks; any other count -> scheme 1 with all masks `00` (every slot
+absent). A module without a valid `CAPABILITIES` frame uses scheme 1 and mask
+`1F` for every slot: every pin accepts modes 0..4 locally, and the module
 remains the authority.
 
 The parsed object exposes `pin_names()`, `pin_name(pin_id)`,
@@ -209,7 +208,7 @@ capability bit to infer an unimplemented host API.
 
 A NACK on `0x45` means the module predates capability discovery. The driver returns `None` with
 `last_error == MICROSDEXP_UNSUPPORTED`; `begin()` still succeeds via the
-STATUS/version fallback, and pin operations use scheme 0 with mask `1F` for
+STATUS/version fallback, and pin operations use scheme 1 with mask `1F` for
 every slot (modes 0..4 accepted locally). See `examples/ex8_error_handling.py`.
 A frame that is present but leaves bytes 23–29 zero uses the fallback by
 `expansion_pin_count`, so v19.9.50 pin data still resolves to the six-pin table.

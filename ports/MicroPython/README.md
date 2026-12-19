@@ -58,6 +58,8 @@ use the same protocol.
   Firmware with exFAT support can mount it and format it in mode `2`; mode `0`
   chooses FAT16/FAT32 up to 32 GiB and exFAT above 32 GiB.
 - Four connections: SDA, SCL, GND, and **one** supply — 3.3 V or 5 V.
+  SDA/SCL are translated for 3.3 V or 5 V bus logic; expansion pins are 3.3 V
+  logic and not 5 V tolerant (absolute maximum VDD + 0.3 V, 3.6 V at 3.3 V).
 
 ---
 
@@ -72,8 +74,10 @@ use the same protocol.
 
 - The module has 3.3 kΩ pull-ups fitted. If your board already has them, cut
   the module's underside traces instead of stacking resistors.
-- The expansion pins are 3.3 V logic. A 5 V WS2812B strip needs a level shifter
-  on its data input.
+- SDA/SCL accept 3.3 V or 5 V bus logic through the on-board translator.
+- Expansion pins (PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V MCU pins, are
+  **not 5 V tolerant**, and have an absolute maximum of VDD + 0.3 V (3.6 V at
+  3.3 V). A 5 V WS2812B strip needs a level shifter on its data input.
 - The default address is `0x6E`; modules can be re-addressed to `0x6A`–`0x6F`.
 - The bus clock belongs to your `machine.I2C(..., freq=...)` object: the driver
   never changes it, so several modules on that bus share one rate.
@@ -322,26 +326,29 @@ Modes apply immediately in RAM; the module never writes EEPROM on a mode
 change. `save_pin_mode()` persists the modes and the I²C address when your
 configuration is final.
 
-The board exposes one of two pin layouts. Read the names and valid modes from
+The six-pin layout is the only supported layout. Read the valid modes from
 the capability frame rather than assuming them from a logical ID:
 
-| Layout | Pins (wire slots 0..5) | Valid modes |
+| Pin | Logical ID | Valid modes |
 |---|---|---|
-| Three-pin | PA5, PB2, PB3 | PA5: all five modes and ADC read. PB2: digital + PWM. PB3: digital + PWM (threshold-only). PA0/PA1/PA4 absent. |
-| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 | PA5 and PA4: all five modes and ADC read. PA6 and PA7: digital + analog input, no PWM. PA0: digital only. PA1: digital + PWM. |
+| PA5 | `5` | all five modes and ADC read |
+| PA6 | `2` | digital + analog input, no PWM |
+| PA7 | `3` | digital + analog input, no PWM |
+| PA0 | `0` | digital only |
+| PA1 | `1` | digital + PWM |
+| PA4 | `4` | all five modes and ADC read |
 
-`PB2` and `PB3` are the legacy command names for logical pin IDs 2 and 3; on
-the six-pin layout IDs 2 and 3 are physical pins PA6 and PA7. ADC read commands
-exist for PA5 and PA4 only — PA6/PA7 analog input has no read command in this
-protocol. `Capabilities` exposes `pin_names()`, `pin_name(pin_id)`,
-`pin_valid_modes` and `pin_supports_mode(pin_id, mode)`; the driver's
-`pin_names()`, `pin_name()`, `pin_mode_mask()` and `pin_supports_mode()` use the
-same resolved table. `set_pin_mode()`, `pwm_write()` and `adc_pin()` reject a
-mode the pin does not advertise before any bus traffic. Firmware that leaves
-bytes 23–29 zero uses the protocol fallback by `expansion_pin_count`: 6 or 3
-pins use their layout tables, and any other count reports every pin absent.
-Without a valid capability frame, scheme `0` and mask `1F` for every slot allow
-modes 0..4 locally, and the module remains the authority.
+IDs 2 and 3 are physical pins PA6 and PA7. ADC read commands exist for PA5 and
+PA4 only — PA6/PA7 analog input has no read command in this protocol.
+`Capabilities` exposes `pin_names()`, `pin_name(pin_id)`, `pin_valid_modes`
+and `pin_supports_mode(pin_id, mode)`; the driver's `pin_names()`,
+`pin_name()`, `pin_mode_mask()` and `pin_supports_mode()` use the same table.
+`set_pin_mode()`, `pwm_write()` and `adc_pin()` reject a mode the pin does not
+advertise before any bus traffic. `pin_name_scheme` is always `1`. Firmware
+that leaves bytes 23–29 zero uses the protocol fallback by
+`expansion_pin_count`: 6 uses the six-pin masks and any other count reports
+every pin absent. Without a valid capability frame, scheme `1` and mask `1F`
+for every slot allow modes 0..4 locally, and the module remains the authority.
 
 ### WS2812B strips
 

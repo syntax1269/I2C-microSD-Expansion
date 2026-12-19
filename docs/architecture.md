@@ -79,9 +79,15 @@ The exact command set, STATUS layout, error codes and timing rules are in the
 
 ## Electrical and bus model
 
-The module and every host library use the same I²C address range, bus speeds and
-logic levels. The compatibility matrix records the current address, speed and
-voltage expectations.
+The module and every host library share the I²C address range and bus speeds.
+The board input accepts 3.3 V or 5 V (one supply only); an on-board 3.3 V
+regulator powers the controller and card. SDA/SCL pass through a bidirectional
+level translator whose external side is referenced to the board input supply
+and whose controller side is 3.3 V, so the I²C bus supports 3.3 V or 5 V host
+logic. The six expansion pins (PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V
+controller pins, are not 5 V tolerant, and have an absolute maximum of
+VDD + 0.3 V (3.6 V with the 3.3 V rail). The [compatibility matrix](compatibility.md)
+records the full electrical limits and pin capabilities.
 
 ## Native packaging
 

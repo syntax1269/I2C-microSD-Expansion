@@ -2,7 +2,7 @@
 
 Reads `adcPA5()` and `temperatureK()` every 500 ms into `ALERT.CSV`. When the
 ADC crosses `THRESHOLD` the module runs a 300 ms strobe script on logical ID 2
-(PB2 on a three-pin layout, PA6 on a six-pin layout) from its bit-bang
+(ID 2 = PA6 on the six-pin layout) from its bit-bang
 workspace — the host only starts it, then keeps the I²C bus quiet while the
 module produces the timed edges.
 

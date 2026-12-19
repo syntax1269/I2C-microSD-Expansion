@@ -64,23 +64,27 @@ expansion pins and the LED-strip bit-banging.
 
 ### Expansion I/O
 
-Up to six pins, depending on the board layout:
+The six-pin layout is the only supported layout. Logical IDs are fixed:
 
-| Layout | Pins (wire slots 0..5) |
-|---|---|
-| Three-pin | PA5, PB2, PB3 |
-| Six-pin | PA5, PA6, PA7, PA0, PA1, PA4 |
+| Pin | Logical ID | Wire slot | Valid modes |
+|---|---|---|---|
+| PA5 | 5 | 0 | all modes; PWM; ADC read |
+| PA6 | 2 | 1 | digital I/O, pull-up, analog input; no PWM |
+| PA7 | 3 | 2 | digital I/O, pull-up, analog input; no PWM |
+| PA0 | 0 | 3 | digital I/O, pull-up only |
+| PA1 | 1 | 4 | digital I/O, pull-up, PWM |
+| PA4 | 4 | 5 | all modes; PWM; ADC read |
 
 | Function | Pins |
 |---|---|
-| Digital output / input | every pin present on the board |
-| PWM | PA5, PA1 and PA4 on the six-pin layout; PA5, PB2 and PB3 (threshold-only) on the three-pin layout. PA6 and PA7 have no PWM. |
-| Analog input mode | PA5, PA6, PA7 and PA4 on the six-pin layout; PA5 on the three-pin layout. ADC read commands exist for PA5 and PA4. |
-| WS2812B / NeoPixel data | PA5 by default; slots 2 and 3 also work (PB2/PB3 on three-pin, PA6/PA7 on six-pin) |
+| Digital output / input | PA5, PA6, PA7, PA0, PA1, PA4 |
+| PWM | PA5, PA1 and PA4. PA6 and PA7 have no PWM. |
+| Analog input mode | PA5, PA6, PA7 and PA4. ADC read commands exist for PA5 and PA4. |
+| WS2812B / NeoPixel data | PA5 by default; logical IDs 2 and 3 (PA6 and PA7) also work |
 
-- The `CAPABILITIES` frame reports the pin-name scheme and the valid mode mask
-  for every pin. Host libraries validate a pin mode against that mask before
-  sending a command.
+- The `CAPABILITIES` frame reports `pin_name_scheme = 1` and the valid mode
+  mask for every pin. Host libraries validate a pin mode against that mask
+  before sending a command.
 - Drive WS2812B strips from the module: push a frame of raw GRB bytes, the
   module clocks it out with its own timing.
 - Play timed pin scripts (edges, delays, loops) that run on the module while the
@@ -216,9 +220,11 @@ Four wires connect the host to the module:
 | GND | GND | Common ground is required |
 | 3.3 V **or** 5 V | Power | Choose one — never connect both |
 
-- **Logic levels:** the module handles 3.3 V and 5 V bus logic, so no external
-  level shifter is needed on SDA/SCL. The expansion pins are 3.3 V logic; a 5 V
-  WS2812B strip needs a level shifter on its data input.
+- **Logic levels:** SDA/SCL are translated and accept 3.3 V or 5 V host bus
+  logic, so no external level shifter is needed on the I²C bus. The expansion
+  pins (PA0, PA1, PA4, PA5, PA6, PA7) are direct 3.3 V MCU pins and are **not
+  5 V tolerant**; their absolute maximum is VDD + 0.3 V (3.6 V with the 3.3 V
+  rail). A 5 V WS2812B strip needs a level shifter on its data input.
 - **Pull-ups:** 3.3 kΩ are fitted on the module. If your host already supplies
   pull-ups, remove the module's via the underside trace cut (CT1/CT2).
 - **Power:** one supply only. The card draws short current peaks during writes,

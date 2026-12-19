@@ -39,9 +39,7 @@ def run_example():
         return
 
     # PWM is a mode, not just a write: the pin must be switched to it first.
-    # PA5 has PWM on both layouts. On a six-pin board PA1/PA4 also have PWM;
-    # PA6/PA7 and PA0 do not. On a three-pin board PB2 has PWM and PB3 is a
-    # threshold output rather than a smooth fade.
+    # PA5 has PWM; PA1 and PA4 also have PWM. PA6, PA7 and PA0 do not.
     if not microSDexp.set_pin_mode(PIN, MICROSDEXP_PIN_MODE_PWM_OUTPUT):
         print("Unable to set PWM mode (error %d)" % microSDexp.last_error)
         return

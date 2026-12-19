@@ -53,9 +53,9 @@ uint8_t pin_slot(uint8_t pin) {
   switch (pin) {
     case PIN_PA5:
       return 0;
-    case PIN_PB2:
+    case PIN_PA6:
       return 1;
-    case PIN_PB3:
+    case PIN_PA7:
       return 2;
     case PIN_PA0:
       return 3;
@@ -140,13 +140,12 @@ const FeatureBit kFeatureBits[] = {
 }  // namespace
 
 const char *Capabilities::pin_name(uint8_t pin) const {
-  static const char *const kScheme0[] = {"PA5", "PB2", "PB3", "PA0", "PA1", "PA4"};
-  static const char *const kScheme1[] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
+  static const char *const kNames[] = {"PA5", "PA6", "PA7", "PA0", "PA1", "PA4"};
   const uint8_t slot = pin_slot(pin);
   if (slot >= 6) {
     return "?";
   }
-  return (this->pin_name_scheme == 1 ? kScheme1 : kScheme0)[slot];
+  return kNames[slot];
 }
 
 uint8_t Capabilities::pin_mode_mask(uint8_t pin) const {
@@ -224,7 +223,7 @@ void I2CMicroSDExpansion::dump_config() {
                 static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
                 static_cast<unsigned>(this->caps_.max_tx_block), static_cast<unsigned>(this->caps_.max_open_files));
   ESP_LOGCONFIG(TAG, "  Pin layout: %s, valid mode masks %02X %02X %02X %02X %02X %02X",
-                this->caps_.pin_name_scheme == 1 ? "PA5/PA6/PA7/PA0/PA1/PA4" : "PA5/PB2/PB3/PA0/PA1/PA4",
+                "PA5/PA6/PA7/PA0/PA1/PA4",
                 static_cast<unsigned>(this->caps_.pin_valid_modes[0]), static_cast<unsigned>(this->caps_.pin_valid_modes[1]),
                 static_cast<unsigned>(this->caps_.pin_valid_modes[2]), static_cast<unsigned>(this->caps_.pin_valid_modes[3]),
                 static_cast<unsigned>(this->caps_.pin_valid_modes[4]), static_cast<unsigned>(this->caps_.pin_valid_modes[5]));
@@ -378,7 +377,7 @@ bool I2CMicroSDExpansion::read_capabilities_() {
   caps.max_open_files = frame[20];
   caps.storage_mode = frame[21];
   caps.max_name_bytes = frame[22];
-  caps.pin_name_scheme = frame[23] == 1 ? 1 : 0;
+  caps.pin_name_scheme = 1;
   bool any_pin_mode = false;
   for (size_t i = 0; i < 6; i++) {
     caps.pin_valid_modes[i] = frame[24 + i] & 0x1F;
@@ -386,15 +385,9 @@ bool I2CMicroSDExpansion::read_capabilities_() {
   }
   if (!any_pin_mode) {
     if (caps.expansion_pin_count == 6) {
-      caps.pin_name_scheme = 1;
       const uint8_t fallback[6] = {0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F};
       memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
-    } else if (caps.expansion_pin_count == 3) {
-      caps.pin_name_scheme = 0;
-      const uint8_t fallback[6] = {0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00};
-      memcpy(caps.pin_valid_modes, fallback, sizeof(fallback));
     } else {
-      caps.pin_name_scheme = 0;
       memset(caps.pin_valid_modes, 0, sizeof(caps.pin_valid_modes));
     }
   }
@@ -1334,11 +1327,11 @@ bool I2CMicroSDExpansion::pin_command_(uint8_t pin, bool control, uint8_t value)
     case PIN_PA5:
       command = control ? CMD_PA5_CONTROL : CMD_PA5_SET_MODE;
       break;
-    case PIN_PB2:
-      command = control ? CMD_PB2_CONTROL : CMD_PB2_SET_MODE;
+    case PIN_PA6:
+      command = control ? CMD_PA6_CONTROL : CMD_PA6_SET_MODE;
       break;
-    case PIN_PB3:
-      command = control ? CMD_PB3_CONTROL : CMD_PB3_SET_MODE;
+    case PIN_PA7:
+      command = control ? CMD_PA7_CONTROL : CMD_PA7_SET_MODE;
       break;
     case PIN_PA0:
       command = control ? CMD_PA0_CONTROL : CMD_PA0_SET_MODE;

@@ -36,10 +36,10 @@ enum Command : uint8_t {
   CMD_VERSION = 0x0F,
   CMD_PA5_SET_MODE = 0x10,
   CMD_PA5_CONTROL = 0x11,
-  CMD_PB2_SET_MODE = 0x12,
-  CMD_PB2_CONTROL = 0x13,
-  CMD_PB3_SET_MODE = 0x14,
-  CMD_PB3_CONTROL = 0x15,
+  CMD_PA6_SET_MODE = 0x12,
+  CMD_PA6_CONTROL = 0x13,
+  CMD_PA7_SET_MODE = 0x14,
+  CMD_PA7_CONTROL = 0x15,
   CMD_SET_ADDRESS = 0x16,
   CMD_TEMP_READ = 0x17,
   CMD_SAVE_EEPROM = 0x1A,
@@ -114,8 +114,8 @@ enum PinMode : uint8_t {
 enum Pin : uint8_t {
   PIN_PA0 = 0,
   PIN_PA1 = 1,
-  PIN_PB2 = 2,
-  PIN_PB3 = 3,
+  PIN_PA6 = 2,
+  PIN_PA7 = 3,
   PIN_PA4 = 4,
   PIN_PA5 = 5,
 };
@@ -164,10 +164,10 @@ struct Capabilities {
   uint16_t max_tx_block{256};
   uint32_t features_a{0};
   uint32_t features_b{0};
-  /// 0 selects PA5/PB2/PB3/PA0/PA1/PA4; 1 selects PA5/PA6/PA7/PA0/PA1/PA4.
-  uint8_t pin_name_scheme{0};
+  /// Always 1: PA5/PA6/PA7/PA0/PA1/PA4.
+  uint8_t pin_name_scheme{1};
   /// Valid mode masks in PIN_MODE_READ wire slot order. Without a CAPABILITIES
-  /// frame, scheme 0 and mask 0x1F on every slot allow modes 0..4 locally.
+  /// frame, scheme 1 and mask 0x1F on every slot allow modes 0..4 locally.
   uint8_t pin_valid_modes[6]{0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F};
 
   /// Resolved name for logical pin ID 0-5, or "?" for another ID.

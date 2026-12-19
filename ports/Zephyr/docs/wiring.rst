@@ -15,10 +15,12 @@ GND            GND
 Power and logic
 ---------------
 
-* The module accepts 3.3 V or 5 V bus logic, so **no external level shifter is
-  needed** on the I²C lines.
-* Power the module from **one** supply. Never connect 3.3 V and 5 V at the same
-  time.
+* SDA/SCL pass through an on-module level translator: the external side is
+  referenced to VIN (3.3 V or 5 V) and the MCU side is 3.3 V, so 3.3 V and 5 V
+  host logic is accepted; **no external level shifter is needed** on the I²C
+  lines.
+* Power the module from **one** supply (3.3 V or 5 V). Never connect 3.3 V and
+  5 V at the same time.
 * 3.3 kΩ pull-ups are fitted on the module. If your board already provides
   pull-ups, remove the module's via the underside trace cut. 3.3 kΩ is chosen
   over 4.7 kΩ so that 1 MHz operation remains reliable.
@@ -27,19 +29,11 @@ Power and logic
 Expansion pins
 --------------
 
-The module exposes up to six expansion pins, depending on the board layout.
-They are 3.3 V logic. The ``CAPABILITIES`` frame reports the layout's pin
-names and the valid modes of every pin; the host driver validates a mode
-against that mask before sending a command.
-
-**Three-pin layout (PA5, PB2, PB3):**
-
-* ``PA5`` — digital output/input, PWM, analog input, ADC read (0x18), and the
-  default WS2812B data pin.
-* ``PB2`` — digital output/input and PWM. No ADC read command.
-* ``PB3`` — digital output/input and PWM (threshold output, not true timer PWM).
-  No ADC read command.
-* ``PA0``, ``PA1`` and ``PA4`` are absent.
+The module exposes six expansion pins: PA5, PA6, PA7, PA0, PA1 and PA4. They
+are direct 3.3 V MCU pins and are **not 5 V tolerant**; the absolute maximum is
+VDD + 0.3 V (3.6 V at VDD = 3.3 V). The ``CAPABILITIES`` frame reports the pin
+names and valid modes of every pin; the host driver validates a mode against
+that mask before sending a command.
 
 **Six-pin layout (PA5, PA6, PA7, PA0, PA1, PA4):**
 
@@ -52,7 +46,7 @@ against that mask before sending a command.
 * ``PA4`` — digital output/input, PWM, analog input and ADC read (0x34).
 
 ``PA6`` and ``PA7`` have no ADC read command in this protocol even though they
-accept analog-input mode. ``PB2_SET_MODE`` and ``PB3_SET_MODE`` are legacy
+accept analog-input mode. ``PA6_SET_MODE`` and ``PA7_SET_MODE`` are legacy
 command names for logical pin IDs 2 and 3; on the six-pin layout those commands
 address ``PA6`` and ``PA7``.
 

@@ -7,17 +7,18 @@ Four wires connect the host to the module:
 | SDA (any GPIO, e.g. 21) | SDA |
 | SCL (any GPIO, e.g. 22) | SCL |
 | GND | GND |
-| 3.3 V **or** 5 V | Power (choose one — never both) |
+| 3.3 V **or** 5 V | VIN (choose one — never both) |
 
-- The module handles 3.3 V and 5 V bus logic; no external level shifter is
-  needed for the I²C lines.
+- SDA/SCL pass through an on-module level translator: the external side is
+  referenced to VIN (3.3 V or 5 V) and the MCU side is 3.3 V, so 3.3 V and 5 V
+  host logic is accepted; no external level shifter is needed on the I²C lines.
 - 3.3 kΩ pull-ups are fitted on the module. If your board already supplies
   pull-ups, remove the module's via the underside trace cut.
-- Power from 3.3 V **or** 5 V, never both at once.
-- Expansion pin outputs are 3.3 V logic. A 5 V WS2812B strip needs a level
-  shifter on DIN. The board layout uses either PA5/PB2/PB3 (three-pin) or
-  PA5/PA6/PA7/PA0/PA1/PA4 (six-pin); the `CAPABILITIES` frame reports the pin
-  names and the valid modes for each pin.
+- Power the module from 3.3 V **or** 5 V (one supply only), never both at once.
+- Expansion pins PA5, PA6, PA7, PA0, PA1 and PA4 are direct 3.3 V MCU pins and
+  are **not 5 V tolerant**; the absolute maximum is VDD + 0.3 V (3.6 V at
+  VDD = 3.3 V). A 5 V WS2812B strip needs a level shifter on DIN. The
+  `CAPABILITIES` frame reports the pin names and valid modes for each pin.
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 

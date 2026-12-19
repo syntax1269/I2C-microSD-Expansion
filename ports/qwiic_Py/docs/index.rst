@@ -144,19 +144,17 @@ whether a card is inserted; the module also refuses card commands while none is.
 Expansion pins and NeoPixel
 ---------------------------
 
-The board layout decides the pin names and modes. A three-pin board exposes
-PA5, PB2 and PB3: PA5 has digital, PWM and ADC; PB2 has digital and PWM; PB3
-has digital and threshold PWM. A six-pin board exposes PA5, PA6, PA7, PA0, PA1
-and PA4: PA5 and PA4 have digital, PWM and ADC; PA6 and PA7 have digital and
-analog input but no PWM; PA0 is digital only; PA1 has digital and PWM. The ADC
-read commands exist for PA5 and PA4 only.
+The six-pin layout is the only supported layout: PA5, PA6, PA7, PA0, PA1 and
+PA4. PA5 and PA4 have digital, PWM and ADC; PA6 and PA7 have digital and analog
+input but no PWM; PA0 is digital only; PA1 has digital and PWM. The ADC read
+commands exist for PA5 and PA4 only.
 
-The ``CAPABILITIES`` frame reports ``pin_name_scheme`` and a valid-mode mask for
-every pin. ``pin_names()``, ``pin_name()`` and ``pin_supports_mode()`` expose
-that data, and the driver rejects an invalid mode before any bus traffic.
-Without a valid capability frame, scheme ``0`` and mask ``1F`` for every slot
-allow modes 0..4 locally; a zero-mask pre-extension frame with a pin count
-other than 3 or 6 reports every pin absent.
+The ``CAPABILITIES`` frame reports ``pin_name_scheme`` (always ``1``) and a
+valid-mode mask for every pin. ``pin_names()``, ``pin_name()`` and
+``pin_supports_mode()`` expose that data, and the driver rejects an invalid
+mode before any bus traffic. Without a valid capability frame, scheme ``1``
+and mask ``1F`` for every slot allow modes 0..4 locally; a zero-mask
+pre-extension frame with a pin count other than 6 reports every pin absent.
 
 .. code-block:: python
 

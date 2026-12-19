@@ -46,10 +46,8 @@ The header (`offset` low, `offset` high, `len`) and payload of `0x2C` travel in
 each small enough for your host's I²C write buffer.
 
 `BITBANG_SET_MODE` does **not** set the pin direction. Set the pin to digital
-output first with `PA5_SET_MODE` / `PB2_SET_MODE` / `PB3_SET_MODE` (`0x10` /
-`0x12` / `0x14`) with mode `0`. IDs 2 and 3 are PB2/PB3 on the three-pin
-layout and PA6/PA7 on the six-pin layout; the legacy command names still
-address the same logical IDs.
+output first with `PA5_SET_MODE` / `PA6_SET_MODE` / `PA7_SET_MODE` (`0x10` /
+`0x12` / `0x14`) with mode `0`. IDs 2 and 3 are PA6 and PA7.
 
 ## 1. Drive a WS2812B strip
 

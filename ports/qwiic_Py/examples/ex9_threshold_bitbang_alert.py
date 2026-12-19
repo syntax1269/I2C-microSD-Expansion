@@ -20,8 +20,8 @@ WHY IT MATTERS
 
 WHAT YOU NEED
     Module + FAT16/FAT32/exFAT card, the usual four wires, an LED with resistor (or a scope)
-    on logical ID 2 (PB2 on a three-pin board, PA6 on a six-pin board), and a
-    sensor on PA5 for the threshold to mean anything. With PA5 floating the
+    on logical ID 2 (PA6), and a sensor on PA5 for the threshold to mean
+    anything. With PA5 floating the
     reading is arbitrary, so expect alerts at random.
 
 WHAT YOU SHOULD SEE
@@ -31,7 +31,7 @@ WHAT YOU SHOULD SEE
 import time
 
 import qwiic_sd_expansion_py
-from qwiic_sd_expansion_py import MICROSDEXP_BITBANG_PROFILE_SCRIPT, MICROSDEXP_PIN_PB2
+from qwiic_sd_expansion_py import MICROSDEXP_BITBANG_PROFILE_SCRIPT, MICROSDEXP_PIN_PA6
 
 THRESHOLD = 3000          # 12-bit ADC counts; about 2.4 V on a 3.3 V reference
 RUN_S = 30.0
@@ -59,8 +59,8 @@ def run_example():
     # The engine can only drive a digital output, so set the mode first, then
     # hand the pin to the bit-bang unit. Doing these in the wrong order is the
     # classic reason a "working" script produces no edges.
-    if (not microSDexp.set_pin_mode(MICROSDEXP_PIN_PB2, 0)
-            or not microSDexp.bitbang_set_mode(MICROSDEXP_PIN_PB2)):
+    if (not microSDexp.set_pin_mode(MICROSDEXP_PIN_PA6, 0)
+            or not microSDexp.bitbang_set_mode(MICROSDEXP_PIN_PA6)):
         print("threshold_bitbang_alert: pin setup failed")
         return
     # Clear stale tokens: a shorter script would otherwise leave the tail of a

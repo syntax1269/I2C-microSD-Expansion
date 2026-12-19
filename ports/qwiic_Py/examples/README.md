@@ -64,8 +64,8 @@ Examples that need extra hardware say so in their header:
 
 | Example | Extra hardware |
 |---|---|
-| `ex3_pins_and_neopixel.py` | LED + resistor, or a WS2812B strip on logical ID 2 (PB2 or PA6) |
-| `ex9_threshold_bitbang_alert.py` | LED/scope on logical ID 2 (PB2 or PA6); a sensor on PA5 makes the threshold meaningful |
+| `ex3_pins_and_neopixel.py` | LED + resistor, or a WS2812B strip on logical ID 2 (PA6 or PA6) |
+| `ex9_threshold_bitbang_alert.py` | LED/scope on logical ID 2 (PA6 or PA6); a sensor on PA5 makes the threshold meaningful |
 | `ex10_pwm_fade.py` | LED + resistor on PA5 |
 | `ex8_dual_module_mirror.py` | A second module, re-addressed once as described in the file |
 

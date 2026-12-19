@@ -114,14 +114,14 @@ read; "W" means it is followed by a payload write.
 |---|---|---|---|
 | `0x10` | `PA5_SET_MODE` | W | 1 B mode (`0` = digital output; valid modes per pin in §7) |
 | `0x11` | `PA5_CONTROL` | W | Mode-dependent control value |
-| `0x12` | `PB2_SET_MODE` | W | 1 B mode for logical pin ID 2 |
-| `0x13` | `PB2_CONTROL` | W | Mode-dependent control value for ID 2 |
-| `0x14` | `PB3_SET_MODE` | W | 1 B mode for logical pin ID 3 |
-| `0x15` | `PB3_CONTROL` | W | Mode-dependent control value for ID 3 |
+| `0x12` | `PA6_SET_MODE` | W | 1 B mode for logical pin ID 2 |
+| `0x13` | `PA6_CONTROL` | W | Mode-dependent control value for ID 2 |
+| `0x14` | `PA7_SET_MODE` | W | 1 B mode for logical pin ID 3 |
+| `0x15` | `PA7_CONTROL` | W | Mode-dependent control value for ID 3 |
 | `0x16` | `I2C_SET_ADDR` | W | 1 B new address (`0x6A`–`0x6F`) |
 | `0x17` | `TEMP_READ` | R | 2-byte integer Kelvin (LE), rounded to whole K |
 | `0x18` | `ADC_READ_PA5` | R | 12-bit ADC word |
-| `0x19` | `ADC_READ_PB3` | R | Always `0xFF` — no ADC read command for ID 3 |
+| `0x19` | `ADC_READ_PA7` | R | Always `0xFF` — no ADC read command for ID 3 |
 | `0x1A` | `SAVEEEPROM` | W | No payload; persist pin modes + I²C address |
 | `0x1B` | `MODULE_CLOCK` | R | 4-byte LE measured CPU Hz (see §7) |
 | `0x1C` | `PIN_STATE_READ` | R | Mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
@@ -131,8 +131,8 @@ read; "W" means it is followed by a payload write.
 
 ### Expansion pins
 
-The module breaks out up to six user pins. The first three wire slots keep their
-command bytes; PA0, PA1 and PA4 add dedicated pairs, plus an ADC read for PA4.
+The module breaks out six user pins. PA5, PA6 and PA7 use the original command
+bytes; PA0, PA1 and PA4 add dedicated pairs, plus an ADC read for PA4.
 
 | Cmd | Name | Dir | Payload / response |
 |---|---|---|---|
@@ -141,15 +141,14 @@ command bytes; PA0, PA1 and PA4 add dedicated pairs, plus an ADC read for PA4.
 | `0x35` / `0x36` | `PA1_SET_MODE` / `PA1_CONTROL` | W | 1 B mode / level |
 | `0x37` / `0x38` | `PA4_SET_MODE` / `PA4_CONTROL` | W | 1 B mode / level |
 
-Logical pin IDs are `PA0 = 0`, `PA1 = 1`, `PA4 = 4`, `PA5 = 5`, ID `2` and ID
-`3`. ID `7` is reserved. The names of ID `2` and ID `3` depend on the board
-layout: they are **PB2** and **PB3** on the three-pin layout, and **PA6** and
-**PA7** on the six-pin layout. `PB2_SET_MODE` and `PB3_SET_MODE` are the legacy
-command names for IDs `2` and `3`; they address PA6 and PA7 on a six-pin board.
+Logical pin IDs are fixed: `PA0 = 0`, `PA1 = 1`, `PA6 = 2`, `PA7 = 3`, `PA4 =
+4`, `PA5 = 5`. ID `7` is reserved. The six-pin layout is the only supported
+layout. `PA6_SET_MODE`, `PA7_SET_MODE`, `PA6_CONTROL` and `PA7_CONTROL` are the
+commands for IDs `2` and `3`.
 
-The valid modes for each pin are board-specific and are reported by the
-`CAPABILITIES` frame (§7). Read `pin_name_scheme` and `pin_valid_modes[]` from
-that frame instead of assuming a pin's modes from its logical ID.
+The valid modes for each pin are reported by the `CAPABILITIES` frame (§7).
+Read `pin_valid_modes[]` from that frame instead of assuming a pin's modes from
+its logical ID.
 
 ### Asynchronous (streaming) protocol, revision 2
 
@@ -339,9 +338,8 @@ other file commands.
 | `0x2D` | `BITBANG_EXECUTE` | W | 1 B profile: `1` = NeoPixel, `2` = script |
 | `0x2E` | `BITBANG_CLEAR` | W | No payload; zero workspace + length mark |
 
-Pin IDs are the **module port numbers** (`PA5 = 5`, ID 2 = `2`, ID 3 = `3`), not
-the connector pin positions. ID 2 and ID 3 are PB2/PB3 on the three-pin layout
-and PA6/PA7 on the six-pin layout. `BITBANG_SET_MODE` selects the data pin but
+Pin IDs are the **module port numbers** (`PA5 = 5`, `PA6 = 2`, `PA7 = 3`), not
+the connector pin positions. `BITBANG_SET_MODE` selects the data pin but
 does **not** set its direction — use the `SET_MODE` commands (`0x10`/`0x12`/
 `0x14`) with mode `0` for that.
 
@@ -515,10 +513,10 @@ commands and no optional features.
 | 20 | 1 | `max_open_files` | files that may be open at once |
 | 21 | 1 | `storage_mode` | `0` = file mode, `1` = raw block mode |
 | 22 | 1 | `max_name_bytes` | per-component name limit |
-| 23 | 1 | `pin_name_scheme` | pin label scheme; see below |
+| 23 | 1 | `pin_name_scheme` | pin label scheme; always `1` (see below) |
 | 24 | 1 | `pin_valid_modes[0]` | valid-mode mask for wire slot 0 (PA5) |
-| 25 | 1 | `pin_valid_modes[1]` | valid-mode mask for slot 1 (PB2 or PA6) |
-| 26 | 1 | `pin_valid_modes[2]` | valid-mode mask for slot 2 (PB3 or PA7) |
+| 25 | 1 | `pin_valid_modes[1]` | valid-mode mask for slot 1 (PA6) |
+| 26 | 1 | `pin_valid_modes[2]` | valid-mode mask for slot 2 (PA7) |
 | 27 | 1 | `pin_valid_modes[3]` | valid-mode mask for slot 3 (PA0) |
 | 28 | 1 | `pin_valid_modes[4]` | valid-mode mask for slot 4 (PA1) |
 | 29 | 1 | `pin_valid_modes[5]` | valid-mode mask for slot 5 (PA4) |
@@ -536,16 +534,9 @@ commands. Host libraries cache the frame and refresh it after `begin()`,
 
 #### Pin names and valid modes (bytes 23–29)
 
-`pin_name_scheme` selects the labels for the six wire slots in `PIN_MODE_READ`
-order:
-
-| Value | Slot names in wire order (0..5) |
-|---|---|
-| `0` | PA5, PB2, PB3, PA0, PA1, PA4 |
-| `1` | PA5, PA6, PA7, PA0, PA1, PA4 |
-
-Values 2..255 are reserved and must be treated like scheme `0` by a host that
-does not know them.
+`pin_name_scheme` is always `1`. The six wire slots in `PIN_MODE_READ` order
+are PA5, PA6, PA7, PA0, PA1, PA4. A host normalizes any other value to scheme
+`1` and the same six names; no other pin layout is supported.
 
 Each `pin_valid_modes[i]` byte is a bitmask of the modes that pin accepts in
 `SET_MODE` and reports in `PIN_MODE_READ`:
@@ -574,32 +565,30 @@ Examples:
 | `0x0D` | digital output, digital input, input pull-up — digital only |
 | `0x00` | absent / none |
 
-For a six-pin board the hardware table is `pin_name_scheme = 1` and masks
+The six-pin hardware table is `pin_name_scheme = 1` and masks
 `1F 1D 1D 0D 0F 1F`: PA5 all modes; PA6 and PA7 digital + analog input, no PWM;
-PA0 digital only; PA1 digital + PWM; PA4 all modes. A three-pin board is
-`pin_name_scheme = 0` and masks `1F 0F 0F 00 00 00`: PA5 all modes, PB2 and PB3
-digital + PWM, the other three slots absent.
+PA0 digital only; PA1 digital + PWM; PA4 all modes.
 
 **Pre-extension frames.** Firmware that does not yet fill bytes 23–29 reports
 all seven bytes as zero. If all six `pin_valid_modes[]` bytes are zero, a host
-must use the fallback table for the frame's `expansion_pin_count`:
+uses the fallback for the frame's `expansion_pin_count`:
 
 | `expansion_pin_count` | Scheme | Masks |
 |---|---|---|
 | 6 | `1` | `1F 1D 1D 0D 0F 1F` |
-| 3 | `0` | `1F 0F 0F 00 00 00` |
+| any other value | `1` | `00 00 00 00 00 00` |
 
 This keeps older firmware usable, including v19.9.50, whose pin table matches
-the six-pin row. For any other `expansion_pin_count`, the layout is unknown:
-use scheme `0` and all six masks `00` (every slot absent), and refuse pin-mode
-and PWM calls locally. When a frame advertises a non-zero mask, the frame is
-authoritative for all six slots, and the fallback is not used.
+the six-pin row. For any other `expansion_pin_count`, every slot is absent and
+the host refuses pin-mode and PWM calls locally. When a frame advertises a
+non-zero mask, the frame is authoritative for those slots and the fallback is
+not used; slots at or above `expansion_pin_count` remain absent.
 
 **No capability frame.** When `CAPABILITIES` is not implemented (NACK) or the
-frame is discarded as invalid, a host assumes the baseline legacy command set
-and uses scheme `0` with mask `1F` for every slot: every pin ID accepts every
-mode `0..4` locally, and the module remains the authority on whether it
-executes the command.
+frame is discarded as invalid, a host assumes the baseline command set and uses
+scheme `1` with mask `1F` for every slot: every pin ID accepts every mode
+`0..4` locally, and the module remains the authority on whether it executes the
+command.
 
 Bitmap A, the commands the firmware implements (wire bit numbers):
 
@@ -729,20 +718,20 @@ frame is authoritative.
 
 `R addr [0x1E] -> 6 bytes`, one byte per pin in wire-slot order:
 
-| Byte | Pin (scheme 0) | Pin (scheme 1) | Logical pin ID |
-|---|---|---|---|
-| 0 | PA5 | PA5 | `5` |
-| 1 | PB2 | PA6 | `2` |
-| 2 | PB3 | PA7 | `3` |
-| 3 | PA0 | PA0 | `0` |
-| 4 | PA1 | PA1 | `1` |
-| 5 | PA4 | PA4 | `4` |
+| Byte | Pin | Logical pin ID |
+|---|---|---|
+| 0 | PA5 | `5` |
+| 1 | PA6 | `2` |
+| 2 | PA7 | `3` |
+| 3 | PA0 | `0` |
+| 4 | PA1 | `1` |
+| 5 | PA4 | `4` |
 
 Each byte holds the configured mode: `0` DIGITAL_OUTPUT, `1` PWM_OUTPUT,
 `2` DIGITAL_INPUT, `3` INPUT_PULLUP, `4` ANALOG_INPUT. `0xFF` means the pin is
 **not present on the board**. Host libraries expose either a single-pin query or
-a six-byte read; absent pins still read as `0xFF`. The pin names come from the
-`CAPABILITIES` frame's `pin_name_scheme`; `PIN_MODE_READ` itself has no names.
+a six-byte read; absent pins still read as `0xFF`. The six-pin labels are fixed;
+`PIN_MODE_READ` itself has no names.
 
 ### VOLUME_NAME (`0x1F`)
 

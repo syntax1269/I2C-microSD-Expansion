@@ -94,9 +94,8 @@ need no length argument. Use the streaming API for large files.
 `save_pin_mode()`, `pin_mode(pin_id)` (mode `0..4`, `0xFF` if absent) and
 `pin_modes()` (resolved names -> mode or `None` for absent) — both from one CMD
 `0x1E` read. Modes are `DIGITAL_OUTPUT`, `PWM_OUTPUT`, `DIGITAL_INPUT`,
-`INPUT_PULLUP`, `ANALOG_INPUT`. Pin IDs: `PA5=5`, ID 2 = 2, ID 3 = 3, `PA0=0`,
-`PA1=1`, `PA4=4`. The ID 2/3 names come from `CAPABILITIES`: PB2/PB3 on a
-three-pin board, PA6/PA7 on a six-pin board.
+`INPUT_PULLUP`, `ANALOG_INPUT`. Pin IDs: `PA5=5`, `PA6=2`, `PA7=3`, `PA0=0`,
+`PA1=1`, `PA4=4`. The names are fixed to the six-pin layout.
 
 `pin_names()`, `pin_name(pin)` and `pin_supports_mode(pin, mode)` expose the
 resolved layout. `set_pin_mode()`, `pwm_write()` and `adc_pin()` validate
@@ -104,9 +103,8 @@ against the advertised mask before sending anything; an absent pin or an
 unsupported mode sets `INVALID` with no bus traffic.
 
 For PWM, call `set_pin_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)` first, then
-`pwm_write(pin, duty)` with `0..255`. On a six-pin board PA5, PA1 and PA4 have
-PWM; PA6/PA7 and PA0 do not. On a three-pin board PA5, PB2 and PB3 have PWM;
-PB3 is a threshold output rather than true timer PWM.
+`pwm_write(pin, duty)` with `0..255`. PA5, PA1 and PA4 have PWM; PA6, PA7 and
+PA0 do not.
 `bitbang_set_mode(pin)`, `bitbang_buffer(offset, data, length=None)`,
 `bitbang_execute(profile)`, `bitbang_clear()`, `show_neopixels(pin, grb,
 pixel_count=None)`.
@@ -185,7 +183,7 @@ All `MICROSDEXP_*` wire constants are module-level: commands
 `RAW_READ_SECTOR=0x50`, `RAW_WRITE_SECTOR=0x51` and `BLOCK_MODE=0x53`), raw
 constants (`MICROSDEXP_RAW_SECTOR_SIZE=512`,
 `MICROSDEXP_CAP_RAW_READ`/`MICROSDEXP_CAP_RAW_WRITE`/`MICROSDEXP_CAP_BLOCK_MODE`
-and `MICROSDEXP_CAPB_BLOCK_MODE_PERSIST`), pin IDs (`MICROSDEXP_PIN_PA5=5`, `_PB2=2`, `_PB3=3`,
+and `MICROSDEXP_CAPB_BLOCK_MODE_PERSIST`), pin IDs (`MICROSDEXP_PIN_PA5=5`, `_PA6=2`, `_PA7=3`,
 `_PA0=0`, `_PA1=1`, `_PA4=4`), bit-bang profiles
 (`MICROSDEXP_BITBANG_PROFILE_NEOPIXEL=1`, `_SCRIPT=2`), FAT types, STATUS
 states/errors, and `__version__`. They are the same numbers on every host

@@ -34,12 +34,12 @@ or a file-as-directory returns `ERROR` with no stream.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | `0` = digital output. Logical IDs 5, 2, 3; IDs 2/3 are PB2/PB3 or PA6/PA7. RAM only; never writes EEPROM. |
+| `0x10` / `0x12` / `0x14` | `PA5/PA6/PA7_SET_MODE` | 1 B mode | `0` = digital output. Logical IDs 5, 2, 3; IDs 2/3 are PA6/PA7 or PA6/PA7. RAM only; never writes EEPROM. |
 | `0x1A` | `SAVEEEPROM` | — | Persist pin modes + I²C address (explicit only; STOP only) |
-| `0x11` / `0x13` / `0x15` | `PA5/PB2/PB3_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
+| `0x11` / `0x13` / `0x15` | `PA5/PA6/PA7_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
 | `0x16` | `I2C_SET_ADDR` | 1 B address | Live address change (`0x6A`–`0x6F`) |
 | `0x18` | `ADC_READ_PA5` | — | 12-bit ADC, 1.024 V VREF (~1 mV/LSB) |
-| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC read command for ID 3) |
+| `0x19` | `ADC_READ_PA7` | — | Always `0xFF` (no ADC read command for ID 3) |
 | `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
 
 ## Identification and info queries
@@ -82,7 +82,7 @@ not the calendar clock.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, ID 2 = `2`, ID 3 = `3`; IDs 2/3 are PB2/PB3 or PA6/PA7); does not set direction |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin (`PA5=5`, ID 2 = `2`, ID 3 = `3`; IDs 2/3 are PA6/PA7 or PA6/PA7); does not set direction |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, …data]` | Copy bytes into the 256 B workspace; bytes past the end are dropped |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | `1` = NeoPixel, `2` = script |
 | `0x2E` | `BITBANG_CLEAR` | — | Zero workspace and reset the buffered-length mark |
@@ -125,15 +125,17 @@ budget. See `format()` and `beginFormat()`.
 
 ## Capability frame (0x45)
 
-Bytes 23–29 advertise the board's pin names and valid modes: byte 23 is
-`pinNameScheme` (`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` = PA5/PA6/PA7/PA0/PA1/PA4)
-and bytes 24–29 are one mode bitmask per wire slot in `PIN_MODE_READ` order.
-Bits 0–4 map to modes 0–4; `0` means the pin is absent. An all-zero mask block
-is a pre-extension frame and uses the pin-count fallback: 6 or 3 pins use their
-layout masks, and any other count reports scheme 0 and every pin absent. Without
-a valid capability frame, scheme 0 and mask `1F` for every slot allow modes 0..4
-locally. The Arduino library stores these fields in `Capabilities` and exposes
-`pinName()`, `pinModeMask()` and `pinSupportsMode()`.
+Bytes 23–29 advertise the pin names and valid modes: byte 23 is
+`pinNameScheme` (always `1`; logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4,
+5=PA5; any other value is normalized to `1`) and bytes 24–29 are one mode
+bitmask per wire slot in `PIN_MODE_READ` order (PA5, PA6, PA7, PA0, PA1, PA4).
+Bits 0–4 map to modes 0–4; `0` means the pin is absent. A non-zero mask block
+is authoritative for all six slots. An all-zero mask block is a pre-extension
+frame: count 6 gives scheme `1` with masks `1F 1D 1D 0D 0F 1F`, and any other
+count reports scheme `1` with all masks `0x00`. A missing or invalid capability
+frame uses scheme `1` with all masks `0x1F`. The Arduino library stores these
+fields in `Capabilities` and exposes `pinName()`, `pinModeMask()` and
+`pinSupportsMode()`.
 
 ## Timeouts and clock
 

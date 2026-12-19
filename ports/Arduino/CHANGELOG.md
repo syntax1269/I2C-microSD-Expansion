@@ -5,14 +5,31 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.73] - 2026-12-19
+
+### Changed
+
+- **Six-pin-only canonical pin layout.** The library now always reports
+  `pinNameScheme` 1 with logical IDs 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4,
+  5=PA5 and wire slots 0..5 = PA5, PA6, PA7, PA0, PA1, PA4. Retired alternate
+  layout constants and tables were removed. Non-zero mask blocks are
+  authoritative; a zero-mask block with six pins uses `1F 1D 1D 0D 0F 1F`, a
+  zero-mask block with any other count reports everything absent, and a
+  missing or invalid capability frame uses scheme 1 with all masks `1F`.
+- Documentation, examples and wiring notes describe the six-pin layout and
+  the voltage limits: VIN accepts 3.3 V or 5 V (one supply only), SDA/SCL are
+  translated with the external side VIN-referenced, and the expansion pins
+  are direct 3.3 V MCU pins that are not 5 V tolerant (absolute maximum
+  VDD + 0.3 V, 3.6 V at VDD = 3.3 V).
+
 ## [0.1.72] - 2026-12-18
 
 ### Fixed
 
 - **Pin fallback corners follow the protocol reference.** `fallbackPinModeMask()`
   now reports every pin absent for a zero-mask pre-extension frame whose pin
-  count is not 3 or 6; a missing capability frame and other pin counts keep
-  scheme 0 with mask `1F` on every slot.
+  count is not 6; a missing capability frame uses scheme 1 with mask `1F` on
+  every slot.
 
 ## [0.1.71] - 2026-12-18
 
@@ -128,15 +145,15 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   support and a card of at least 512 MiB.
 - **Per-pin capability metadata.** `Capabilities` now exposes
   `pinNameScheme` (byte 23) and `pinValidModes[6]` (bytes 24–29).
-  `pinName()` resolves the board labels (PB2/PB3 or PA6/PA7), and
+  `pinName()` resolves the board labels (PA6/PA7 for logical IDs 2/3), and
   `pinModeMask()` / `pinSupportsMode()` resolve the valid modes, including the
-  six-pin and three-pin fallback when older firmware leaves bytes 23–29 zero.
+  six-pin fallback when older firmware leaves bytes 23–29 zero.
   `setPinMode()`, `pwmWrite()` and `adcPin()` check the mask locally before
   sending a command; `diagnostics()` prints the resolved pin names.
 
 ### Fixed
 
-- **Pin-mode validation matches the hardware.** On the six-pin layout PA6 and
+- **Pin-mode validation matches the hardware.** PA6 and
   PA7 reject PWM mode `1`; PA0 rejects PWM and analog input; PA1 rejects analog
   input. Unsupported pins and modes return `MICROSDEXP_INVALID` with no traffic.
 
@@ -411,11 +428,11 @@ implementation is never compiled. `examples/Tiny85_16B` built that way measures
   atomically (no `close()` needed). The streaming API is unchanged.
 - **`pwmWrite(pin, duty)`** — explicit PWM output: send duty `0..255` as the
   raw control byte after `setPinMode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)`.
-  PA0 is rejected; PB3 is a threshold output. New `examples/PwmFade/`.
+  PA0 is rejected; PA7 is a threshold output. New `examples/PwmFade/`.
 - **`moduleClockHz()`** — measured CPU clock from `CMD_MODULE_CLOCK` (`0x1B`,
   4 bytes LE). `firmwareClockHz()` is now a deprecated alias.
 - **`readPinMode()` / `readAllPinModes()`** — read `CMD_PIN_MODE_READ` (`0x1E`),
-  six bytes in PA5, PB2, PB3, PA0, PA1, PA4 order (`0..4` = mode, `0xFF` =
+  six bytes in PA5, PA6, PA7, PA0, PA1, PA4 order (`0..4` = mode, `0xFF` =
   pin absent). Unknown pin IDs return `false` with `0xFF`.
 - **`volumeName()`** — read the NUL-terminated FAT label from `CMD_VOLUME_NAME`
   (`0x1F`, 16 bytes).
@@ -479,7 +496,7 @@ implementation is never compiled. `examples/Tiny85_16B` built that way measures
 ### Added (expansion pins)
 
 - Pin IDs `MICROSDEXP_PIN_PA0` (0), `PA1` (1), `PA4` (4) and reserved `PF7` (7)
-  join PA5/PB2/PB3. `setPinMode()` / `writePin()` dispatch to the new
+  join PA5/PA6/PA7. `setPinMode()` / `writePin()` dispatch to the new
   `0x32`–`0x38` commands, and `adcPin(pin)` reads PA5 or PA4 (`adcPA5()` is now
   a wrapper). PA0 is digital-only; PA1 adds PWM; PA4 adds ADC (AIN24).
 
@@ -496,7 +513,7 @@ implementation is never compiled. `examples/Tiny85_16B` built that way measures
   (checked `exists()` / `fileSize()` plus a staged temp + remove + rewrite
   settings update), `DualModuleMirror` (two modules on one bus with
   `stickyError()` failover) and `ThresholdBitbangAlert` (CSV logging plus a
-  module-side strobe script on PB2).
+  module-side strobe script on PA6).
 
 ### Fixed
 

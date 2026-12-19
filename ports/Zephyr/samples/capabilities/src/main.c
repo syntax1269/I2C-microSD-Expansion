@@ -101,7 +101,7 @@ int main(void)
 	 * The capability frame supplies the board pin names and valid-mode masks.
 	 */
 	static const uint8_t pins[6] = {
-		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+		MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PA6, MICROSDEXP_PIN_PA7,
 		MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
 	};
 	uint8_t modes[6];

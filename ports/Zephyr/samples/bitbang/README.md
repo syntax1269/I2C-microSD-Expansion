@@ -29,9 +29,9 @@ west flash
 
 ## Wiring
 
-An LED and resistor on PA5, the default bit-bang pin. Logical IDs 2 and 3 are
-the alternatives (PB2/PB3 on the three-pin layout, PA6/PA7 on the six-pin
-layout); `microsdexp_bitbang_set_mode()` selects one.
+An LED and resistor on PA5, the default bit-bang pin. Logical IDs 2 and 3
+(PA6 and PA7) are the alternatives; `microsdexp_bitbang_set_mode()` selects
+one. Expansion pins are 3.3 V and not 5 V tolerant.
 
 ## What you will see
 

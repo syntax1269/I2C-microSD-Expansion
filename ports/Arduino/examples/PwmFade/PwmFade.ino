@@ -24,12 +24,10 @@
      every timer is already taken.
 
    PIN CHOICE
-     PA5 is a real PWM pin on every layout and is the default here. On a
-     three-pin layout PB2 and PB3 accept PWM (PB3 gives a threshold output:
-     below half duty it is low, at or above half it is high). On a six-pin
-     layout PA1 and PA4 are also real PWM pins, while PA6 and PA7 reject PWM
-     mode. PA0 is digital-only on every layout. The library checks the pin's
-     CAPABILITIES mask and rejects an unsupported mode.
+     PA5 is a real PWM pin and is the default here. On the six-pin layout
+     PA1 and PA4 are also real PWM pins, while PA6 and PA7 reject PWM mode.
+     PA0 is digital-only. The library checks the pin's CAPABILITIES mask and
+     rejects an unsupported mode.
    ========================================================================= */
 
 #include <Wire.h>

@@ -32,21 +32,21 @@ or a file-as-directory returns `ERROR` with no stream.
 
 | Cmd | Name | Payload | Behavior |
 |---|---|---|---|
-| `0x10` / `0x12` / `0x14` | `PA5/PB2/PB3_SET_MODE` | 1 B mode | Sets logical ID 5 / 2 / 3. Mode `0` = digital output; valid modes come from `CAPABILITIES`. RAM only; never writes EEPROM. |
+| `0x10` / `0x12` / `0x14` | `PA5/PA6/PA7_SET_MODE` | 1 B mode | Sets logical ID 5 / 2 / 3. Mode `0` = digital output; valid modes come from `CAPABILITIES`. RAM only; never writes EEPROM. |
 | `0x1A` | `SAVEEEPROM` | — | Persist pin modes + I²C address (explicit only; STOP only) |
-| `0x11` / `0x13` / `0x15` | `PA5/PB2/PB3_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
+| `0x11` / `0x13` / `0x15` | `PA5/PA6/PA7_CONTROL` | 1 B value | Drive the pin; NACKed if not an output |
 | `0x16` | `I2C_SET_ADDR` | 1 B address | Live address change (`0x6A`–`0x6F`) |
 | `0x18` | `ADC_READ_PA5` | — | 12-bit ADC, 1.024 V VREF (~1 mV/LSB) |
-| `0x19` | `ADC_READ_PB3` | — | Always `0xFF` (no ADC read command for ID 3) |
+| `0x19` | `ADC_READ_PA7` | — | Always `0xFF` (no ADC read command for ID 3) |
 | `0x1C` | `PIN_STATE_READ` | — | Mask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5 |
 
-`PB2_SET_MODE` and `PB3_SET_MODE` are legacy slot names for IDs 2 and 3. On the
-six-pin layout those IDs are **PA6** and **PA7**; the names and valid modes come
-from the `CAPABILITIES` frame bytes 23–29 (`pin_name_scheme` and
-`pin_valid_modes[]`, with the fallback by `expansion_pin_count` when the masks
-are zero: 3 or 6 use their tables and any other count reports every pin absent;
-without a valid frame, scheme 0 and mask `1F` on every slot allow modes 0..4
-locally). See `wiki/Protocol-Reference.md` §7 and `wiki/Expansion-Pins.md`.
+`PA6_SET_MODE` and `PA7_SET_MODE` are the command names for logical IDs 2 and 3
+(PA6 and PA7). The names and valid modes come from the `CAPABILITIES` frame
+bytes 23–29 (`pin_name_scheme`, always 1, and `pin_valid_modes[]`). Any non-zero
+mask block is authoritative; when all six masks are zero, count 6 uses
+`1F 1D 1D 0D 0F 1F` and any other count reports scheme 1 with all masks `0x00`.
+Without a valid frame, scheme 1 with mask `1F` on every slot allows modes 0..4
+locally. See `wiki/Protocol-Reference.md` §7 and `wiki/Expansion-Pins.md`.
 
 ## Identification and info queries
 
@@ -81,15 +81,15 @@ unchanged.
 ## Capability frame
 
 `CAPABILITIES (0x45)` returns 32 bytes. Bytes 23–29 describe the expansion
-pins: byte 23 is `pin_name_scheme` (`0` = PA5/PB2/PB3/PA0/PA1/PA4, `1` =
-PA5/PA6/PA7/PA0/PA1/PA4), and bytes 24–29 are `pin_valid_modes[]` in
-`PIN_MODE_READ` wire order. Each mode byte has bit `m` set when mode `m` is
-valid; `0x00` means absent. A pre-extension frame with all six masks zero uses
-the fallback by `expansion_pin_count`: six pins are scheme `1` with masks
-`1F 1D 1D 0D 0F 1F`; three pins are scheme `0` with masks
-`1F 0F 0F 00 00 00`; any other count gives scheme `0` and all masks `00`.
-Without a valid capability frame, scheme `0` and mask `1F` on every slot allow
-modes 0..4 locally. The component exposes the parsed fields in
+pins: byte 23 is `pin_name_scheme` (always `1`; logical IDs 0=PA0, 1=PA1,
+2=PA6, 3=PA7, 4=PA4, 5=PA5; any other value is normalized to `1`), and bytes
+24–29 are `pin_valid_modes[]` in `PIN_MODE_READ` wire order (PA5, PA6, PA7,
+PA0, PA1, PA4). Each mode byte has bit `m` set when mode `m` is valid;
+`0x00` means absent. Any non-zero mask block is authoritative for all six
+slots. A pre-extension frame with all six masks zero uses the six-pin fallback
+for count 6 (masks `1F 1D 1D 0D 0F 1F`) and reports scheme `1` with all masks
+`0x00` for any other count. A missing or invalid capability frame uses scheme
+`1` with mask `1F` on every slot. The component exposes the parsed fields in
 `Capabilities` and the resolved names and masks through `pinSlotName()`,
 `pinName()`, `pinModeMask()` and `pinSupportsMode()`.
 

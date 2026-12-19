@@ -35,7 +35,7 @@ The workspace aliases the formatter/probe sector buffer, so `BITBANG_BUFFER`
 
 | Cmd | Name | Payload | Effect |
 |---|---|---|---|
-| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, ID 2=`2`, ID 3=`3` (PB2/PB3 or PA6/PA7) |
+| `0x2B` | `BITBANG_SET_MODE` | 1 B pin ID | Select data pin: PA5=`5`, ID 2=`2`, ID 3=`3` (PA6/PA7 or PA6/PA7) |
 | `0x2C` | `BITBANG_BUFFER` | `[offL, offH, len, ...data]` | Copy `len` bytes to workspace at `offset` |
 | `0x2D` | `BITBANG_EXECUTE` | 1 B profile | Run profile `1` (NeoPixel) or `2` (script) |
 | `0x2E` | `BITBANG_CLEAR` | none | Zero workspace and reset the length mark |
@@ -45,7 +45,7 @@ The header (`offset` low, `offset` high, `len`) and payload of `0x2C` travel in
 each small enough for your host's I²C write buffer.
 
 `BITBANG_SET_MODE` does **not** set the pin direction. Set the pin to digital
-output first with `PA5_SET_MODE` / `PB2_SET_MODE` / `PB3_SET_MODE` (`0x10` /
+output first with `PA5_SET_MODE` / `PA6_SET_MODE` / `PA7_SET_MODE` (`0x10` /
 `0x12` / `0x14`) with mode `0`.
 
 ## 1. Drive a WS2812B strip

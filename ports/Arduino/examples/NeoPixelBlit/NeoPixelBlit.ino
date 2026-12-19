@@ -23,8 +23,8 @@
 #include <Wire.h>
 
 // Pick the pin your board's expansion header exposes: PA5 (default) or ID 2/3.
-// ID 2/3 are PB2/PB3 on a three-pin layout and PA6/PA7 on a six-pin layout.
-// The library's pinName()/pinModeMask() helpers show the board's labels/modes.
+// ID 2 = PA6 and ID 3 = PA7 on the six-pin layout.
+// The library's pinName()/pinModeMask() helpers show the labels/modes.
 #define NEO_PIN MICROSDEXP_PIN_PA5
 #define NEO_COUNT 8  // pixels in your strip
 // Frame time (8 px ~ 256 us) plus the WS2812B latch reset (~300 us), rounded

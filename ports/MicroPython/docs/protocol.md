@@ -21,15 +21,15 @@ parse bytes 0..29; 30..31 are the checksum.
 
 Each mask uses bit `m` for mode `m` (0 digital output, 1 PWM, 2 digital input,
 3 input pull-up, 4 analog input); bits 5..7 are ignored and `0x00` means absent.
-Scheme 0 names the slots PA5, PB2, PB3, PA0, PA1, PA4; scheme 1 names them PA5,
-PA6, PA7, PA0, PA1, PA4. If all six masks are zero (pre-extension firmware),
-hosts use the fallback by `expansion_pin_count`: 6 -> scheme 1 with masks
-`1F 1D 1D 0D 0F 1F`; 3 -> scheme 0 with masks `1F 0F 0F 00 00 00`; any other
-count -> scheme 0 and all masks `00` (every slot absent).
+The six-pin layout is the only supported layout: `pin_name_scheme` is always 1
+with slot names PA5, PA6, PA7, PA0, PA1, PA4. If all six masks are zero
+(pre-extension firmware), hosts use the fallback by `expansion_pin_count`: 6
+gives scheme 1 with masks `1F 1D 1D 0D 0F 1F`; any other count gives scheme 1
+with all masks `00` (every slot absent).
 
 A NACK on `0x45` or an invalid frame means no usable capability frame.
 `capabilities()` returns `None` (`last_error == MICROSDEXP_UNSUPPORTED` on a
-NACK); `begin()` still succeeds, and pin calls use scheme 0 with mask `1F` for
+NACK); `begin()` still succeeds, and pin calls use scheme 1 with mask `1F` for
 every slot, so every pin ID accepts modes 0..4 locally.
 
 ## Raw block mode (0x50, 0x51, 0x53)

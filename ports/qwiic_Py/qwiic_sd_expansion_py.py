@@ -44,9 +44,8 @@ FAT/exFAT stack, SPI driver, or level shifter on your host. The module owns the 
 your code speaks plain I2C. FORMAT mode 0 auto-selects FAT up to 32 GiB and
 exFAT above, mode 1 forces FAT and mode 2 forces exFAT.
 
-The module breaks out up to six expansion pins. The CAPABILITIES frame reports
-the board's pin names and the valid modes for each pin; a three-pin board uses
-PA5/PB2/PB3, and a six-pin board uses PA5/PA6/PA7/PA0/PA1/PA4. A module-side
+The module breaks out six expansion pins (PA5, PA6, PA7, PA0, PA1, PA4). The
+CAPABILITIES frame reports the valid modes for each pin. A module-side
 bit-bang engine drives a WS2812B strip or plays a timed token script with no
 host involvement at all.
 
@@ -74,7 +73,7 @@ import time
 import qwiic_i2c
 
 # Host-library version (kept in sync with setup.py and the other ports).
-__version__ = "1.0.29"
+__version__ = "1.0.30"
 
 # ---- Non-blocking API types ----------------------------------------------
 ASYNC_IOERR = -2   # STATUS read failed
@@ -149,14 +148,14 @@ MICROSDEXP_CMD_VERSION = 0x0F  # read: NUL-terminated 3-line version banner
 # ---- Pin / extension commands ----
 MICROSDEXP_CMD_PA5_SET_MODE = 0x10
 MICROSDEXP_CMD_PA5_CONTROL = 0x11
-MICROSDEXP_CMD_PB2_SET_MODE = 0x12
-MICROSDEXP_CMD_PB2_CONTROL = 0x13
-MICROSDEXP_CMD_PB3_SET_MODE = 0x14
-MICROSDEXP_CMD_PB3_CONTROL = 0x15
+MICROSDEXP_CMD_PA6_SET_MODE = 0x12
+MICROSDEXP_CMD_PA6_CONTROL = 0x13
+MICROSDEXP_CMD_PA7_SET_MODE = 0x14
+MICROSDEXP_CMD_PA7_CONTROL = 0x15
 MICROSDEXP_CMD_I2C_SET_ADDR = 0x16
 MICROSDEXP_CMD_TEMP_READ = 0x17
 MICROSDEXP_CMD_ADC_READ_PA5 = 0x18
-MICROSDEXP_CMD_ADC_READ_PB3 = 0x19  # always 0xFF: no ADC read command for ID 3
+MICROSDEXP_CMD_ADC_READ_PA7 = 0x19  # always 0xFF: no ADC read command for ID 3
 MICROSDEXP_CMD_SAVEEEPROM = 0x1A  # STOP -> persist pin modes + I2C addr to EEPROM
 MICROSDEXP_CMD_MODULE_CLOCK = 0x1B  # read: 4 B LE measured CPU Hz
 MICROSDEXP_CMD_PIN_STATE_READ = 0x1C
@@ -180,7 +179,6 @@ MICROSDEXP_PIN_MODE_ANALOG_INPUT = 4
 MICROSDEXP_PIN_MODE_INVALID = 0xFF
 
 # CAPABILITIES pin metadata (bytes 23..29).
-MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3 = 0
 MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7 = 1
 MICROSDEXP_PIN_MODE_MASK_DIGITAL_OUTPUT = 1 << 0
 MICROSDEXP_PIN_MODE_MASK_PWM_OUTPUT = 1 << 1
@@ -234,8 +232,8 @@ MICROSDEXP_PIN_PA1 = 1
 MICROSDEXP_PIN_PA4 = 4
 MICROSDEXP_PIN_PA5 = 5
 MICROSDEXP_PIN_PF7 = 7  # reserved
-MICROSDEXP_PIN_PB2 = 2
-MICROSDEXP_PIN_PB3 = 3
+MICROSDEXP_PIN_PA6 = 2
+MICROSDEXP_PIN_PA7 = 3
 
 # ---- Bit-bang engine profiles ----
 MICROSDEXP_BITBANG_PROFILE_NEOPIXEL = 0x01
@@ -407,24 +405,17 @@ class Capabilities(object):
         self.current_storage_mode = b[21]
         self.max_file_name = b[22]
         raw_modes = tuple(b[24 + i] & MICROSDEXP_PIN_MODE_MASK_ALL for i in range(6))
+        self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
         if any(raw_modes):
-            self.pin_name_scheme = 1 if b[23] == 1 else 0
             self.pin_valid_modes = raw_modes
         elif self.expansion_pin_count == 6:
-            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7
             self.pin_valid_modes = (0x1F, 0x1D, 0x1D, 0x0D, 0x0F, 0x1F)
-        elif self.expansion_pin_count == 3:
-            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3
-            self.pin_valid_modes = (0x1F, 0x0F, 0x0F, 0x00, 0x00, 0x00)
         else:
-            self.pin_name_scheme = MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3
             self.pin_valid_modes = (0, 0, 0, 0, 0, 0)
 
     def pin_names(self):
         """Pin labels for wire slots 0..5, in PIN_MODE_READ order."""
-        if self.pin_name_scheme == MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7:
-            return _PIN_NAMES_PA6_PA7
-        return _PIN_NAMES_PB2_PB3
+        return _PIN_NAMES_PA6_PA7
 
     def pin_name(self, pin):
         """Resolved pin label for a logical pin ID, or None if unknown."""
@@ -577,33 +568,32 @@ class DirEntry(object):
 # Expansion pin -> module command byte (the pair is per pin on the wire).
 _PIN_IDS = (
     MICROSDEXP_PIN_PA0, MICROSDEXP_PIN_PA1, MICROSDEXP_PIN_PA4,
-    MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+    MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PA6, MICROSDEXP_PIN_PA7,
 )
 _PIN_MODE_CMD = {
     MICROSDEXP_PIN_PA5: MICROSDEXP_CMD_PA5_SET_MODE,
-    MICROSDEXP_PIN_PB2: MICROSDEXP_CMD_PB2_SET_MODE,
-    MICROSDEXP_PIN_PB3: MICROSDEXP_CMD_PB3_SET_MODE,
+    MICROSDEXP_PIN_PA6: MICROSDEXP_CMD_PA6_SET_MODE,
+    MICROSDEXP_PIN_PA7: MICROSDEXP_CMD_PA7_SET_MODE,
     MICROSDEXP_PIN_PA0: MICROSDEXP_CMD_PA0_SET_MODE,
     MICROSDEXP_PIN_PA1: MICROSDEXP_CMD_PA1_SET_MODE,
     MICROSDEXP_PIN_PA4: MICROSDEXP_CMD_PA4_SET_MODE,
 }
 _PIN_CONTROL_CMD = {
     MICROSDEXP_PIN_PA5: MICROSDEXP_CMD_PA5_CONTROL,
-    MICROSDEXP_PIN_PB2: MICROSDEXP_CMD_PB2_CONTROL,
-    MICROSDEXP_PIN_PB3: MICROSDEXP_CMD_PB3_CONTROL,
+    MICROSDEXP_PIN_PA6: MICROSDEXP_CMD_PA6_CONTROL,
+    MICROSDEXP_PIN_PA7: MICROSDEXP_CMD_PA7_CONTROL,
     MICROSDEXP_PIN_PA0: MICROSDEXP_CMD_PA0_CONTROL,
     MICROSDEXP_PIN_PA1: MICROSDEXP_CMD_PA1_CONTROL,
     MICROSDEXP_PIN_PA4: MICROSDEXP_CMD_PA4_CONTROL,
 }
-# CAPABILITIES pin_name_scheme 0 and 1 label sets, in PIN_MODE_READ wire order.
-_PIN_NAMES_PB2_PB3 = ("PA5", "PB2", "PB3", "PA0", "PA1", "PA4")
+# Pin labels in PIN_MODE_READ wire order.
 _PIN_NAMES_PA6_PA7 = ("PA5", "PA6", "PA7", "PA0", "PA1", "PA4")
 # CMD_PIN_MODE_READ (0x1E) frame order and the index each logical pin ID maps
 # to. A byte of 0xFF means the pin is not present on the board.
 _PIN_MODE_READ_INDEX = {
     MICROSDEXP_PIN_PA5: 0,
-    MICROSDEXP_PIN_PB2: 1,
-    MICROSDEXP_PIN_PB3: 2,
+    MICROSDEXP_PIN_PA6: 1,
+    MICROSDEXP_PIN_PA7: 2,
     MICROSDEXP_PIN_PA0: 3,
     MICROSDEXP_PIN_PA1: 4,
     MICROSDEXP_PIN_PA4: 5,
@@ -618,7 +608,7 @@ _PIN_MODE_NAMES = (
 # Pins the bit-bang engine can drive. Its workspace and profiles are wired for
 # these three only; the other expansion pins have no engine path.
 _BITBANG_PINS = frozenset((
-    MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PB2, MICROSDEXP_PIN_PB3,
+    MICROSDEXP_PIN_PA5, MICROSDEXP_PIN_PA6, MICROSDEXP_PIN_PA7,
 ))
 # Highest pin mode the module accepts and reports (0..4).
 _PIN_MODE_MAX = 4
@@ -936,7 +926,7 @@ class QwiicSDExpansion(object):
         caps = self._pin_layout()
         if caps is not None:
             return caps.pin_names()
-        return _PIN_NAMES_PB2_PB3
+        return _PIN_NAMES_PA6_PA7
 
     def pin_name(self, pin):
         """Resolved label for a logical pin ID, or None if unknown."""
@@ -1705,9 +1695,8 @@ class QwiicSDExpansion(object):
         """
         Read all six expansion-pin modes in one CMD 0x1E transaction.
 
-        Keys follow the board's pin-name scheme from CAPABILITIES: PA5, PB2,
-        PB3, PA0, PA1, PA4 on scheme 0; PA5, PA6, PA7, PA0, PA1, PA4 on scheme
-        1. Each value is mode 0..4 or ``None`` for an absent pin. Empty on
+        Keys follow the fixed six-pin wire order: PA5, PA6, PA7, PA0, PA1,
+        PA4. Each value is mode 0..4 or ``None`` for an absent pin. Empty on
         error.
 
         :return: Mapping of resolved pin names to modes or ``None``
@@ -2947,7 +2936,7 @@ class QwiicSDExpansion(object):
         writes EEPROM on a mode change, so repeated identical applies are a
         library-side no-op.
 
-        :param pin: logical pin ID (0 PA0, 1 PA1, 2 PB2/PA6, 3 PB3/PA7, 4 PA4, 5 PA5)
+        :param pin: logical pin ID (0 PA0, 1 PA1, 2 PA6/PA6, 3 PA7/PA7, 4 PA4, 5 PA5)
         :type pin: int
         :param mode: The pin mode (0 = digital output, 1 = PWM, 2 = input,
             3 = input pull-up, 4 = analog input)
@@ -3013,8 +3002,7 @@ class QwiicSDExpansion(object):
 
         Call ``set_pin_mode(pin, MICROSDEXP_PIN_MODE_PWM_OUTPUT)`` first. The
         pin must advertise PWM in its ``CAPABILITIES`` valid-mode mask: PA5,
-        PA1 and PA4 on a six-pin board, PA5, PB2 and PB3 on a three-pin board.
-        PA6/PA7 (logical IDs 2/3 on a six-pin board) and PA0 have no PWM.
+        PA1 and PA4 only. PA6, PA7 and PA0 have no PWM.
 
         :param pin: a PWM-capable logical pin ID
         :type pin: int
@@ -3042,9 +3030,9 @@ class QwiicSDExpansion(object):
         This only selects the pin for the engine; it does not set its
         direction -- call set_pin_mode(pin, 0) first. A pin the engine cannot
         drive is refused with ``INVALID`` and no bus traffic. ID 2/3 are
-        PB2/PB3 on a three-pin board and PA6/PA7 on a six-pin board.
+        PA6/PA7.
 
-        :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PB2 / MICROSDEXP_PIN_PB3
+        :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PA6 / MICROSDEXP_PIN_PA7
         :type pin: int
         :return: `True` on success
         :rtype: bool
@@ -3148,7 +3136,7 @@ class QwiicSDExpansion(object):
         before the next I2C command -- the module clocks the frame out after it
         ACKs the execute.
 
-        :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PB2 / MICROSDEXP_PIN_PB3
+        :param pin: MICROSDEXP_PIN_PA5 / MICROSDEXP_PIN_PA6 / MICROSDEXP_PIN_PA7
         :type pin: int
         :param grb: The GRB frame bytes
         :type grb: bytes, bytearray or list of ints
@@ -4087,8 +4075,8 @@ __all__ = [
     "CardInfo",
     "DirEntry",
     "MICROSDEXP_PIN_PA5",
-    "MICROSDEXP_PIN_PB2",
-    "MICROSDEXP_PIN_PB3",
+    "MICROSDEXP_PIN_PA6",
+    "MICROSDEXP_PIN_PA7",
     "MICROSDEXP_BITBANG_PROFILE_NEOPIXEL",
     "MICROSDEXP_BITBANG_PROFILE_SCRIPT",
 ]

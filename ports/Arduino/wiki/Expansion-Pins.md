@@ -1,46 +1,51 @@
 # Expansion Pins Over Raw I²C
 
-Besides storage, the module exposes up to six spare pins. The board layout
-decides which pins are present and what each pin accepts. The `CAPABILITIES`
-frame (`0x45`) reports `pin_name_scheme` (byte 23) and `pin_valid_modes[6]`
+Besides storage, the module exposes six spare pins: PA5, PA6, PA7, PA0, PA1 and
+PA4. They are direct 3.3 V MCU pins and are **not 5 V tolerant**; the absolute
+maximum is VDD + 0.3 V (3.6 V at VDD = 3.3 V). The `CAPABILITIES` frame (`0x45`)
+reports `pin_name_scheme` (byte 23, always `1`) and `pin_valid_modes[6]`
 (bytes 24–29), so a host can validate every mode before sending traffic. The
 host libraries wrap the raw commands as `setPinMode()` / `writePin()` /
 `pwmWrite()`, read the current modes and use the same capability frame.
 
 ## Pin IDs vs. connector pins
 
-Wire slots are always in `PIN_MODE_READ` order: PA5, ID 2, ID 3, PA0, PA1, PA4.
-The names of ID 2 and ID 3 depend on `pin_name_scheme`:
+Wire slots are always in `PIN_MODE_READ` order: `0..5` = PA5, PA6, PA7, PA0,
+PA1, PA4. Logical IDs are 0=PA0, 1=PA1, 2=PA6, 3=PA7, 4=PA4, 5=PA5.
+`pin_name_scheme` is always `1`; any other value is normalized to `1`.
 
-| Layout | Scheme | Wire slots 0..5 | Valid modes |
-|---|---|---|---|
-| Three-pin | `0` | PA5, PB2, PB3, PA0, PA1, PA4 | PA5: all modes + ADC read; PB2: digital + PWM; PB3: digital + PWM (threshold-only*); PA0/PA1/PA4 absent |
-| Six-pin | `1` | PA5, PA6, PA7, PA0, PA1, PA4 | PA5: all modes + ADC read; PA6/PA7: digital + analog input, no PWM, no ADC read command; PA0: digital only; PA1: digital + PWM; PA4: all modes + ADC read |
+| Pin | ID | Valid modes |
+|---|---|---|
+| PA5 | `5` | all five modes + ADC read (`0x18`) |
+| PA6 | `2` | digital + analog input; no PWM, no ADC read command |
+| PA7 | `3` | digital + analog input; no PWM, no ADC read command |
+| PA0 | `0` | digital only |
+| PA1 | `1` | digital + PWM |
+| PA4 | `4` | all five modes + ADC read (`0x34`) |
 
 Mode values: `0` digital output, `1` PWM output, `2` digital input, `3` input
 with pull-up, `4` analog input. Each `pin_valid_modes[]` byte is a bitmask:
 bit `m` set means mode `m` is valid; bits 5–7 are reserved and ignored; `0`
-means the pin is absent. If all six masks are zero (pre-extension firmware),
-use the pin-count fallback: 6 pins gives scheme `1` and masks
-`1F 1D 1D 0D 0F 1F`; 3 pins gives scheme `0` and masks `1F 0F 0F 00 00 00`.
+means the pin is absent. A non-zero mask block is authoritative for all six
+slots. If all six masks are zero (pre-extension firmware) and the pin count is
+6, the fallback is scheme `1` with masks `1F 1D 1D 0D 0F 1F`; any other count
+reports scheme `1` with all masks `0x00`. A missing or invalid capability frame
+uses scheme `1` with all masks `0x1F`.
 
-\* PB3 and PB2 accept PWM mode on the three-pin layout; PB3 mode `1` is a
-threshold output, not true timer PWM: duty `0..127` drives LOW and `128..255`
-drives HIGH. PA6 and PA7 on the six-pin layout reject PWM mode `1`. Use PA5,
-PA1 or PA4 for real PWM on the six-pin layout.
+PA6 and PA7 reject PWM mode `1` and have no ADC read command (analog input
+mode `4` is still valid). Use PA5, PA1 or PA4 for PWM. PA0 is digital only.
 
-Logical pin IDs are PA0 = `0`, PA1 = `1`, PA4 = `4`, PA5 = `5`, ID `2` and ID
-`3`. The command names `PB2_SET_MODE` / `PB2_CONTROL` (`0x12` / `0x13`) and
-`PB3_SET_MODE` / `PB3_CONTROL` (`0x14` / `0x15`) are legacy slot names for IDs
-2 and 3; on a six-pin layout they address PA6 and PA7. ID `7` is reserved.
+The command names `PA6_SET_MODE` / `PA6_CONTROL` (`0x12` / `0x13`) and
+`PA7_SET_MODE` / `PA7_CONTROL` (`0x14` / `0x15`) address logical IDs 2 and 3
+(PA6 and PA7). ID `7` is reserved.
 
 ## 1. Set a pin's mode
 
 | Cmd | Name | Payload |
 |---|---|---|
 | `0x10` | `PA5_SET_MODE` | 1 byte mode |
-| `0x12` | `PB2_SET_MODE` | 1 byte mode |
-| `0x14` | `PB3_SET_MODE` | 1 byte mode |
+| `0x12` | `PA6_SET_MODE` | 1 byte mode |
+| `0x14` | `PA7_SET_MODE` | 1 byte mode |
 | `0x32` | `PA0_SET_MODE` | 1 byte mode (digital only) |
 | `0x35` | `PA1_SET_MODE` | 1 byte mode |
 | `0x37` | `PA4_SET_MODE` | 1 byte mode |
@@ -51,7 +56,7 @@ with pull-up, `4` = analog input. A pin accepts only the modes in its
 rejected locally by the Arduino library with `MICROSDEXP_INVALID`.
 
 ```
-W [0x12, 0x00]        # set PB2 to digital output
+W [0x12, 0x00]        # set PA6 to digital output
 ```
 
 Key behaviors:
@@ -67,8 +72,8 @@ Key behaviors:
 | Cmd | Name | Payload |
 |---|---|---|
 | `0x11` | `PA5_CONTROL` | mode-dependent value |
-| `0x13` | `PB2_CONTROL` | mode-dependent value |
-| `0x15` | `PB3_CONTROL` | mode-dependent value |
+| `0x13` | `PA6_CONTROL` | mode-dependent value |
+| `0x15` | `PA7_CONTROL` | mode-dependent value |
 | `0x33` | `PA0_CONTROL` | level (digital only) |
 | `0x36` | `PA1_CONTROL` | level or PWM duty |
 | `0x38` | `PA4_CONTROL` | level or PWM duty |
@@ -93,8 +98,8 @@ W [0x36, 0x80]        # PA1 = 128/255 duty (~50%)
 | Bit | Slot |
 |---|---|
 | 0 | PA5 |
-| 1 | ID 2 (PB2 or PA6) |
-| 2 | ID 3 (PB3 or PA7) |
+| 1 | ID 2 (PA6 or PA6) |
+| 2 | ID 3 (PA7 or PA7) |
 | 3 | PA4 |
 | 4 | PA0 |
 | 5 | PA1 |
@@ -116,7 +121,7 @@ R [0x34] -> adc_word (LE)         # PA4, extended board only
 ```
 
 `R [0x19]` (ID 3 ADC slot) always returns `0xFF` — the protocol has no ADC read
-command for ID 3 (PB3 or PA7). PA6 and PA7 accept analog-input mode `4`, but
+command for ID 3 (PA7 or PA7). PA6 and PA7 accept analog-input mode `4`, but
 their ADC values have no dedicated read command; only PA5 and PA4 can be read.
 
 ## 5. Temperature
@@ -135,7 +140,7 @@ I²C address** to the module's EEPROM so they survive reset/power loss.
 
 ```
 W [0x10, 0x00]        # PA5 output
-W [0x12, 0x00]        # PB2 output
+W [0x12, 0x00]        # PA6 output
 ...                    # final configuration
 W [0x1A]              # persist once, at teardown
 ```
@@ -161,11 +166,11 @@ module — all six addresses are discoverable by the Qwiic driver.
 ## 8. Blinking a pin from raw commands
 
 ```
-W [0x14, 0x00]        # PB3 = output
+W [0x14, 0x00]        # PA7 = output
 loop:
-    W [0x15, 0x01]    # PB3 high
+    W [0x15, 0x01]    # PA7 high
     delay(200)
-    W [0x15, 0x00]    # PB3 low
+    W [0x15, 0x00]    # PA7 low
     delay(200)
 ```
 

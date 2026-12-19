@@ -217,8 +217,9 @@ Expansion pins, PWM and bit-bang
 ``microsdexp_set_pin_mode(dev, pin, mode)``
    Apply a mode in RAM immediately: digital output, PWM output, digital input,
    input with pull-up, or analog input. The pin and mode must be advertised by
-   the capability frame (or its fallback table; 6 or 3 pins use their layouts,
-   any other count is absent, and no frame allows 0..4 on every slot);
+   the capability frame (or its fallback table; 6 pins use the six-pin layout,
+   any other count is absent, and a missing or invalid frame allows 0..4 on
+   every slot with scheme 1);
    otherwise the call fails with
    ``MICROSDEXP_INVALID`` and sends no frame. Redundant applies are local
    no-ops, so they cost no bus transaction.
@@ -232,15 +233,16 @@ Expansion pins, PWM and bit-bang
    The capability mask rejects PA0 and the six-pin PA6/PA7 before bus traffic.
 
 ``microsdexp_pin_name(dev, pin)``
-   Resolve a logical pin ID to its board name from ``pin_name_scheme``:
-   ``PA6``/``PA7`` for scheme ``1`` or ``PB2``/``PB3`` for scheme ``0``. Returns
-   a static string, or ``""`` for an unknown pin ID.
+   Resolve a logical pin ID to its board name: 0=PA0, 1=PA1, 2=PA6, 3=PA7,
+   4=PA4, 5=PA5. ``pin_name_scheme`` is always 1; any other value is
+   normalized to 1. Returns a static string, or ``""`` for an unknown pin ID.
 
 ``microsdexp_pin_valid_modes(dev, pin)``
    Return the pin's valid-mode bitmask from ``pin_valid_modes[]`` (bits 0..4
-   map to modes 0..4). Returns ``0`` for an unknown pin. Without a valid
-   capability frame, scheme 0 and mask ``1F`` on every slot allow modes 0..4
-   locally.
+   map to modes 0..4, in wire order PA5, PA6, PA7, PA0, PA1, PA4). Returns
+   ``0`` for an unknown pin. A non-zero mask block is authoritative; without a
+   valid capability frame, scheme 1 and mask ``1F`` on every slot allow modes
+   0..4 locally.
 
 ``microsdexp_pin_mode_supported(dev, pin, mode)``
    True when the pin advertises the mode and the mode is in range 0..4.
@@ -344,13 +346,6 @@ Structures
 
 Pin layouts
 -----------
-
-**Three-pin layout (PA5, PB2, PB3):**
-
-- PA5: all five modes and ADC read.
-- PB2: digital + PWM; no ADC read.
-- PB3: digital + PWM (threshold-only); no ADC read.
-- PA0, PA1 and PA4: absent.
 
 **Six-pin layout (PA5, PA6, PA7, PA0, PA1, PA4):**
 

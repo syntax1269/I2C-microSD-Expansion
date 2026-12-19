@@ -53,7 +53,10 @@ Requirements
   ESP32-family target.
 * An I²C microSD Expansion module with a microSD card (FAT16, FAT32 or exFAT,
   or a card the module can format in place — no PC needed).
-* SDA, SCL, GND and power. The module handles 3.3 V and 5 V bus logic and has
+* SDA, SCL, GND and power. SDA/SCL are level-translated (external side
+  VIN-referenced, MCU side 3.3 V) so 3.3 V and 5 V host logic is accepted; the
+  expansion pins are direct 3.3 V MCU pins and not 5 V tolerant (absolute
+  maximum VDD + 0.3 V = 3.6 V at 3.3 V). The module has
   3.3 kΩ pull-ups fitted.
 
 Installation

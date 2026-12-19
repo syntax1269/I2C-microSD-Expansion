@@ -33,14 +33,14 @@
 // ---- Pin / extension commands ----
 #define MICROSDEXP_CMD_PA5_SET_MODE     0x10  // write: 1 B mode
 #define MICROSDEXP_CMD_PA5_CONTROL      0x11  // write: mode-dependent control
-#define MICROSDEXP_CMD_PB2_SET_MODE     0x12  // logical pin ID 2 (PB2 or PA6)
-#define MICROSDEXP_CMD_PB2_CONTROL      0x13
-#define MICROSDEXP_CMD_PB3_SET_MODE     0x14  // logical pin ID 3 (PB3 or PA7)
-#define MICROSDEXP_CMD_PB3_CONTROL      0x15
+#define MICROSDEXP_CMD_PA6_SET_MODE     0x12  // logical pin ID 2 (PA6 or PA6)
+#define MICROSDEXP_CMD_PA6_CONTROL      0x13
+#define MICROSDEXP_CMD_PA7_SET_MODE     0x14  // logical pin ID 3 (PA7 or PA7)
+#define MICROSDEXP_CMD_PA7_CONTROL      0x15
 #define MICROSDEXP_CMD_I2C_SET_ADDR     0x16  // write: 1 B new address
 #define MICROSDEXP_CMD_TEMP_READ        0x17  // read: temperature
 #define MICROSDEXP_CMD_ADC_READ_PA5     0x18  // read: 12-bit ADC (PA5)
-#define MICROSDEXP_CMD_ADC_READ_PB3     0x19  // read: 0xFF (no ADC read command for ID 3)
+#define MICROSDEXP_CMD_ADC_READ_PA7     0x19  // read: 0xFF (no ADC read command for ID 3)
 #define MICROSDEXP_CMD_SAVEEEPROM       0x1A  // STOP -> persist pin modes + I2C address to EEPROM
 #define MICROSDEXP_CMD_MODULE_CLOCK     0x1B  // read: 4 B LE, measured CPU clock in Hz
 #define MICROSDEXP_CMD_PIN_STATE_READ   0x1C  // read: pin-state mask
@@ -58,7 +58,6 @@
 #define MICROSDEXP_PIN_MODE_INVALID     0xFF  // pin absent on this board / unknown pin
 
 // CAPABILITIES bytes 23..29: pin names and valid-mode masks.
-#define MICROSDEXP_PIN_NAME_SCHEME_PB2_PB3 0  // PA5, PB2, PB3, PA0, PA1, PA4
 #define MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7 1  // PA5, PA6, PA7, PA0, PA1, PA4
 #define MICROSDEXP_PIN_MODE_MASK(mode) (1U << (mode))
 #define MICROSDEXP_PIN_VALID_MASK 0x1FU       // bits 0..4; bits 5..7 reserved
@@ -93,8 +92,8 @@
 #define MICROSDEXP_PIN_PA1  1
 #define MICROSDEXP_PIN_PA4  4
 #define MICROSDEXP_PIN_PA5  5
-#define MICROSDEXP_PIN_PB2  2
-#define MICROSDEXP_PIN_PB3  3
+#define MICROSDEXP_PIN_PA6  2
+#define MICROSDEXP_PIN_PA7  3
 #define MICROSDEXP_PIN_PF7  7  // reserved
 // Bit-bang engine profiles.
 #define MICROSDEXP_BITBANG_PROFILE_NEOPIXEL 0x01
