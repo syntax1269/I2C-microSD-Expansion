@@ -166,6 +166,9 @@ jobs:
             if [ -d tests ]; then
               rm -rf "$RUNNER_TEMP/tests"
               cp -r tests "$RUNNER_TEMP/tests"
+              for meta in setup.py pyproject.toml; do
+                if [ -f "$meta" ]; then cp "$meta" "$RUNNER_TEMP/$meta"; fi
+              done
               if [ -f "$RUNNER_TEMP/tests/test_local.py" ]; then
                 # Script-style tests from the port's own documented command.
                 (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/venv/bin/python" tests/test_local.py)
