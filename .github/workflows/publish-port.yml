@@ -46,6 +46,9 @@ jobs:
       name: ${{ steps.meta.outputs.name }}
       branch: ${{ steps.meta.outputs.branch }}
       pypi_package: ${{ steps.meta.outputs.pypi_package }}
+      registry_namespace: ${{ steps.meta.outputs.registry_namespace }}
+      registry_component: ${{ steps.meta.outputs.registry_component }}
+      registry_directory: ${{ steps.meta.outputs.registry_directory }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,12 +73,28 @@ jobs:
                   f"version mismatch: ports.json has {port['version']}, "
                   f"workflow requested {os.environ['VERSION']}"
               )
+          registry = port.get("registry")
+          if registry is not None:
+              fields = ("namespace", "component", "directory")
+              if not isinstance(registry, dict) or any(
+                  not isinstance(registry.get(field), str) or not registry.get(field).strip()
+                  for field in fields
+              ):
+                  sys.exit(
+                      f"ports.json: {os.environ['PORT']} registry entry needs namespace, component and directory"
+                  )
+              registry = {field: registry[field].strip() for field in fields}
+          else:
+              registry = {}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"directory={port['directory']}\n")
               out.write(f"repository={port['repository']}\n")
               out.write(f"name={port['repository'].split('/', 1)[1]}\n")
               out.write(f"branch={manifest.get('default_branch', 'main')}\n")
               out.write(f"pypi_package={port.get('pypi', '')}\n")
+              out.write(f"registry_namespace={registry.get('namespace', '')}\n")
+              out.write(f"registry_component={registry.get('component', '')}\n")
+              out.write(f"registry_directory={registry.get('directory', '')}\n")
           PY
 
       - name: Verify publish token
@@ -469,6 +488,38 @@ jobs:
       dry_run: ${{ inputs.dry_run }}
     secrets: inherit
 
+  registry:
+    name: Upload to ESP Component Registry
+    needs:
+      - export
+      - preflight
+      - conformance
+      - validate-arduino
+      - validate-circuitpython
+      - validate-qwiic
+      - validate-micropython
+      - validate-esp-idf
+      - validate-zephyr
+      - validate-esphome
+      - publish
+    if: always() && needs.export.outputs.registry_namespace != '' && needs.export.outputs.registry_component != '' && needs.export.outputs.registry_directory != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-tree
+          path: ports/${{ needs.export.outputs.directory }}
+
+      - name: Upload component to the ESP Component Registry
+        uses: espressif/upload-components-ci-action@v2
+        with:
+          components: "${{ needs.export.outputs.registry_component }}: ports/${{ needs.export.outputs.directory }}/${{ needs.export.outputs.registry_directory }}"
+          namespace: ${{ needs.export.outputs.registry_namespace }}
+          api_token: ${{ secrets.IDF_COMPONENT_API_TOKEN }}
+          dry_run: ${{ inputs.dry_run }}
+          repository_url: ${{ github.server_url }}/${{ github.repository }}
+          commit_sha: ${{ github.sha }}
+
   summary:
     name: Validation summary
     needs:
@@ -484,6 +535,7 @@ jobs:
       - validate-esphome
       - publish
       - pypi
+      - registry
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -504,6 +556,7 @@ jobs:
           R_ESPHOME: ${{ needs.validate-esphome.result }}
           R_PUBLISH: ${{ needs.publish.result }}
           R_PYPI: ${{ needs.pypi.result }}
+          R_REGISTRY: ${{ needs.registry.result }}
         run: |
           python3 - <<'PY'
           import os
@@ -520,10 +573,13 @@ jobs:
           pypi = os.environ["R_PYPI"]
           if os.environ["DRY_RUN"].lower() == "true" and pypi in ("skipped", ""):
               pypi = "skipped (dry run)"
+          registry = os.environ["R_REGISTRY"]
+          if os.environ["DRY_RUN"].lower() == "true" and registry in ("skipped", ""):
+              registry = "skipped (dry run)"
           lines = [
-              "| Port | Version | Export | Preflight | Conformance | Port validation | Publish | PyPI |",
-              "|---|---|---|---|---|---|---|---|",
-              f"| {port} | {os.environ['VERSION']} | {os.environ['R_EXPORT']} | {os.environ['R_PREFLIGHT']} | {os.environ['R_CONFORMANCE']} | {validation} | {publish} | {pypi} |",
+              "| Port | Version | Export | Preflight | Conformance | Port validation | Publish | PyPI | Registry |",
+              "|---|---|---|---|---|---|---|---|---|",
+              f"| {port} | {os.environ['VERSION']} | {os.environ['R_EXPORT']} | {os.environ['R_PREFLIGHT']} | {os.environ['R_CONFORMANCE']} | {validation} | {publish} | {pypi} | {registry} |",
           ]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write("\n".join(lines) + "\n")

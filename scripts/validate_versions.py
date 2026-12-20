@@ -149,6 +149,15 @@ def _validate_manifest_shape(manifest: dict) -> list[str]:
             seen_repos[repository] = key
         if repository and "/" not in str(repository):
             errors.append(f"ports.json: {key} repository must be owner/name")
+        registry = port.get("registry")
+        if registry is not None:
+            if not isinstance(registry, dict):
+                errors.append(f"ports.json: {key} registry is not an object")
+            else:
+                for field in ("namespace", "component", "directory"):
+                    value = registry.get(field)
+                    if not isinstance(value, str) or not value.strip():
+                        errors.append(f"ports.json: {key} registry is missing {field}")
     return errors
 
 
@@ -168,6 +177,15 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
         if not directory or not expected:
             continue
         port_root = root / "ports" / directory
+
+        registry = info.get("registry")
+        if isinstance(registry, dict):
+            registry_dir = registry.get("directory")
+            if isinstance(registry_dir, str) and registry_dir.strip():
+                if not (port_root / registry_dir / "idf_component.yml").is_file():
+                    errors.append(
+                        f"ports.json: {key} registry directory {registry_dir} has no idf_component.yml"
+                    )
 
         spec = METADATA.get(key)
         if spec is not None:

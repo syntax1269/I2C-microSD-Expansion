@@ -4,6 +4,13 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.15] - 2026-12-20
+
+### Added
+
+- **Component manifest license.** `idf_component.yml` now declares the MIT
+  license so the component archive passes ESP Component Registry validation.
+
 ## [0.1.14] - 2026-12-19
 
 ### Changed

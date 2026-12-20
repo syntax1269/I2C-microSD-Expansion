@@ -213,7 +213,8 @@ and releases.
 Publishing is reproducible from this repository:
 
 - [`ports.json`](ports.json) — each port's source directory, distribution
-  repository and current version.
+  repository, current version, and optional PyPI package or ESP Component
+  Registry target.
 - [`scripts/export_port.py`](scripts/export_port.py) — writes a clean standalone
   tree for one port or all seven, with the license and the authoritative protocol
   page.
@@ -225,7 +226,8 @@ Publishing is reproducible from this repository:
   pushes the tree with a `v<version>` tag and release. For a port with a `pypi`
   entry in the manifest it then calls
   [`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml),
-  which uploads the same version to PyPI.
+  which uploads the same version to PyPI. For a port with a `registry` entry it
+  uploads the same version to the ESP Component Registry.
 - [`.github/workflows/publish-on-push.yml`](.github/workflows/publish-on-push.yml) —
   workflow that runs on every push to `main`. It checks each port's current
   `ports.json` version against the tags of its distribution repository and
@@ -239,9 +241,11 @@ Publishing is reproducible from this repository:
 
 `publish-port.yml` also runs on demand (`workflow_dispatch`) with `port`,
 `version` and `dry_run` inputs; a dry run exports and validates without
-pushing. Publishing uses a `PUBLISH_TOKEN` repository secret with write access
-to the seven distribution repositories; the push workflow needs no secret of
-its own and uses the built-in workflow token.
+pushing or uploading. Publishing uses a `PUBLISH_TOKEN` repository secret with
+write access to the seven distribution repositories, a `PYPI_API_TOKEN` secret
+with upload access to the two PyPI projects, and an `IDF_COMPONENT_API_TOKEN`
+secret with `write:components` access for the ESP Component Registry; the push
+workflow needs no secret of its own and uses the built-in workflow token.
 
 ## Hardware requirements
 

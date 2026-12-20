@@ -41,21 +41,28 @@ def write(path: Path, text: str) -> None:
 
 
 def make_tree(root: Path) -> None:
+    ports = {}
+    for key, (directory, version, repo) in PORTS.items():
+        entry = {
+            "directory": directory,
+            "repository": f"syntax1269/{repo}",
+            "version": version,
+            "language": "C++",
+            "channel": "test",
+            "tag_prefix": f"ports/{directory}/v",
+        }
+        if key == "esp_idf":
+            entry["registry"] = {
+                "namespace": "syntax1269",
+                "component": "i2c_microsd_expansion",
+                "directory": "i2c_microsd_expansion",
+            }
+        ports[key] = entry
     manifest = {
         "project": "I2C-microSD-Expansion",
         "protocol_revision": 2,
         "default_branch": "main",
-        "ports": {
-            key: {
-                "directory": directory,
-                "repository": f"syntax1269/{repo}",
-                "version": version,
-                "language": "C++",
-                "channel": "test",
-                "tag_prefix": f"ports/{directory}/v",
-            }
-            for key, (directory, version, repo) in PORTS.items()
-        },
+        "ports": ports,
     }
     write(root / "ports.json", json.dumps(manifest))
     for key, (directory, version, _repo) in PORTS.items():
@@ -118,6 +125,32 @@ class VersionValidation(unittest.TestCase):
             self.assertTrue(findings, f"no finding for {relpath}")
             self.assertTrue(any(relpath in f for f in findings), findings)
             path.write_text(original, encoding="utf-8")
+
+    def test_registry_manifest_entry_is_checked(self):
+        path = self.root / "ports.json"
+        original = path.read_text(encoding="utf-8")
+        manifest = json.loads(original)
+        manifest["ports"]["esp_idf"]["registry"] = {"namespace": "syntax1269"}
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("registry is missing component" in f for f in findings), findings)
+        self.assertTrue(any("registry is missing directory" in f for f in findings), findings)
+        manifest["ports"]["esp_idf"]["registry"] = {
+            "namespace": "syntax1269",
+            "component": "i2c_microsd_expansion",
+            "directory": "missing_component",
+        }
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("registry directory missing_component has no idf_component.yml" in f for f in findings),
+            findings,
+        )
+        manifest["ports"]["esp_idf"]["registry"] = "syntax1269/i2c_microsd_expansion"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("registry is not an object" in f for f in findings), findings)
+        path.write_text(original, encoding="utf-8")
 
     def test_circuitpython_pyproject_mismatch_names_file_and_field(self):
         path = self.root / "ports/CircuitPython/pyproject.toml"
