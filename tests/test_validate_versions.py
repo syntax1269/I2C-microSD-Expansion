@@ -81,7 +81,11 @@ def make_tree(root: Path) -> None:
             write(port / "setup.py", f'setup(\n    name="x",\n    version="{version}",\n)\n')
             write(port / "i2c_microsd.py", f'__version__ = "{version}"\n')
         elif key == "esp_idf":
-            write(port / "i2c_microsd_expansion" / "idf_component.yml", f'version: "{version}"\n')
+            write(
+                port / "i2c_microsd_expansion" / "idf_component.yml",
+                f'version: "{version}"\nlicense: "MIT"\n',
+            )
+            write(port / "i2c_microsd_expansion" / "LICENSE", "MIT\n")
     for name in ("docs/index.md", "docs/compatibility.md"):
         rows = "\n".join(
             f"| {LABELS[key]} | C++ | {version} | x |"
@@ -151,6 +155,23 @@ class VersionValidation(unittest.TestCase):
         findings = vv.validate_versions(self.root)
         self.assertTrue(any("registry is not an object" in f for f in findings), findings)
         path.write_text(original, encoding="utf-8")
+
+    def test_registry_component_needs_license_field_and_file(self):
+        manifest = self.root / "ports/ESP-IDF/i2c_microsd_expansion/idf_component.yml"
+        original = manifest.read_text(encoding="utf-8")
+        manifest.write_text('version: "0.1.13"\n', encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("registry component needs a license field" in f for f in findings), findings
+        )
+        manifest.write_text(original, encoding="utf-8")
+        license_file = self.root / "ports/ESP-IDF/i2c_microsd_expansion/LICENSE"
+        license_file.unlink()
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("registry component i2c_microsd_expansion has no LICENSE file" in f for f in findings),
+            findings,
+        )
 
     def test_circuitpython_pyproject_mismatch_names_file_and_field(self):
         path = self.root / "ports/CircuitPython/pyproject.toml"

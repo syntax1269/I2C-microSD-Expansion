@@ -182,10 +182,24 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
         if isinstance(registry, dict):
             registry_dir = registry.get("directory")
             if isinstance(registry_dir, str) and registry_dir.strip():
-                if not (port_root / registry_dir / "idf_component.yml").is_file():
+                component_dir = port_root / registry_dir
+                component_manifest = component_dir / "idf_component.yml"
+                if not component_manifest.is_file():
                     errors.append(
                         f"ports.json: {key} registry directory {registry_dir} has no idf_component.yml"
                     )
+                else:
+                    text = component_manifest.read_text(encoding="utf-8")
+                    if not re.search(r"(?m)^license\s*:\s*\S", text):
+                        errors.append(
+                            f"{component_manifest.relative_to(root).as_posix()}: registry component needs a license field"
+                        )
+                    if not any(
+                        (component_dir / name).is_file() for name in ("LICENSE", "LICENSE.txt")
+                    ):
+                        errors.append(
+                            f"ports.json: {key} registry component {registry_dir} has no LICENSE file"
+                        )
 
         spec = METADATA.get(key)
         if spec is not None:
