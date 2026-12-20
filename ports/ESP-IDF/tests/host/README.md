@@ -12,7 +12,7 @@ Run from `ports/ESP-IDF` with a host C++17 compiler:
 g++ -std=c++17 -DI2CSD_HOST_TEST \
   -Itests/host/stubs -Ii2c_microsd_expansion/include \
   tests/host/test_transaction_errors.cpp \
-  i2c_microsd_expansion/src/I2C_MicroSD_Expansion.cpp \
+  i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp \
   -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host
 ```
 
