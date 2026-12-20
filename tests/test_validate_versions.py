@@ -189,6 +189,32 @@ class VersionValidation(unittest.TestCase):
             findings,
         )
 
+    def test_registry_component_requires_the_port_readme(self):
+        (self.root / "ports/ESP-IDF/README.md").unlink()
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("port README.md is missing" in f for f in findings), findings)
+
+    def test_registry_component_accepts_license_txt_and_license_formats(self):
+        component = self.root / "ports/ESP-IDF/i2c_microsd_expansion"
+        license_file = component / "LICENSE"
+        manifest = component / "idf_component.yml"
+        original = manifest.read_text(encoding="utf-8")
+        license_file.rename(component / "LICENSE.txt")
+        self.assertEqual(vv.validate_versions(self.root), [])
+        for value in ("MIT", "'MIT'", '"MIT" # SPDX', "MIT # comment"):
+            manifest.write_text(f'version: "0.1.13"\nlicense: {value}\n', encoding="utf-8")
+            findings = vv.validate_versions(self.root)
+            self.assertFalse(any("needs a license field" in f for f in findings), (value, findings))
+        for value in ('""', "''", "# comment"):
+            manifest.write_text(f'version: "0.1.13"\nlicense: {value}\n', encoding="utf-8")
+            findings = vv.validate_versions(self.root)
+            self.assertTrue(
+                any("registry component needs a license field" in f for f in findings),
+                (value, findings),
+            )
+        manifest.write_text(original, encoding="utf-8")
+        (component / "LICENSE.txt").rename(license_file)
+
     def test_exported_tree_checks_registry_license(self):
         tree = self.root / "export"
         write(tree / "LICENSE", "MIT\n")

@@ -183,8 +183,10 @@ def _registry_component_errors(
     component_readme = component_dir / "README.md"
     if not component_readme.is_file():
         errors.append(f"{label}: registry component {registry_dir} has no README.md")
-    elif port_readme is not None and port_readme.is_file():
-        if component_readme.read_bytes() != port_readme.read_bytes():
+    elif port_readme is not None:
+        if not port_readme.is_file():
+            errors.append(f"{label}: port README.md is missing")
+        elif component_readme.read_bytes() != port_readme.read_bytes():
             errors.append(
                 f"{label}: registry component {registry_dir} README.md differs from the port README.md"
             )
