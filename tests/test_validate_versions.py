@@ -173,6 +173,29 @@ class VersionValidation(unittest.TestCase):
             findings,
         )
 
+    def test_exported_tree_checks_registry_license(self):
+        tree = self.root / "export"
+        write(tree / "LICENSE", "MIT\n")
+        write(tree / "README.md", "readme\n")
+        write(tree / "CHANGELOG.md", "## [0.1.13] - 2026-12-19\n")
+        write(tree / "wiki/Protocol-Reference.md", "protocol\n")
+        write(tree / "docs/conf.py", 'version = "0.1.13"\nrelease = "0.1.13"\n')
+        component = tree / "i2c_microsd_expansion"
+        write(component / "idf_component.yml", 'version: "0.1.13"\nlicense: "MIT"\n')
+        write(component / "LICENSE", "MIT\n")
+        self.assertEqual(vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root), [])
+        (component / "LICENSE").unlink()
+        findings = vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root)
+        self.assertTrue(
+            any("registry component i2c_microsd_expansion has no LICENSE file" in f for f in findings),
+            findings,
+        )
+        write(component / "idf_component.yml", 'version: "0.1.13"\nlicense: ""\n')
+        findings = vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root)
+        self.assertTrue(
+            any("registry component needs a license field" in f for f in findings), findings
+        )
+
     def test_circuitpython_pyproject_mismatch_names_file_and_field(self):
         path = self.root / "ports/CircuitPython/pyproject.toml"
         path.write_text('[project]\nname = "test"\nversion = "9.9.9"\n', encoding="utf-8")

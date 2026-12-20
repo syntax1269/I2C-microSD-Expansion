@@ -161,6 +161,24 @@ def _validate_manifest_shape(manifest: dict) -> list[str]:
     return errors
 
 
+def _registry_component_errors(
+    component_dir: Path, key: str, registry_dir: str, label: str
+) -> list[str]:
+    """Check the license field and license file of a registry component."""
+    errors: list[str] = []
+    component_manifest = component_dir / "idf_component.yml"
+    if not component_manifest.is_file():
+        return [f"ports.json: {key} registry directory {registry_dir} has no idf_component.yml"]
+    text = component_manifest.read_text(encoding="utf-8")
+    match = re.search(r"(?m)^license\s*:\s*(.*?)\s*$", text)
+    value = match.group(1).split("#", 1)[0].strip().strip("\"'") if match else ""
+    if not value:
+        errors.append(f"{label}: registry component needs a license field")
+    if not any((component_dir / name).is_file() for name in ("LICENSE", "LICENSE.txt")):
+        errors.append(f"{label}: registry component {registry_dir} has no LICENSE file")
+    return errors
+
+
 def validate_versions(root: Path, port: str | None = None) -> list[str]:
     """Return mismatch messages for the source tree; empty means valid."""
     manifest = load_manifest(root)
@@ -183,23 +201,10 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
             registry_dir = registry.get("directory")
             if isinstance(registry_dir, str) and registry_dir.strip():
                 component_dir = port_root / registry_dir
-                component_manifest = component_dir / "idf_component.yml"
-                if not component_manifest.is_file():
-                    errors.append(
-                        f"ports.json: {key} registry directory {registry_dir} has no idf_component.yml"
-                    )
-                else:
-                    text = component_manifest.read_text(encoding="utf-8")
-                    if not re.search(r"(?m)^license\s*:\s*\S", text):
-                        errors.append(
-                            f"{component_manifest.relative_to(root).as_posix()}: registry component needs a license field"
-                        )
-                    if not any(
-                        (component_dir / name).is_file() for name in ("LICENSE", "LICENSE.txt")
-                    ):
-                        errors.append(
-                            f"ports.json: {key} registry component {registry_dir} has no LICENSE file"
-                        )
+                label = (component_dir / "idf_component.yml").relative_to(root).as_posix()
+                errors.extend(
+                    _registry_component_errors(component_dir, key, registry_dir, label)
+                )
 
         spec = METADATA.get(key)
         if spec is not None:
@@ -264,7 +269,9 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
     return errors
 
 
-def validate_exported_tree(tree: Path, port: str, version: str) -> list[str]:
+def validate_exported_tree(
+    tree: Path, port: str, version: str, root: Path | None = None
+) -> list[str]:
     """Validate a clean exported distribution directory for one port."""
     errors: list[str] = []
     if not tree.is_dir():
@@ -306,6 +313,21 @@ def validate_exported_tree(tree: Path, port: str, version: str) -> list[str]:
         found = match.group(1) if match else None
         if found != version:
             errors.append(f"CHANGELOG.md: top heading says {found or 'missing'}, expected {version}")
+    try:
+        manifest = load_manifest(root or ROOT)
+    except SystemExit:
+        manifest = {}
+    info = manifest.get("ports", {}).get(port, {})
+    registry = info.get("registry") if isinstance(info, dict) else None
+    if isinstance(registry, dict):
+        registry_dir = registry.get("directory")
+        if isinstance(registry_dir, str) and registry_dir.strip():
+            component_dir = tree / registry_dir
+            errors.extend(
+                _registry_component_errors(
+                    component_dir, port, registry_dir, f"{port} export"
+                )
+            )
     return errors
 
 
@@ -342,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.tree:
         if not args.port or not args.version:
             parser.error("--tree requires --port and --version")
-        errors = validate_exported_tree(Path(args.tree), args.port, args.version)
+        errors = validate_exported_tree(Path(args.tree), args.port, args.version, root)
     else:
         errors = validate_versions(root, args.port)
 
