@@ -86,6 +86,8 @@ def make_tree(root: Path) -> None:
                 f'version: "{version}"\nlicense: "MIT"\n',
             )
             write(port / "i2c_microsd_expansion" / "LICENSE", "MIT\n")
+            write(port / "README.md", "readme\n")
+            write(port / "i2c_microsd_expansion" / "README.md", "readme\n")
     for name in ("docs/index.md", "docs/compatibility.md"):
         rows = "\n".join(
             f"| {LABELS[key]} | C++ | {version} | x |"
@@ -173,6 +175,20 @@ class VersionValidation(unittest.TestCase):
             findings,
         )
 
+    def test_registry_component_needs_matching_readme(self):
+        component_readme = self.root / "ports/ESP-IDF/i2c_microsd_expansion/README.md"
+        component_readme.write_text("different\n", encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("README.md differs from the port README.md" in f for f in findings), findings
+        )
+        component_readme.unlink()
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("registry component i2c_microsd_expansion has no README.md" in f for f in findings),
+            findings,
+        )
+
     def test_exported_tree_checks_registry_license(self):
         tree = self.root / "export"
         write(tree / "LICENSE", "MIT\n")
@@ -183,6 +199,7 @@ class VersionValidation(unittest.TestCase):
         component = tree / "i2c_microsd_expansion"
         write(component / "idf_component.yml", 'version: "0.1.13"\nlicense: "MIT"\n')
         write(component / "LICENSE", "MIT\n")
+        write(component / "README.md", "readme\n")
         self.assertEqual(vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root), [])
         (component / "LICENSE").unlink()
         findings = vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root)
@@ -195,6 +212,14 @@ class VersionValidation(unittest.TestCase):
         self.assertTrue(
             any("registry component needs a license field" in f for f in findings), findings
         )
+        write(component / "README.md", "stale\n")
+        findings = vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root)
+        self.assertTrue(
+            any("README.md differs from the port README.md" in f for f in findings), findings
+        )
+        (component / "README.md").unlink()
+        findings = vv.validate_exported_tree(tree, "esp_idf", "0.1.13", self.root)
+        self.assertTrue(any("has no README.md" in f for f in findings), findings)
 
     def test_circuitpython_pyproject_mismatch_names_file_and_field(self):
         path = self.root / "ports/CircuitPython/pyproject.toml"

@@ -228,9 +228,10 @@ Publishing is reproducible from this repository:
   [`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml),
   which uploads the same version to PyPI. For a port with a `registry` entry it
   uploads the same version to the ESP Component Registry. A `registry` target
-  needs a `license` field in the component's `idf_component.yml` and a `LICENSE`
-  or `LICENSE.txt` file in the component directory; `scripts/validate_versions.py`
-  checks both in the source tree and in the exported tree before publish.
+  needs a `license` field in the component's `idf_component.yml`, a `LICENSE`
+  or `LICENSE.txt` file, and a `README.md` that matches the port README in the
+  component directory; `scripts/validate_versions.py` checks these in the source
+  tree and in the exported tree before publish.
 - [`.github/workflows/publish-on-push.yml`](.github/workflows/publish-on-push.yml) —
   workflow that runs on every push to `main`. It checks each port's current
   `ports.json` version against the tags of its distribution repository and

@@ -4,6 +4,14 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.17] - 2026-12-20
+
+### Added
+
+- **Registry README.** Include `README.md` in the component package so the
+  ESP Component Registry shows the component documentation. Links in the README
+  use absolute URLs that resolve from the registry page.
+
 ## [0.1.16] - 2026-12-20
 
 ### Fixed

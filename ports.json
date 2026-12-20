@@ -40,7 +40,7 @@
     "esp_idf": {
       "directory": "ESP-IDF",
       "repository": "syntax1269/I2C_microSD_Expansion_ESP-IDF",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "language": "C++",
       "channel": "ESP Component Registry",
       "registry": {

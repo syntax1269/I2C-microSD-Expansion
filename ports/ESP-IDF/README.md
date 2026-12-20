@@ -91,7 +91,7 @@ or the bus (the HTTP examples rely on the server task serializing handlers).
   [Expansion pins, PWM and NeoPixel](#expansion-pins-pwm-and-neopixel).
 
 The pins are passed to `begin()`; there is no separate `Wire.begin()` step.
-See [docs/wiring.md](docs/wiring.md) for the pinout and board notes.
+See [the wiring guide](https://i2c-microsd-expansion-esp-idf.readthedocs.io/en/latest/wiring.html) for the pinout and board notes.
 
 ---
 
@@ -217,7 +217,7 @@ uint8_t n = microSDexp.listDir("/", entries, 16);
 `exists()`, `fileSize()` and `isDirectory()` also have one-argument forms that
 return a sentinel (`false` / `0`). Use the checked overloads when "missing" and
 "I²C error" lead to different behaviour — see
-[`examples/CheckedQueries`](examples/CheckedQueries/).
+[`examples/CheckedQueries`](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF/examples/CheckedQueries).
 
 A `listDir()` return equal to the array capacity means **possibly truncated**,
 not an exact fit.
@@ -372,7 +372,7 @@ is the one to check after a sequence of operations.
 stays pending. A finished token is latched. `writeNow()` and `readNow()` move
 only the bytes that fit now; `0` means try again, not failure.
 `committedBytes()` reports the commit counter. The API is compiled out with
-`-DI2CMICROSD_NO_ASYNC=1`. See [docs/api.rst](docs/api.rst) and the
+`-DI2CMICROSD_NO_ASYNC=1`. See the [API reference](https://i2c-microsd-expansion-esp-idf.readthedocs.io/en/latest/api.html) and the
 `AsyncWrite` example.
 
 ---
@@ -396,7 +396,7 @@ clock, which the module negotiates and reports as `cardInfo().sckHz`.
 
 ## Examples
 
-Every example is a standalone project under [`examples/`](examples/).
+Every example is a standalone project under [`examples/`](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF/examples).
 
 | Example | Shows |
 |---|---|
@@ -447,9 +447,9 @@ idf.py build flash monitor
 | Last pixels show an old colour | Bus traffic during a frame | Wait a frame time after `showNeoPixels()` |
 | Module stuck after malformed traffic | Out-of-order or invalid commands latched the state | **Last resort:** `reboot()`; retrying alone will not clear it |
 
-More detail in the [wiki](wiki/Home.md), especially
-[Status and Polling](wiki/Status-and-Polling.md) and the
-[Direct I²C Guide](wiki/Direct-I2C-Guide.md).
+More detail in the [wiki](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/wiki/Home.md), especially
+[Status and Polling](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/wiki/Status-and-Polling.md) and the
+[Direct IÂ²C Guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/wiki/Direct-I2C-Guide.md).
 
 ---
 
@@ -463,21 +463,23 @@ This port has no raw-sector API. When the cached capability frame reports raw bl
 this port. `i2c_microsd_expansion/idf_component.yml` is the package and
 registry manifest synchronized with it by `scripts/validate_versions.py`;
 `docs/conf.py` and `CHANGELOG.md` mirror the same number.
+`i2c_microsd_expansion/README.md` is a copy of this file for the registry
+package, and `scripts/validate_versions.py` keeps the two identical.
 
 Declared minimum: ESP-IDF 5.2, the first release with the `driver/i2c_master.h`
 API used here. Tested version: ESP-IDF 5.4.5. Host-side error-path tests
 (`tests/host/test_transaction_errors.cpp`, 8 tests) run with a host C++17
-compiler against stub headers; see [tests/host/README.md](tests/host/README.md)
+compiler against stub headers; see [tests/host/README.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/tests/host/README.md)
 for the command and what they prove. They do not replace an ESP-IDF build or a
 bench run with a module.
 
 ## Documentation
 
-* API reference and build notes: [docs/index.rst](docs/index.rst) —
+* API reference and build notes: [docs/index.rst](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/docs/index.rst) â
   published at <https://i2c-microsd-expansion-esp-idf.readthedocs.io/>
-* Ready-to-run projects: [examples/](examples/)
-* Host tests: [tests/host/README.md](tests/host/README.md)
-* Deeper technical notes: [wiki/Home.md](wiki/Home.md)
+* Ready-to-run projects: [examples/](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF/examples)
+* Host tests: [tests/host/README.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/tests/host/README.md)
+* Deeper technical notes: [wiki/Home.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/wiki/Home.md)
 
 Build the docs locally with:
 
@@ -494,4 +496,4 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Not affiliated with the SD Association.
+MIT. See [LICENSE](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/LICENSE). Not affiliated with the SD Association.

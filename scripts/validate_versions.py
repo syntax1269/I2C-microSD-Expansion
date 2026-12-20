@@ -162,9 +162,13 @@ def _validate_manifest_shape(manifest: dict) -> list[str]:
 
 
 def _registry_component_errors(
-    component_dir: Path, key: str, registry_dir: str, label: str
+    component_dir: Path,
+    key: str,
+    registry_dir: str,
+    label: str,
+    port_readme: Path | None = None,
 ) -> list[str]:
-    """Check the license field and license file of a registry component."""
+    """Check the license, license file and README of a registry component."""
     errors: list[str] = []
     component_manifest = component_dir / "idf_component.yml"
     if not component_manifest.is_file():
@@ -176,6 +180,14 @@ def _registry_component_errors(
         errors.append(f"{label}: registry component needs a license field")
     if not any((component_dir / name).is_file() for name in ("LICENSE", "LICENSE.txt")):
         errors.append(f"{label}: registry component {registry_dir} has no LICENSE file")
+    component_readme = component_dir / "README.md"
+    if not component_readme.is_file():
+        errors.append(f"{label}: registry component {registry_dir} has no README.md")
+    elif port_readme is not None and port_readme.is_file():
+        if component_readme.read_bytes() != port_readme.read_bytes():
+            errors.append(
+                f"{label}: registry component {registry_dir} README.md differs from the port README.md"
+            )
     return errors
 
 
@@ -203,7 +215,9 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
                 component_dir = port_root / registry_dir
                 label = (component_dir / "idf_component.yml").relative_to(root).as_posix()
                 errors.extend(
-                    _registry_component_errors(component_dir, key, registry_dir, label)
+                    _registry_component_errors(
+                        component_dir, key, registry_dir, label, port_root / "README.md"
+                    )
                 )
 
         spec = METADATA.get(key)
@@ -325,7 +339,7 @@ def validate_exported_tree(
             component_dir = tree / registry_dir
             errors.extend(
                 _registry_component_errors(
-                    component_dir, port, registry_dir, f"{port} export"
+                    component_dir, port, registry_dir, f"{port} export", tree / "README.md"
                 )
             )
     return errors
