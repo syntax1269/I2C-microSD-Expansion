@@ -63,6 +63,13 @@ class ExportTreeCheck(unittest.TestCase):
                 parent.rmdir()
                 parent = parent.parent
 
+    def test_valid_tree_under_dist_parent_passes(self):
+        tree = Path(self.tmp.name) / "dist" / "tree"
+        for relpath in ("LICENSE", "README.md", "CHANGELOG.md", "wiki/Protocol-Reference.md",
+                        "pyproject.toml", "i2c_microsd_module/__init__.py"):
+            write(tree / relpath)
+        self.assertEqual(ce.check_export_tree(tree, "circuitpython", "1.0.28"), [])
+
     def test_unknown_port_fails(self):
         self.assertTrue(ce.check_export_tree(self.tree, "unknown", "1.0.0"))
 

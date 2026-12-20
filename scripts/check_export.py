@@ -61,7 +61,7 @@ def check_export_tree(tree: Path, port_key: str, version: str) -> list[str]:
             errors.append(f"{rel}: forbidden build artifact in exported tree")
         elif path.suffix.lower() in FORBIDDEN_SUFFIXES:
             errors.append(f"{rel}: forbidden file type in exported tree")
-        elif any(part in FORBIDDEN_DIRS for part in path.parts):
+        elif any(part in FORBIDDEN_DIRS for part in rel.split("/")):
             errors.append(f"{rel}: forbidden directory in exported tree")
     return errors
 
