@@ -2000,6 +2000,44 @@ def test_capability_missing_frame_baseline():
     print("test_capability_missing_frame_baseline PASS")
 
 
+def test_sync_preserves_card_error():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_write("/SYNCERR.TXT")
+    assert b.write(b"data") == 4
+    target = b._base_written + b._written
+    assert target > 0
+    dev._state = protocol.MICROSDEXP_ST_ERROR
+    dev._pending_result = target - 1
+    assert b.sync() is False
+    assert b.last_error == MicroSDExpError.CARD_ERR
+    print("test_sync_preserves_card_error PASS")
+
+
+def test_wait_helpers_ignore_reboot():
+    b = make_microSDexp()
+    assert b.begin()
+
+    class _St:
+        def __init__(self, done, state=protocol.MICROSDEXP_ST_COMPLETE, error=0):
+            self.op_done = done
+            self.state = state
+            self.error = error
+
+    state = [_St(0, protocol.MICROSDEXP_ST_IDLE)]
+    b.read_status = lambda: state[0]
+    assert b.wait_for_op_complete(41, timeout_ms=5, scale=False) == -1
+    assert b.last_error == MicroSDExpError.TIMEOUT
+    assert b._wait_raw_op(41, timeout_ms=5) == -1
+    state[0] = _St(42)
+    assert b.wait_for_op_complete(41, timeout_ms=50, scale=False) == 0
+    assert b.last_error == MicroSDExpError.OK
+    state[0] = _St(42, protocol.MICROSDEXP_ST_TX_READY)
+    assert b._wait_raw_op(41, timeout_ms=50) == 0
+    print("test_wait_helpers_ignore_reboot PASS")
+
+
 def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
     dev = MockI2CDevice()
@@ -2269,6 +2307,8 @@ if __name__ == "__main__":
     test_blockdev()
     test_pending_async_refuses_legacy_queries()
     test_capability_missing_frame_baseline()
+    test_sync_preserves_card_error()
+    test_wait_helpers_ignore_reboot()
     test_scenario_status_failed_short()
     test_scenario_nack_during_write()
     test_scenario_interrupted_append()
