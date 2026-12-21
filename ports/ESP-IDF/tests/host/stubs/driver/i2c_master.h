@@ -46,6 +46,14 @@ struct i2c_master_bus_impl {
   int status_error;
   int status_done;
   int status_result;
+  // Scripted virtual file for host tests.
+  int file_len;
+  uint8_t file_data[64];
+  int read_pos;
+  int status_tx_avail;
+  int commit_delay_polls;
+  int commit_final_result;
+  int commit_poll_count;
 };
 
 struct i2c_master_dev_impl {

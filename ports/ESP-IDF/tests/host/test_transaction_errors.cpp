@@ -112,10 +112,33 @@ esp_err_t i2c_master_transmit(i2c_master_dev_handle_t handle,
   if (cmd != MICROSDEXP_CMD_FILENAME) {
     b->op_done++;
   }
+  if (cmd == MICROSDEXP_CMD_OPEN_WRITE) {
+    b->file_len = 0;
+    b->read_pos = 0;
+    b->status_tx_avail = 0;
+    b->status_result = 0;
+  } else if (cmd == MICROSDEXP_CMD_WRITE) {
+    size_t n = write_size - 1;
+    for (size_t i = 0; i < n && b->file_len < (int)sizeof(b->file_data); i++) {
+      b->file_data[b->file_len++] = write_buffer[1 + i];
+    }
+    b->status_result = b->file_len;
+  } else if (cmd == MICROSDEXP_CMD_OPEN_READ ||
+             cmd == MICROSDEXP_CMD_OPEN_RDWR) {
+    b->read_pos = 0;
+    b->status_tx_avail = b->file_len;
+  }
   return ESP_OK;
 }
 
 static void fill_status(struct i2c_master_bus_impl *b, uint8_t *out, size_t len) {
+  if (b->commit_delay_polls > 0) {
+    b->commit_poll_count++;
+    if (b->commit_poll_count >= b->commit_delay_polls) {
+      b->status_result = b->commit_final_result;
+      b->commit_delay_polls = 0;
+    }
+  }
   uint8_t s[12] = {};
   s[0] = 2;
   s[1] = (uint8_t)(b->status_state >= 0 ? b->status_state
@@ -123,6 +146,8 @@ static void fill_status(struct i2c_master_bus_impl *b, uint8_t *out, size_t len)
   s[2] = (uint8_t)(b->status_done >= 0 ? b->status_done : b->op_done);
   s[3] = (uint8_t)(b->status_error >= 0 ? b->status_error : 0);
   s[4] = 128;
+  s[6] = (uint8_t)(b->status_tx_avail & 0xFF);
+  s[7] = (uint8_t)((b->status_tx_avail >> 8) & 0xFF);
   uint32_t r = (uint32_t)(b->status_result >= 0 ? b->status_result
                                                 : b->op_done);
   s[8] = (uint8_t)r;
@@ -145,6 +170,18 @@ static void fill_read(struct i2c_master_bus_impl *b, uint8_t cmd,
     }
   } else if (cmd == MICROSDEXP_CMD_CARD_PRESENT) {
     if (len > 0) out[0] = 1;
+  } else if (cmd == MICROSDEXP_CMD_FILE_SIZE64) {
+    uint64_t v = (uint64_t)(b->status_result >= 0 ? b->status_result : 0);
+    for (int i = 0; i < 8 && (size_t)i < len; i++) {
+      out[i] = (uint8_t)(v >> (8 * i));
+    }
+  } else if (cmd == MICROSDEXP_CMD_READ) {
+    int avail = b->file_len - b->read_pos;
+    if (avail < 0) avail = 0;
+    size_t n = (size_t)avail < len ? (size_t)avail : len;
+    if (n > 0) memcpy(out, b->file_data + b->read_pos, n);
+    b->read_pos += (int)n;
+    b->status_tx_avail = b->file_len - b->read_pos;
   }
 }
 
@@ -335,6 +372,137 @@ static void test_sync_preserves_card_error(void) {
   assert(sd.lastError() == MICROSDEXP_CARD_ERR);
 }
 
+static void test_metadata_queries_refused_during_write_session(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  assert(sd.openWrite("/X.TXT"));
+  const uint8_t part1[4] = {'A', 'B', 'C', 'D'};
+  assert(sd.write(part1, sizeof(part1)) == sizeof(part1));
+  int before = bus.transmit_count;
+  bool found = true;
+  assert(!sd.exists("/X.TXT", &found));
+  assert(!found);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  bool isdir = true;
+  assert(!sd.isDirectory("/X.TXT", &isdir));
+  assert(!isdir);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint32_t size = 7;
+  assert(!sd.fileSize("/X.TXT", &size));
+  assert(size == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint64_t size64 = 7;
+  assert(!sd.fileSize64("/X.TXT", &size64));
+  assert(size64 == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  assert(bus.transmit_count == before);
+  assert(sd.sync());
+  const uint8_t part2[2] = {'E', 'F'};
+  assert(sd.write(part2, sizeof(part2)) == sizeof(part2));
+  assert(sd.close());
+
+  // Read-only handle: queries are allowed and leave the read stream intact.
+  assert(sd.openRead("/X.TXT"));
+  bus.status_result = 1;
+  assert(sd.exists("/X.TXT", &found));
+  assert(found);
+  bus.status_result = 0;
+  assert(sd.isDirectory("/X.TXT", &isdir));
+  assert(!isdir);
+  bus.status_result = 6;
+  assert(sd.fileSize("/X.TXT", &size));
+  assert(size == 6);
+  bus.status_result = 6;
+  assert(sd.fileSize64("/X.TXT", &size64));
+  assert(size64 == 6);
+  uint8_t out[8] = {};
+  assert(sd.read(out, 6) == 6);
+  assert(memcmp(out, "ABCDEF", 6) == 0);
+  assert(sd.close());
+}
+
+static void test_metadata_query_failure_leaves_read_cursor(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  assert(sd.writeFile("/R.TXT", (const uint8_t *)"READ", 4));
+  assert(sd.openRead("/R.TXT"));
+  uint8_t out[4] = {};
+  assert(sd.read(out, 2) == 2);
+  assert(memcmp(out, "RE", 2) == 0);
+  uint32_t size = 99;
+  bus.fail_transmit = 1;
+  bus.transmit_error = ESP_FAIL;
+  assert(!sd.fileSize("/R.TXT", &size));
+  assert(sd.lastError() != MICROSDEXP_OK);
+  assert(sd.read(out + 2, 2) == 2);
+  assert(memcmp(out + 2, "AD", 2) == 0);
+  assert(sd.close());
+}
+
+static void test_sync_waits_for_delayed_commit(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  assert(sd.openWrite("/D.TXT"));
+  const uint8_t data[4] = {1, 2, 3, 4};
+  assert(sd.write(data, sizeof(data)) == sizeof(data));
+  bus.status_result = 0;
+  bus.commit_delay_polls = 2;
+  bus.commit_final_result = 4;
+  bus.commit_poll_count = 0;
+  assert(sd.sync());
+  assert(bus.commit_poll_count == 2);
+  assert(sd.lastError() == MICROSDEXP_OK);
+  assert(sd.close());
+}
+
+static void test_zero_write_sync_preserves_failed_seek_error(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  assert(sd.openWrite("/ZS.TXT"));
+  bus.status_state = MICROSDEXP_ST_ERROR;
+  bus.status_error = MICROSDEXP_ERR_INVALID;
+  assert(!sd.seek(2, 0));
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  int before = bus.transmit_count;
+  assert(sd.sync());
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  assert(bus.transmit_count == before);
+  bus.status_state = -1;
+  bus.status_error = -1;
+  assert(sd.close());
+}
+
+static void test_sync_refuses_while_async_pending(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  MicroSDExpOp op;
+  assert(sd.beginOpenWrite("/P.TXT", op));
+  bus.status_done = op.doneBefore;
+  int before = bus.transmit_count;
+  assert(!sd.sync());
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  assert(bus.transmit_count == before);
+  bus.status_done = -1;
+  assert(sd.pollOp(op) == MICROSDEXP_ASYNC_OK);
+  assert(sd.fileOpen());
+  assert(sd.close());
+}
+
 static void test_wait_op_ignores_reboot(void) {
   struct i2c_master_bus_impl bus;
   init_bus(&bus);
@@ -368,7 +536,12 @@ int main(void) {
   test_malformed_caps_fail_cleanly();
   test_capability_gate_blocks_locally();
   test_sync_preserves_card_error();
+  test_metadata_queries_refused_during_write_session();
+  test_metadata_query_failure_leaves_read_cursor();
+  test_sync_waits_for_delayed_commit();
+  test_zero_write_sync_preserves_failed_seek_error();
+  test_sync_refuses_while_async_pending();
   test_wait_op_ignores_reboot();
-  puts("ESP-IDF host tests: 10 passed");
+  puts("ESP-IDF host tests: 15 passed");
   return 0;
 }

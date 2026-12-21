@@ -92,6 +92,16 @@ Transport and status (advanced)
    scale with the bus clock unless ``scale`` is false — which is how
    :cpp:func:`I2CmicroSD::format` gets its unscaled 300 s budget.
 
+   :cpp:func:`I2CmicroSD::sync` waits for committed bytes without closing. With a
+   writable streaming handle and zero bytes written in the session, it returns
+   ``true`` without polling and keeps a latched error. While an async operation
+   is pending, ``sync()`` refuses locally with ``MICROSDEXP_INVALID`` and sends no
+   transaction. In revision 2, ``exists()``, ``isDirectory()``, ``fileSize()``
+   and ``fileSize64()`` refuse locally with ``MICROSDEXP_INVALID`` and no bus
+   traffic while a writable streaming handle is open so they cannot replace the
+   commit counter in ``STATUS.result``. Read-only and append handles may query;
+   queries leave the file cursor and read stream intact.
+
 .. cpp:function:: bool I2CmicroSD::cardPresentRaw()
 
    Raw card-detect query used internally to classify a failed command. It does
