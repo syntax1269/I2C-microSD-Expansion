@@ -112,6 +112,11 @@ Land the implementation and its tests first in their own commit. Bump
 separate later commit. Never commit a version bump and changelog entry before
 the fix they describe: pushing a bump can publish automatically.
 
+A 1.x port follows semantic versioning for its public names. Do not remove a
+public name (`MICROSDEXP_*` constants or equivalent exports) in a patch or minor
+release. Keep a deprecated alias for at least one minor release, or make the
+removal a major release.
+
 Changelogs are owned per port in `ports/<Port>/CHANGELOG.md`; there is no root
 changelog. Update the
 [compatibility matrix](docs/compatibility.md) and feature table when a port's
