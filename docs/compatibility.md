@@ -154,8 +154,10 @@ PWM output, digital input, input pull-up, analog input).
 
 A six-pin board advertises masks `1F 1D 1D 0D 0F 1F`: PA5 and PA4 accept all
 modes; PA6 and PA7 accept digital and analog input but no PWM; PA0 is digital
-only; PA1 accepts digital and PWM. Non-zero masks are authoritative for their
-slots. Firmware that leaves bytes `23`–`29` zero (pre-extension frames,
+only; PA1 accepts digital and PWM. Non-zero masks are authoritative for all six
+slots regardless of `expansion_pin_count`; a conforming module writes `0x00`
+above its own count, hosts keep the advertised masks, and any scheme byte other
+than `1` is normalized to `1`. Firmware that leaves bytes `23`–`29` zero (pre-extension frames,
 including v19.9.50) uses the six-pin masks when `expansion_pin_count` is 6 and
 reports every slot absent for any other count. With no valid capability frame,
 hosts use scheme `1` and mask `1F` for every slot: every pin ID accepts modes

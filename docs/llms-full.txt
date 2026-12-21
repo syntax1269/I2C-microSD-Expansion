@@ -80,7 +80,7 @@ Logical pin IDs are fixed: `PA0 = 0`, `PA1 = 1`, `PA6 = 2`, `PA7 = 3`, `PA4 = 4`
 
 `CAPABILITIES` byte 23 `pin_name_scheme` is always `1`; the six wire slots in `PIN_MODE_READ` order are PA5, PA6, PA7, PA0, PA1, PA4. A host normalizes any other value to scheme `1` and the same six names.
 
-Each `pin_valid_modes[i]` byte (CAPABILITIES bytes 24–29) is a valid-mode bitmask: bit 0 = digital output, bit 1 = PWM, bit 2 = digital input, bit 3 = input pull-up, bit 4 = analog input; bits 5–7 reserved (read 0); `0x00` = absent. Slots at or above `expansion_pin_count` are absent.
+Each `pin_valid_modes[i]` byte (CAPABILITIES bytes 24–29) is a valid-mode bitmask: bit 0 = digital output, bit 1 = PWM, bit 2 = digital input, bit 3 = input pull-up, bit 4 = analog input; bits 5–7 reserved (read 0); `0x00` = absent. A conforming module reports `0x00` for slots at or above its `expansion_pin_count`; when any advertised mask is non-zero, the host keeps all six advertised masks regardless of the count.
 
 | Mask | Valid modes |
 |---|---|
@@ -106,7 +106,7 @@ Summary rules:
 - **PWM** (mode 1) is valid on PA5, PA1 and PA4 only. PA6, PA7 and PA0 have no PWM.
 - **ADC read commands:** `ADC_READ_PA5` (`0x18`) and `ADC_READ_PA4` (`0x34`) only. `ADC_READ_PA7` (`0x19`) always returns `0xFF`. PA6/PA7 accept analog-input mode but have no ADC read command in this protocol. `adc_pin(pin)` / `adcPin(pin)` refuses pins other than PA5 and PA4; error sentinel is `0xFFFF`.
 - **WS2812B / bit-bang data pin:** `BITBANG_SET_MODE` accepts only IDs `5`, `2`, `3` (PA5, PA6, PA7). The pin must already be a digital output (`SET_MODE` mode `0`); `BITBANG_SET_MODE` selects the data pin but does not set direction.
-- **Fallback for older frames:** if all six `pin_valid_modes[]` bytes are zero, `expansion_pin_count == 6` gives scheme `1` with masks `1F 1D 1D 0D 0F 1F`; any other count gives scheme `1` with all six masks `00` (every slot absent). A frame with any non-zero mask is authoritative for those slots; slots at or above `expansion_pin_count` remain absent.
+- **Fallback for older frames:** if all six `pin_valid_modes[]` bytes are zero, `expansion_pin_count == 6` gives scheme `1` with masks `1F 1D 1D 0D 0F 1F`; any other count gives scheme `1` with all six masks `00` (every slot absent). A frame with any non-zero mask is authoritative for all six slots regardless of `expansion_pin_count`: the fallback is not used and every advertised mask is kept. A conforming module reports `0x00` for slots above its own count; the host does not re-zero them. The host always stores `pin_name_scheme = 1` and normalizes any other byte to `1`.
 - **PIN_STATE_READ (`0x1C`)** returns a level bitmask: PA5 = bit 0, ID 2 = bit 1, ID 3 = bit 2, PA4 = bit 3, PA0 = bit 4, PA1 = bit 5.
 - **Persistence:** pin modes apply in RAM immediately; `SAVEEEPROM` (`0x1A`) / `savePINMode()` / `save_pin_mode()` / `save_config()` / `microsdexp_save_pin_modes()` is the only way to persist modes and address to EEPROM. Call it once when configuration is final.
 

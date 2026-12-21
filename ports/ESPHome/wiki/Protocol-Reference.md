@@ -572,8 +572,10 @@ Each `pin_valid_modes[i]` byte is a bitmask of the modes that pin accepts in
 | 4 | `4` = analog input |
 
 Bits 5–7 are reserved and read `0`; hosts ignore them. A mask of `0x00` means
-the slot is absent or has no advertised mode. Slots at or above
-`expansion_pin_count` are absent and report `0x00`. A host can therefore check
+the slot is absent or has no advertised mode. A conforming module reports
+`0x00` for slots at or above its own `expansion_pin_count`; when a frame
+advertises a non-zero mask in any slot, the host keeps every advertised mask
+and does not re-zero slots above the count. A host can therefore check
 whether a pin exists and whether a mode is valid before it sends traffic:
 `(pin_valid_modes[slot] & (1 << mode)) != 0`.
 
