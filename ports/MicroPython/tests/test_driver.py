@@ -839,6 +839,78 @@ def test_async_read_now_primes_lazily():
     assert sd.read_now(4) == b"0123"
 
 
+def test_sync_refuses_while_async_pending():
+    """sync() refuses locally while an async op is pending and keeps it."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=5)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/PENDING.TXT", op)
+    assert sd.poll_op(op) == ASYNC_BUSY
+    before = (len(bus.writes), len(bus.reads))
+    assert sd.sync() is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert (len(bus.writes), len(bus.reads)) == before
+    assert sd._async_pending
+    bus.status_seq = [_status_frame(op_done=6, state=ST_COMPLETE)]
+    assert sd.poll_op(op) == ASYNC_OK
+    assert sd.file_open
+
+
+def test_metadata_queries_refused_during_write_session():
+    """Metadata queries refuse locally while a writable stream is open."""
+    bus = _VfsBus()
+    sd = I2CmicroSD(bus)
+    assert sd.open_write("/X.TXT")
+    assert sd.write(b"ABCD") == 4
+    before = len(bus.writes)
+    assert sd.exists_checked("/X.TXT") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size_checked("/X.TXT") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size64_checked("/X.TXT") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.is_directory_checked("/X.TXT") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert len(bus.writes) == before
+    assert sd.sync() is True
+    assert sd.write(b"EF") == 2
+    assert sd.close() is True
+    assert sd.exists_checked("/X.TXT") == (True, True)
+    assert sd.file_size64_checked("/X.TXT") == (True, 6)
+    assert sd.open_read("/X.TXT") is True
+    assert sd.read(6) == b"ABCDEF"
+    assert sd.close() is True
+
+
+def test_metadata_queries_allowed_on_read_and_after_failed_query():
+    bus = _VfsBus(files={"/READ.TXT": b"READ"})
+    sd = I2CmicroSD(bus)
+    assert sd.open_read("/READ.TXT") is True
+    assert sd.exists_checked("/READ.TXT") == (True, True)
+    assert sd.file_size_checked("/READ.TXT") == (True, 4)
+    assert sd.is_directory_checked("/READ.TXT") == (True, False)
+    assert sd.file_size64_checked("/READ.TXT") == (True, 4)
+    assert sd.read(2) == b"RE"
+    bus.nack_cmds = [CMD_FILE_SIZE]
+    assert sd.file_size_checked("/READ.TXT") == (False, 0)
+    assert sd.last_error != MicroSDExpError.OK
+    assert sd.read(2) == b"AD"  # failed query did not disturb the read cursor
+    assert sd.close() is True
+
+
+def test_zero_write_sync_preserves_failed_seek_error():
+    bus = _VfsBus(files={"/ZS.TXT": b"x"})
+    sd = I2CmicroSD(bus)
+    assert sd.open_write("/ZS.TXT") is True
+    assert sd.seek(2) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    before = len(bus.writes)
+    assert sd.sync() is True
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert len(bus.writes) == before
+    assert sd.close() is True
+
+
 def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
     caps = build_frame(
@@ -869,6 +941,7 @@ def test_pending_async_refuses_legacy_queries():
         lambda: sd.seek(0),
         lambda: sd.format(0),
         lambda: sd.set_block_mode(0),
+        lambda: sd.sync(),
         lambda: sd.close(),
     ):
         assert call() is False

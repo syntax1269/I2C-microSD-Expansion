@@ -89,7 +89,11 @@ Main class
 
    .. method:: sync()
 
-      Wait until every accepted byte is committed to the card.
+      Wait until every accepted byte is committed to the card without closing.
+      With a writable streaming handle and zero bytes written in this session,
+      returns ``True`` without polling and keeps a latched error. While an async
+      operation is pending, returns ``False`` with ``INVALID`` and sends no
+      transaction.
 
    .. method:: close()
 
@@ -144,7 +148,11 @@ Main class
    .. method:: exists_checked(path) / file_size_checked(path) / is_directory_checked(path)
 
       Return ``(ok, value)`` so a failed transaction is distinguishable from a
-      negative answer.
+      negative answer. In revision 2 these metadata queries, and
+      ``file_size64_checked()``, refuse locally with ``INVALID`` and no I²C
+      traffic while a writable streaming handle is open so they cannot replace
+      the commit counter in ``STATUS.result``. Read-only and append handles may
+      query; queries leave the file cursor and read stream intact.
 
    .. method:: exists(path) / file_size(path) / is_directory(path)
 

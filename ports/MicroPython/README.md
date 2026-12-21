@@ -39,10 +39,16 @@ use the same protocol.
   and 5 V bus logic.
 - **One file open per module, by design.** `sync()` and `close()` are a
   committed-data barrier: they return after the module reports the bytes
-  written, so a clean restart sees them. That is not a power-failure
-  transaction guarantee — the card can still be finishing internal flash work,
-  and a cut during a directory/FAT metadata update can damage the filesystem and
-  may require filesystem repair or a reformat.
+  written, so a clean restart sees them. `sync()` waits without closing; with a
+  writable streaming handle and zero bytes written in the session it returns
+  `True` without polling and keeps a latched error, and while an async
+  operation is pending it refuses with `INVALID`. In revision 2, metadata
+  queries (`exists`, `is_directory`, `file_size`, `file_size64`) refuse locally
+  with `INVALID` while a writable streaming handle is open so they cannot
+  replace the commit counter; read-only and append handles may query. That is
+  not a power-failure transaction guarantee — the card can still be finishing
+  internal flash work, and a cut during a directory/FAT metadata update can
+  damage the filesystem and may require filesystem repair or a reformat.
   Use the staged, checksummed pattern in `examples/ex6_config_save_load.py` for
   settings that must survive an unclean cut.
 - **No heap, no `String`, no dependencies.** Just MicroPython's `machine` and

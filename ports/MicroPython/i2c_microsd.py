@@ -1201,6 +1201,19 @@ class I2CmicroSD:
         return bytes(out)
 
     def sync(self):
+        """Wait for committed bytes without closing.
+
+        Returns ``True`` when committed. With a writable streaming handle and
+        zero bytes written in this session, a latched error is kept and
+        ``True`` is returned without polling. While an async operation is
+        pending, returns ``False`` with ``INVALID`` and sends no transaction.
+        """
+        if self._reject_pending_async():
+            return False
+        if (self._file_open and not self._append_mode and not self._read_only
+                and not self._read_started and self._written == 0
+                and self.last_error != MicroSDExpError.OK):
+            return True
         target = self._base_written + self._written
         deadline = time.ticks_ms() + self.scale_timeout(COMMIT_TIMEOUT_MS)
         while time.ticks_diff(deadline, time.ticks_ms()) > 0:
@@ -1618,8 +1631,18 @@ class I2CmicroSD:
             return False
         return self._legacy_op(CMD_REMOVE_FILE, path)[0] == 0
 
+    def _reject_metadata_query_during_write(self):
+        """Refuse metadata queries while a writable stream owns the latch."""
+        if (self._file_open and not self._append_mode
+                and not self._read_only and not self._read_started):
+            self.last_error = MicroSDExpError.INVALID
+            return True
+        return False
+
     def exists_checked(self, path):
         """Return (ok, exists). ok is False on I2C/card/path error."""
+        if self._reject_metadata_query_during_write():
+            return (False, False)
         if self._reject_raw_mode():
             return (False, False)
         if not self.valid_path(path):
@@ -1633,6 +1656,8 @@ class I2CmicroSD:
 
     def file_size_checked(self, path):
         """Return (ok, size_bytes); ok distinguishes 0 bytes from an error."""
+        if self._reject_metadata_query_during_write():
+            return (False, 0)
         if self._reject_raw_mode():
             return (False, 0)
         if not self.valid_path(path):
@@ -1652,6 +1677,8 @@ class I2CmicroSD:
         distinguishes that from a bus or protocol error. The file does not
         need to be open.
         """
+        if self._reject_metadata_query_during_write():
+            return (False, 0)
         if self._reject_raw_mode():
             return (False, 0)
         if self._reject_pending_async():
@@ -1685,6 +1712,8 @@ class I2CmicroSD:
 
     def is_directory_checked(self, path):
         """Return (ok, is_directory). ok is False on error."""
+        if self._reject_metadata_query_during_write():
+            return (False, False)
         if self._reject_raw_mode():
             return (False, False)
         if not self.valid_path(path):
