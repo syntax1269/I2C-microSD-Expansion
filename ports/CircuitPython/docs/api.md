@@ -50,7 +50,7 @@ only to override hosts whose bus cannot report its frequency.
 | `write(data)` / `read(n)` | Stream bytes (also on the module for compatibility) |
 | `seek(offset, origin=0)` | Set the cursor (origin `0` = start only); read handles may seek past EOF |
 | `tell()` / `position()` | Query the module cursor / cached cursor (refreshed after 5 s idle) |
-| `sync()` | Wait until written bytes are committed |
+| `sync()` | Wait until written bytes are committed without closing; with zero bytes written and a latched error it returns `True` without polling and keeps the error |
 | `close()` | Flush + close + wait for commit |
 
 ### Directories
@@ -60,6 +60,14 @@ only to override hosts whose bus cannot report its frequency.
 `file_size64_checked(path)` → `(ok, size)` and `file_size64(path)` → size use
 `FILE_SIZE64` (`0x3F`) for 64-bit sizes; `file_size()` (`0x05`) is the
 deprecated 32-bit query.
+
+While a writable streaming handle is open (`open_write` or `open_read_write`,
+before any read takes over the handle), `exists`, `is_directory`, `file_size`
+and `file_size64` refuse locally with `INVALID` and no I²C traffic so they
+cannot replace the commit counter in `STATUS.result`. Read-only and append
+handles may query; queries leave the file cursor and read stream intact.
+While an async operation is pending, `sync()` returns `False` with `INVALID`
+and sends no transaction. `close()` always performs the close barrier.
 
 ### One-shot file helpers
 

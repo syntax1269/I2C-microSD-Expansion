@@ -720,9 +720,9 @@ def test_single_handle_guardrails():
     assert not b.rmdir("DIR")
     assert not b.remove("B.TXT")
     assert b.last_error == MicroSDExpError.INVALID
-    # Read-only queries are still allowed.
-    ok, present = b.exists_checked("B.TXT")
-    assert ok and present
+    # Metadata queries are refused locally while a writable stream is open.
+    assert not b.exists("B.TXT")
+    assert b.last_error == MicroSDExpError.INVALID
 
     # Switching to a read auto-closes A cleanly; A's bytes survive.
     r = b.open("B.TXT", "r")
@@ -731,6 +731,8 @@ def test_single_handle_guardrails():
     chk = b.open("A.TXT", "r")
     assert chk.read(16) == b"PAYLOAD"
     chk.close()
+    ok, present = b.exists_checked("B.TXT")
+    assert ok and present
 
     print("test_single_handle_guardrails PASS")
 
@@ -1805,7 +1807,8 @@ def test_seek_tell_open_read_write():
     assert b.seek(3)
     assert b.close()
     assert b.open_read_write("POS.BIN")
-    assert b.file_size64("POS.BIN") == 10
+    assert b.file_size64("POS.BIN") == 0
+    assert b.last_error == MicroSDExpError.INVALID
     assert b.position() == 3
     assert b.seek(6)
     assert b.write(b"ABC") == 3
@@ -1906,8 +1909,10 @@ def test_file_size64_and_capability_gate():
     assert d.open_read_write("NEW64.BIN")
     assert d.tell() == 0
     assert d.seek(0)
-    assert d.file_size64_checked("NEW64.BIN") == (True, 0)
+    assert d.file_size64_checked("NEW64.BIN") == (False, 0)
+    assert d.last_error == MicroSDExpError.INVALID
     assert d.close()
+    assert d.file_size64_checked("NEW64.BIN") == (True, 0)
     print("test_file_size64_and_capability_gate PASS")
 
 
@@ -2000,6 +2005,65 @@ def test_capability_missing_frame_baseline():
     print("test_capability_missing_frame_baseline PASS")
 
 
+def test_metadata_queries_refused_during_write_session():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_write("/X.TXT")
+    assert b.write(b"ABCD") == 4
+    before = dev.transactions
+    assert b.exists("/X.TXT") is False
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size("/X.TXT") == 0
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size64("/X.TXT") == 0
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.is_directory("/X.TXT") is False
+    assert b.last_error == MicroSDExpError.INVALID
+    assert dev.transactions == before
+    assert b.sync() is True
+    assert b.write(b"EF") == 2
+    assert b.close() is True
+    assert b.open_read("/X.TXT") is True
+    assert b.file_size64("/X.TXT") == 6
+    assert b.read(6) == b"ABCDEF"
+    print("test_metadata_queries_refused_during_write_session PASS")
+
+
+def test_metadata_queries_allowed_on_read_and_after_failed_query():
+    dev = MockI2CDevice()
+    dev._seed_file("READ.TXT", b"READ")
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_read("READ.TXT") is True
+    assert b.exists("READ.TXT") is True
+    assert b.file_size("READ.TXT") == 4
+    assert b.is_directory("READ.TXT") is False
+    assert b.file_size64("READ.TXT") == 4
+    assert b.read(2) == b"RE"
+    dev.nack_cmds.append(protocol.MICROSDEXP_CMD_FILE_SIZE)
+    assert b.file_size_checked("READ.TXT") == (False, 0)
+    assert b.last_error != MicroSDExpError.OK
+    assert b.read(2) == b"AD"  # failed query did not disturb the read cursor
+    assert b.close() is True
+    print("test_metadata_queries_allowed_on_read_and_after_failed_query PASS")
+
+
+def test_zero_write_sync_preserves_failed_seek_error():
+    dev = MockI2CDevice()
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_write("ZS.TXT") is True
+    assert b.seek(2) is False
+    assert b.last_error == MicroSDExpError.INVALID
+    before = dev.transactions
+    assert b.sync() is True
+    assert b.last_error == MicroSDExpError.INVALID
+    assert dev.transactions == before
+    assert b.close() is True
+    print("test_zero_write_sync_preserves_failed_seek_error PASS")
+
+
 def test_sync_preserves_card_error():
     dev = MockI2CDevice()
     b = I2CmicroSD(dev, scl_hz=400000)
@@ -2071,6 +2135,7 @@ def test_pending_async_refuses_legacy_queries():
         lambda: b.seek(0),
         lambda: b.format(0),
         lambda: b.set_block_mode(0),
+        lambda: b.sync(),
         lambda: b.close(),
     ):
         assert call() is False
@@ -2079,8 +2144,10 @@ def test_pending_async_refuses_legacy_queries():
     assert b._async_pending
     dev.release_held()
     assert b.poll_op(op) == 0
-    assert b.exists_checked("PRE.TXT") == (True, True)
+    assert b.exists_checked("PRE.TXT") == (False, False)
+    assert b.last_error == MicroSDExpError.INVALID
     assert b.close()
+    assert b.exists_checked("PRE.TXT") == (True, True)
     print("test_pending_async_refuses_legacy_queries PASS")
 
 
@@ -2308,6 +2375,9 @@ if __name__ == "__main__":
     test_pending_async_refuses_legacy_queries()
     test_capability_missing_frame_baseline()
     test_sync_preserves_card_error()
+    test_metadata_queries_refused_during_write_session()
+    test_metadata_queries_allowed_on_read_and_after_failed_query()
+    test_zero_write_sync_preserves_failed_seek_error()
     test_wait_helpers_ignore_reboot()
     test_scenario_status_failed_short()
     test_scenario_nack_during_write()
