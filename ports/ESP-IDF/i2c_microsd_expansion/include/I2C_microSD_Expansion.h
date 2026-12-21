@@ -435,6 +435,12 @@ class I2CmicroSD {
   // True when the cached capability frame does not report raw block mode.
   // Sets MICROSDEXP_WRONG_MODE and returns false otherwise; no bus traffic.
   bool fileModeAllowed();
+  // True while a writable streaming handle owns STATUS.result as the commit
+  // counter; metadata queries then refuse locally with MICROSDEXP_INVALID.
+  bool metadataQueryBlocked() const {
+    return _fileOpen && !_appendMode && !_readOnly &&
+           !(_readStarted && _written == 0);
+  }
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
   uint8_t  _addr;
