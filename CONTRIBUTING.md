@@ -107,6 +107,11 @@ declaration for the changed port in one commit and refreshes the compatibility
 and changelog records. Published versions and tags are immutable: never reuse or
 move a published version.
 
+Land the implementation and its tests first in their own commit. Bump
+`ports.json`, package metadata, docs version tables and the changelog in a
+separate later commit. Never commit a version bump and changelog entry before
+the fix they describe: pushing a bump can publish automatically.
+
 Changelogs are owned per port in `ports/<Port>/CHANGELOG.md`; there is no root
 changelog. Update the
 [compatibility matrix](docs/compatibility.md) and feature table when a port's
