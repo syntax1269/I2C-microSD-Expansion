@@ -298,7 +298,10 @@ int I2CmicroSD::waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs, bool s
   for (uint16_t poll = 0; poll < I2CMICROSD_TINY_OP_POLLS; poll++) {
     StatusFrame st;
     if (!readStatus(st)) continue;  // bus-paced retry, no sleep
-    if (st.opDone != doneBefore) {
+    if (st.opDone != doneBefore &&
+        (st.state == MICROSDEXP_ST_TX_READY ||
+         st.state == MICROSDEXP_ST_COMPLETE ||
+         st.state == MICROSDEXP_ST_ERROR)) {
       _lastError = MICROSDEXP_OK;
       return (int)st.error;  // 0 = COMPLETE
     }
@@ -657,7 +660,11 @@ bool I2CmicroSD::sync() {
   if (_appendMode) return true;    // append committed per chunk
   if (_readStarted) return true;   // reads need no commit wait
   bool ok = waitForCommitted(_baseWritten + _written, I2CMICROSD_COMMIT_TIMEOUT_MS);
-  _lastError = ok ? MICROSDEXP_OK : MICROSDEXP_TIMEOUT;
+  if (ok) {
+    _lastError = MICROSDEXP_OK;
+  } else if (_lastError == MICROSDEXP_OK) {
+    _lastError = MICROSDEXP_TIMEOUT;
+  }
   return ok;
 }
 
