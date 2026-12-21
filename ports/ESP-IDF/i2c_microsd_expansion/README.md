@@ -468,7 +468,7 @@ package, and `scripts/validate_versions.py` keeps the two identical.
 
 Declared minimum: ESP-IDF 5.2, the first release with the `driver/i2c_master.h`
 API used here. Tested version: ESP-IDF 5.4.5. Host-side error-path tests
-(`tests/host/test_transaction_errors.cpp`, 8 tests) run with a host C++17
+(`tests/host/test_transaction_errors.cpp`, 10 tests) run with a host C++17
 compiler against stub headers; see [tests/host/README.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/tests/host/README.md)
 for the command and what they prove. They do not replace an ESP-IDF build or a
 bench run with a module.

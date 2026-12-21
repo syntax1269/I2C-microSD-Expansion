@@ -42,6 +42,10 @@ struct i2c_master_bus_impl {
   esp_err_t read_error;
   int caps_ready;
   uint8_t caps[32];
+  int status_state;
+  int status_error;
+  int status_done;
+  int status_result;
 };
 
 struct i2c_master_dev_impl {

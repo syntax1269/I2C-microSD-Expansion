@@ -28,8 +28,8 @@ result at another:
 | CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
-| ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 8 tests): transport error/timeout mapping, failed and malformed frame handling, recovery, two-instance independence, capability gates | `idf.py build` basic example | Manual bench |
-| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 8 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates | `west build` quickstart | Manual bench |
+| ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 10 tests): transport error/timeout mapping, failed and malformed frame handling, recovery, two-instance independence, capability gates | `idf.py build` basic example | Manual bench |
+| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 12 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates | `west build` quickstart | Manual bench |
 | ESPHome | None | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
 
 Minimum required suite for every change: the port's compile/build check must
@@ -106,8 +106,8 @@ passes.
 | CircuitPython | `ports/CircuitPython` | `cd ports/CircuitPython && python tests/test_local.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
-| ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (8 cases) for transport errors, frames, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
-| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (8 cases) for transport errors, frames, polling, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
+| ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (10 cases) for transport errors, frames, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
+| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (12 cases) for transport errors, frames, polling, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
 | ESPHome | `ports/ESPHome` | `cd ports/ESPHome && esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Schema/config validity and compile only; does not prove runtime storage behaviour. |
 
 ### Not covered by automated checks

@@ -590,7 +590,10 @@ int I2CmicroSD::waitForOpComplete(uint8_t doneBefore, uint32_t timeoutMs, bool s
       delayMs(_pollMs);
       continue;
     }
-    if (st.opDone != doneBefore) {
+    if (st.opDone != doneBefore &&
+        (st.state == MICROSDEXP_ST_TX_READY ||
+         st.state == MICROSDEXP_ST_COMPLETE ||
+         st.state == MICROSDEXP_ST_ERROR)) {
       _lastError = MICROSDEXP_OK;
       return (int)st.error;  // 0 = COMPLETE
     }
@@ -1860,7 +1863,11 @@ bool I2CmicroSD::sync() {
   // Wait until every pushed byte is committed (result >= base + written).
   uint32_t target = _baseWritten + _written;
   bool ok = waitForCommitted(target, I2CMICROSD_COMMIT_TIMEOUT_MS);
-  _lastError = ok ? MICROSDEXP_OK : MICROSDEXP_TIMEOUT;
+  if (ok) {
+    _lastError = MICROSDEXP_OK;
+  } else if (_lastError == MICROSDEXP_OK) {
+    _lastError = MICROSDEXP_TIMEOUT;
+  }
   return ok;
 }
 

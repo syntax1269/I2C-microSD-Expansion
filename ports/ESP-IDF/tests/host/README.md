@@ -16,7 +16,7 @@ g++ -std=c++17 -DI2CSD_HOST_TEST \
   -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host
 ```
 
-Expected output: `ESP-IDF host tests: 8 passed`.
+Expected output: `ESP-IDF host tests: 10 passed`.
 
 These tests do not build an ESP-IDF target, prove timing on a board, or replace
 a bench run with a module and card. Full target builds run in the release
