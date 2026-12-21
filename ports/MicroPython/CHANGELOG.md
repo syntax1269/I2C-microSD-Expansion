@@ -2,6 +2,13 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.21] - 2026-12-21
+
+### Fixed
+
+- Advertised non-zero pin masks are kept for all six slots regardless of
+  `expansion_pin_count`; the capability scheme is normalized to `1`.
+
 ## [1.0.20] - 2026-12-21
 
 ### Fixed

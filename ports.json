@@ -32,7 +32,7 @@
     "micropython": {
       "directory": "MicroPython",
       "repository": "syntax1269/I2C_microSD_Expansion_MicroPython",
-      "version": "1.0.20",
+      "version": "1.0.21",
       "language": "Python",
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v"

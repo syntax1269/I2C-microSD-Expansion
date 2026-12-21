@@ -101,7 +101,7 @@ documented baseline path.
 | Arduino | C++ | 0.1.73 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.29 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.31 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
-| MicroPython | Python | 1.0.20 | Python package |
+| MicroPython | Python | 1.0.21 | Python package |
 | ESP-IDF | C++ | 0.1.17 | ESP Component Registry |
 | Zephyr | C | 1.0.14 | Zephyr module |
 | ESPHome | C++ | 0.1.9 | ESPHome external component |
