@@ -20,6 +20,7 @@ normally do not need to add any.
 |---|---|
 | [`quickstart.yaml`](quickstart.yaml) | Find the module, read the card and the module state — the five-minute introduction |
 | [`data-logger/`](data-logger/) | Append a CSV row to the card on a schedule and keep a running error count |
+| [`queued-write/`](queued-write/) | Queue a write from a button and poll `operation_state()` without blocking the loop |
 | [`address-change/`](address-change/) | Move the module to another I²C address from ESPHome, and keep it there |
 | [`file-manager/`](file-manager/) | Write, append, read, check and delete a file from entities — a card form in the dashboard |
 | [`file-position/`](file-position/) | Seek, tell, resume-open, 64-bit size and the storage-mode check from a button |
@@ -39,10 +40,12 @@ These examples deliberately share a shape, so you can move between them:
 * **Built from this repository.** Each file points `external_components` at
   `../components` for a checkout, and names the GitHub source in a comment for a
   node that pulls the component from the repository.
-* **One short call per interval.** A file call can block the loop for up to
-  15 s (operation), 30 s (commit) or 300 s (format) during a fault. Prefer the
-  data-logger pattern: one short append per interval, after a
-  `module_present()` check.
+* **Prefer queued operations.** The blocking file helpers can hold the loop for
+  up to 15 s (operation), 30 s (commit) or 300 s (format) during a fault. Use
+  `submit_write_file()`, `submit_append_file()`, `submit_read_file()` or
+  `submit_format_card()` and poll `operation_state()`; `loop()` performs at
+  most one I²C transaction per call. The data-logger example keeps the short
+  blocking append for simplicity and checks `module_present()` first.
 * **Every call is checked.** The file calls return a `bool`; the examples log the
   reason from `last_error()` instead of ignoring it.
 * **Comments explain the why**, including the mistake each example avoids.

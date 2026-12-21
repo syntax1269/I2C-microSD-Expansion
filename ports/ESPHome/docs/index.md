@@ -144,6 +144,7 @@ walkthroughs:
 | `examples/quickstart.yaml` | Discovery, the card sensors and the module entities |
 | `examples/address-change/` | Move the module from `0x6E` to `0x6B` from ESPHome, with buttons and an entity that shows the live address |
 | `examples/data-logger/` | Append one CSV row per interval and publish the result of the last write |
+| `examples/queued-write/` | Queue a write from a button and poll `operation_state()` without blocking the loop |
 | `examples/file-manager/` | Write, append, read, check and delete a file from text entities and buttons |
 | `examples/expansion-pins/` | A PWM dimmer and a heartbeat output on the module's expansion pins |
 | `examples/card-maintenance/` | Card geometry, a guarded format and the module restart button |
@@ -173,14 +174,25 @@ after the move.
   the bytes written to the card. A power cut during card-internal work can still
   damage the filesystem and may require filesystem repair or a reformat, so keep
   one record per line and validate on read.
-* **Fixed budgets.** Operations wait up to 15 s, commits up to 30 s and a format
-  up to 300 s. The component does not read the bus clock. The module has its own
-  watchdog: a lock-up resets the module and releases SDA/SCL, so these are the
-  host's retry ceilings, not normal module states. The module's `reboot()` is a
-  watchdog reset; let it answer again before the next call.
-* **No allocation.** One 260-byte transaction buffer and a 112-byte banner.
-* **Polling only.** The bus is touched from `update()` or from a lambda you
-  call, never from an ISR.
+* **Queued, loop-safe operations.** `submit_write_file()`, `submit_append_file()`,
+  `submit_read_file()` and `submit_format_card()` copy at most 1024 bytes into a
+  fixed buffer and return immediately. `loop()` performs at most one I²C
+  transaction per call; `update()` only requests a refresh. One operation at a
+  time; a second submit returns `false` with `ERR_INVALID` and an oversize
+  payload returns `false` with `ERR_OVERFLOW`. Poll `operation_state()`
+  (`IDLE`, `RUNNING`, `DONE`, `ERROR`), `last_operation()` and
+  `operation_data()`. The remaining direct helpers are **blocking** and wait up
+  to 15 s (operation), 30 s (commit) or 300 s (format); avoid them in frequent
+  lambdas/loop. When no module answers, numeric sensors publish `NaN`, text
+  sensors `"unknown"` and `card_present` `false`.
+* **Fixed budgets.** The component does not read the bus clock. The module has
+  its own watchdog: a lock-up resets the module and releases SDA/SCL, so these
+  are the host's retry ceilings, not normal module states. The module's
+  `reboot()` is a watchdog reset; let it answer again before the next call.
+* **No allocation.** One 260-byte transaction buffer, a 112-byte banner and the
+  1024-byte queued job buffers are fixed members.
+* **Polling only.** The bus is touched from `loop()` or from a blocking lambda
+  you call, never from an ISR.
 * **Shared bus.** The module is one device on the ESPHome `i2c` component; other
   devices are unaffected, and a second module is a second hub entry.
 

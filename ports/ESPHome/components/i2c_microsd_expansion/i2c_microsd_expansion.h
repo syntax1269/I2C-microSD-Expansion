@@ -178,6 +178,19 @@ struct Capabilities {
   bool pin_supports_mode(uint8_t pin, uint8_t mode) const;
 };
 
+/// Bounded payload buffer for one queued operation.
+inline constexpr size_t kQueuedPayloadBytes = 1024;
+
+enum class OperationKind : uint8_t { NONE, WRITE_FILE, APPEND_FILE, READ_FILE, FORMAT_CARD };
+enum class OperationState : uint8_t { IDLE, RUNNING, DONE, ERROR };
+struct OperationResult {
+  OperationKind kind{OperationKind::NONE};
+  OperationState state{OperationState::IDLE};
+  uint8_t error{ERR_NONE};
+  size_t bytes{0};
+  bool overflow{false};
+};
+
 class I2CMicroSDExpansion;
 
 /// One action on the module, exposed as an ESPHome button.
@@ -201,8 +214,10 @@ class I2CMicroSDExpansionButton : public button::Button {
 /// frame and takes its path and block limits from it.
 class I2CMicroSDExpansion : public PollingComponent {
  public:
+  static constexpr size_t kQueuedPayloadBytes = 1024;
   void setup() override;
   void update() override;
+  void loop() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::BUS - 1.0f; }
 
@@ -236,7 +251,24 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool pin_supports_mode(uint8_t pin, uint8_t mode) const { return this->caps_.pin_supports_mode(pin, mode); }
   uint8_t last_error() const { return this->last_error_; }
 
-  // File API, safe to call from a lambda. Paths are NUL-terminated ASCII.
+  // Non-blocking queued operations. Each loop() call performs at most one I2C
+  // transaction. One operation at a time; a second submit is refused with
+  // ERR_INVALID. Payloads are copied into a fixed 1024-byte buffer.
+  bool submit_write_file(const char *path, const uint8_t *data, size_t len);
+  bool submit_append_file(const char *path, const uint8_t *data, size_t len);
+  bool submit_read_file(const char *path, size_t max_len);
+  bool submit_format_card(uint8_t mode);
+  bool operation_busy() const { return this->job_.state == OperationState::RUNNING; }
+  OperationState operation_state() const { return this->job_.state; }
+  const OperationResult &last_operation() const { return this->job_; }
+  const uint8_t *operation_data() const {
+    return this->job_.kind == OperationKind::READ_FILE ? this->job_read_ : this->job_data_;
+  }
+  size_t operation_data_size() const { return this->job_.bytes; }
+  void cancel_operation();
+
+  // BLOCKING file API, safe to call from a lambda. Paths are NUL-terminated
+  // ASCII. These helpers wait up to the operation/commit/format budget.
   bool write_file(const char *path, const uint8_t *data, size_t len);
   bool append_file(const char *path, const uint8_t *data, size_t len);
   bool read_file(const char *path, uint8_t *buffer, size_t capacity, size_t *read_len);
@@ -298,6 +330,19 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool write_raw_(const uint8_t *data, size_t len);
   /// Send a command that completes no operation, and accept only the ACK.
   bool send_ack_(const uint8_t *data, size_t len);
+  bool start_command_(const uint8_t *data, size_t len);
+  bool send_ack_nonblocking_(const uint8_t *data, size_t len);
+  void step_operation_();
+  void step_housekeeping_();
+  void fail_job_(uint8_t error);
+  void finish_job_();
+  void publish_unavailable_();
+  void mark_unavailable_();
+  bool metadata_query_blocked_() const {
+    return this->file_open_ && !this->read_only_ && !this->read_started_;
+  }
+  bool copy_job_path_(const char *path);
+  bool submit_job_(OperationKind kind, const char *path, const uint8_t *data, size_t len, uint32_t timeout_ms);
   bool read_raw_(uint8_t command, uint8_t *data, size_t len);
   bool wait_op_(uint8_t baseline, uint32_t timeout_ms);
   bool submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms);
@@ -336,6 +381,23 @@ class I2CMicroSDExpansion : public PollingComponent {
   /// module does not repeat the same paragraph on every poll.
   bool discovery_warned_{false};
   uint32_t last_clock_sync_{0};
+  bool refresh_pending_{false};
+  bool clock_sync_pending_{false};
+  uint8_t housekeeping_step_{0};
+
+  OperationResult job_;
+  uint32_t deadline_ms_{0};
+  uint8_t op_baseline_{0};
+  uint8_t job_step_{0};
+  size_t job_offset_{0};
+  size_t job_chunk_{0};
+  size_t job_data_len_{0};
+  uint32_t job_base_result_{0};
+  uint8_t job_param_{0};
+  size_t job_max_len_{0};
+  uint8_t job_path_[260]{};
+  uint8_t job_data_[kQueuedPayloadBytes]{};
+  uint8_t job_read_[kQueuedPayloadBytes]{};
 
   Capabilities caps_;
   char banner_[112]{};

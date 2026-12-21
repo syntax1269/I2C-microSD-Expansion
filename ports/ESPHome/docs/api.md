@@ -4,6 +4,12 @@ Every call below is a member of the hub, so from YAML it is
 `id(microsd).<call>(...)`. The component never allocates, so the buffers are
 yours.
 
+**BLOCKING — avoid in frequent lambdas/loop:** every file, handle, housekeeping,
+pin and information helper outside the queued API section waits on the bus and
+can hold the ESPHome loop for up to 15 s (operation), 30 s (commit) or 300 s
+(format). Prefer the queued non-blocking operations for work started from a
+lambda or `loop()`.
+
 ## Files
 
 | Call | Returns | Notes |
@@ -62,7 +68,48 @@ The cursor belongs to the module: it advances by bytes written and by read
 prefetch, so `tell()` can be ahead of the bytes already drained. `file_size()`
 remains the deprecated 32-bit query; `file_size64()` reads the full 64-bit size.
 
+## Queued non-blocking operations
+
+These calls copy their arguments into fixed buffers and return at once. The
+component performs at most one I²C transaction per `loop()` call; `update()`
+only requests a refresh and never calls storage. One operation runs at a time:
+a second submit while `operation_busy()` is true returns `false` with
+`last_error() == ERR_INVALID` (5) and leaves the running job unchanged.
+Payloads are capped at `kQueuedPayloadBytes` (1024 bytes); a larger write or
+read request is refused with `ERR_OVERFLOW` (6).
+
+| Call | Returns | Notes |
+|---|---|---|
+| `submit_write_file(path, data, len)` | `bool` | Queue create/truncate, write in blocks, commit and close |
+| `submit_append_file(path, data, len)` | `bool` | Queue chunked append-and-close operations |
+| `submit_read_file(path, max_len)` | `bool` | Queue open, bounded read into `operation_data()`, close; `max_len` ≤ 1024 |
+| `submit_format_card(mode)` | `bool` | **Destructive.** Queue format with the 300 s budget |
+| `operation_busy()` · `operation_state()` | `bool` · `OperationState` | `OperationState` is `IDLE`, `RUNNING`, `DONE` or `ERROR` |
+| `last_operation()` | `const OperationResult &` | `kind` (`NONE`, `WRITE_FILE`, `APPEND_FILE`, `READ_FILE`, `FORMAT_CARD`), `state`, `error`, `bytes`, `overflow` |
+| `operation_data()` · `operation_data_size()` | `const uint8_t *` · `size_t` | Captured read bytes (or the copied job payload) and byte count |
+| `cancel_operation()` | `void` | Drop the running job, reset to `IDLE` and release file state |
+
+The job copies at most 1024 bytes, so a longer write never partially queues.
+`operation_state()` becomes `DONE` when the module reports the committed bytes
+(or the read closes cleanly) and `ERROR` on a bus NACK, timeout, card error or
+format timeout. Protocol STATUS errors are passed through in `last_error()`
+(`ERR_QUEUE`, `ERR_OVERFLOW`, and so on); bus NACKs, operation/format timeouts
+and short commits map to `ERR_CARD` (3); invalid arguments and a busy job map
+to `ERR_INVALID` (5). The legacy blocking helpers below remain available for
+short occasional calls, with the blocking budgets stated at the top.
+
+When no module has answered, `update()` and the failure threshold publish
+`NaN` to every numeric sensor, `"unknown"` to every text sensor and `false` to
+`card_present`. The regular blocking helpers are labelled **BLOCKING — avoid
+in frequent lambdas/loop**; the queued API is the loop-safe path.
+
+The metadata queries `file_exists()`, `file_size()` and `file_size64()` refuse
+locally with `ERR_INVALID` and no bus traffic while a writable streaming handle
+is open, so they cannot disturb the commit counter. Read-only handles may query.
+
 ## Housekeeping
+
+All calls in this section are **BLOCKING — avoid in frequent lambdas/loop**.
 
 | Call | Returns | Notes |
 |---|---|---|

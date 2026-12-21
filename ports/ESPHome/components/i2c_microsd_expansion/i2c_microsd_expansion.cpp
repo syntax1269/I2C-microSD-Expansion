@@ -1,5 +1,6 @@
 #include "i2c_microsd_expansion.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -48,6 +49,28 @@ constexpr size_t kMaxPathBytes = 259;
 // and the command byte takes one of them.
 constexpr size_t kMaxBlockBytes = 127;
 constexpr uint8_t kPinModeCount = 5;
+
+enum JobStep : uint8_t {
+  JS_IDLE = 0,
+  JS_PRE_STATUS,
+  JS_OPEN_CMD,
+  JS_OPEN_WAIT,
+  JS_WRITE_SEND,
+  JS_WRITE_STATUS,
+  JS_WRITE_CLOSE_CMD,
+  JS_WRITE_CLOSE_WAIT,
+  JS_APPEND_SEND,
+  JS_APPEND_WAIT,
+  JS_READ_OPEN_CMD,
+  JS_READ_OPEN_WAIT,
+  JS_READ_PRIME,
+  JS_READ_STATUS,
+  JS_READ_DRAIN,
+  JS_READ_CLOSE_CMD,
+  JS_READ_CLOSE_WAIT,
+  JS_FORMAT_CMD,
+  JS_FORMAT_WAIT,
+};
 
 uint8_t pin_slot(uint8_t pin) {
   switch (pin) {
@@ -176,8 +199,9 @@ void I2CMicroSDExpansion::setup() {
   }
   if (!this->discover_()) {
     // Not fatal: a module can be connected or powered after boot, and a failed
-    // component is never polled again. update() keeps scanning instead.
+    // component is never polled again. loop() keeps scanning instead.
     ESP_LOGW(TAG, "No module answered yet; discovery continues on every update");
+    this->publish_unavailable_();
     return;
   }
   if (this->sync_time_) {
@@ -186,28 +210,45 @@ void I2CMicroSDExpansion::setup() {
 }
 
 void I2CMicroSDExpansion::update() {
-  if (!this->found_ && !this->discover_()) {
+  // Never touch the bus here: update() only schedules work for loop().
+  this->refresh_pending_ = true;
+  if (this->sync_time_ && this->time_ != nullptr &&
+      (!this->clock_synced_ || (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs)) {
+    this->clock_sync_pending_ = true;
+  }
+  if (this->failures_ > 0) {
+    this->failures_--;
+  }
+}
+
+void I2CMicroSDExpansion::loop() {
+  if (this->job_.state == OperationState::RUNNING) {
+    this->step_operation_();
     return;
   }
-  StatusFrame frame;
-  if (!this->read_status_(&frame)) {
-    if (++this->failures_ >= kFailureLimit) {
-      ESP_LOGW(TAG, "Module stopped answering; it will be discovered again");
-      this->found_ = false;
-      this->failures_ = 0;
-      if (this->card_present_ != nullptr) {
-        this->card_present_->publish_state(false);
-      }
+  if (!this->found_) {
+    if (!this->refresh_pending_) {
+      return;
+    }
+    this->refresh_pending_ = false;
+    if (this->discover_()) {
+      this->publish_banner_();
+      this->publish_features_();
+    } else {
+      this->publish_unavailable_();
     }
     return;
   }
-  this->failures_ = 0;
-
-  if (this->sync_time_ && this->time_ != nullptr &&
-      (!this->clock_synced_ || (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs)) {
-    this->sync_clock_from_time();
+  if (this->clock_sync_pending_) {
+    this->clock_sync_pending_ = false;
+    if (this->sync_time_ && this->time_ != nullptr) {
+      this->sync_clock_from_time();
+    }
+    return;
   }
-  this->publish_card_();
+  if (this->refresh_pending_) {
+    this->step_housekeeping_();
+  }
 }
 
 void I2CMicroSDExpansion::dump_config() {
@@ -502,6 +543,18 @@ bool I2CMicroSDExpansion::send_ack_(const uint8_t *data, size_t len) {
   return true;
 }
 
+bool I2CMicroSDExpansion::start_command_(const uint8_t *data, size_t len) {
+  if (!this->write_raw_(data, len)) {
+    this->last_error_ = ERR_CARD;
+    return false;
+  }
+  return true;
+}
+
+bool I2CMicroSDExpansion::send_ack_nonblocking_(const uint8_t *data, size_t len) {
+  return this->start_command_(data, len);
+}
+
 bool I2CMicroSDExpansion::submit_(const uint8_t *buffer, size_t len, uint32_t timeout_ms) {
   StatusFrame frame;
   // A failed pre-read must never fall back to zero: a recovered module would
@@ -681,6 +734,7 @@ bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size
 }
 
 bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
+  (void)path;
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -842,6 +896,10 @@ bool I2CMicroSDExpansion::remove_dir(const char *path) {
 }
 
 bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
+  if (this->metadata_query_blocked_()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -857,6 +915,10 @@ bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
 }
 
 bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
+  if (this->metadata_query_blocked_()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -867,6 +929,10 @@ bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
 }
 
 bool I2CMicroSDExpansion::file_size64(const char *path, uint64_t *size) {
+  if (this->metadata_query_blocked_()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -1471,6 +1537,634 @@ bool I2CMicroSDExpansion::volume_name(char *buffer, size_t capacity) {
   memcpy(buffer, frame, copy);
   buffer[copy] = '\0';
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Queued non-blocking operations
+// ---------------------------------------------------------------------------
+
+bool I2CMicroSDExpansion::copy_job_path_(const char *path) {
+  if (path == nullptr || path[0] == '\0') {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  const size_t len = strlen(path);
+  if (len > this->caps_.max_path || len >= sizeof(this->job_path_)) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  memcpy(this->job_path_, path, len);
+  this->job_path_[len] = 0;
+  return true;
+}
+
+bool I2CMicroSDExpansion::submit_job_(OperationKind kind, const char *path, const uint8_t *data, size_t len,
+                                      uint32_t timeout_ms) {
+  if (this->operation_busy()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->copy_job_path_(path) || !this->ready_()) {
+    return false;
+  }
+  if (len > kQueuedPayloadBytes) {
+    this->last_error_ = ERR_OVERFLOW;
+    return false;
+  }
+  if (len > 0 && data == nullptr) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (len > 0) {
+    memcpy(this->job_data_, data, len);
+  }
+  this->job_data_len_ = len;
+  this->job_.kind = kind;
+  this->job_.state = OperationState::RUNNING;
+  this->job_.error = ERR_NONE;
+  this->job_.bytes = 0;
+  this->job_.overflow = false;
+  this->job_offset_ = 0;
+  this->job_chunk_ = 0;
+  this->job_param_ = 0;
+  this->deadline_ms_ = millis() + timeout_ms;
+  this->job_step_ = JS_PRE_STATUS;
+  return true;
+}
+
+bool I2CMicroSDExpansion::submit_write_file(const char *path, const uint8_t *data, size_t len) {
+  return this->submit_job_(OperationKind::WRITE_FILE, path, data, len, kCommitTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::submit_append_file(const char *path, const uint8_t *data, size_t len) {
+  return this->submit_job_(OperationKind::APPEND_FILE, path, data, len, kCommitTimeoutMs);
+}
+
+bool I2CMicroSDExpansion::submit_read_file(const char *path, size_t max_len) {
+  if (this->operation_busy()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->copy_job_path_(path) || !this->ready_()) {
+    return false;
+  }
+  if (max_len > kQueuedPayloadBytes) {
+    this->last_error_ = ERR_OVERFLOW;
+    return false;
+  }
+  this->job_.kind = OperationKind::READ_FILE;
+  this->job_.state = OperationState::RUNNING;
+  this->job_.error = ERR_NONE;
+  this->job_.bytes = 0;
+  this->job_.overflow = false;
+  this->job_offset_ = 0;
+  this->job_chunk_ = 0;
+  this->job_max_len_ = max_len;
+  this->deadline_ms_ = millis() + kOpTimeoutMs;
+  this->job_step_ = JS_PRE_STATUS;
+  return true;
+}
+
+bool I2CMicroSDExpansion::submit_format_card(uint8_t mode) {
+  if (this->operation_busy()) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (mode > 2) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
+  if (!this->ready_()) {
+    return false;
+  }
+  this->job_.kind = OperationKind::FORMAT_CARD;
+  this->job_.state = OperationState::RUNNING;
+  this->job_.error = ERR_NONE;
+  this->job_.bytes = 0;
+  this->job_.overflow = false;
+  this->job_offset_ = 0;
+  this->job_chunk_ = 0;
+  this->job_param_ = mode;
+  this->deadline_ms_ = millis() + kFormatTimeoutMs;
+  this->job_step_ = JS_PRE_STATUS;
+  return true;
+}
+
+void I2CMicroSDExpansion::cancel_operation() {
+  if (this->job_.state != OperationState::RUNNING) {
+    return;
+  }
+  this->clear_file_state_();
+  this->job_.state = OperationState::IDLE;
+  this->job_.error = ERR_NONE;
+  this->job_.bytes = 0;
+  this->job_step_ = JS_IDLE;
+}
+
+void I2CMicroSDExpansion::fail_job_(uint8_t error) {
+  this->job_.state = OperationState::ERROR;
+  this->job_.error = error;
+  this->last_error_ = error;
+  this->job_step_ = JS_IDLE;
+  this->clear_file_state_();
+}
+
+void I2CMicroSDExpansion::finish_job_() {
+  this->job_.state = OperationState::DONE;
+  this->job_.error = ERR_NONE;
+  this->last_error_ = ERR_NONE;
+  this->job_step_ = JS_IDLE;
+}
+
+void I2CMicroSDExpansion::step_operation_() {
+  if (this->job_.state != OperationState::RUNNING) {
+    return;
+  }
+  if (static_cast<int32_t>(millis() - this->deadline_ms_) >= 0) {
+    this->fail_job_(ERR_CARD);
+    return;
+  }
+  StatusFrame frame;
+  switch (this->job_step_) {
+    case JS_PRE_STATUS:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->op_baseline_ = frame.op_done;
+      this->job_base_result_ = frame.result;
+      switch (this->job_.kind) {
+        case OperationKind::WRITE_FILE:
+          this->job_step_ = JS_OPEN_CMD;
+          break;
+        case OperationKind::APPEND_FILE:
+          this->job_offset_ = 0;
+          this->job_step_ = JS_APPEND_SEND;
+          break;
+        case OperationKind::READ_FILE:
+          this->job_step_ = JS_READ_OPEN_CMD;
+          break;
+        case OperationKind::FORMAT_CARD:
+          this->job_step_ = JS_FORMAT_CMD;
+          break;
+        default:
+          this->fail_job_(ERR_INVALID);
+          break;
+      }
+      return;
+
+    case JS_OPEN_CMD: {
+      size_t len = 0;
+      if (!this->path_frame_(CMD_OPEN_WRITE, reinterpret_cast<const char *>(this->job_path_), &len)) {
+        this->fail_job_(this->last_error_ != ERR_NONE ? this->last_error_ : static_cast<uint8_t>(ERR_INVALID));
+        return;
+      }
+      if (!this->start_command_(this->tx_, len)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_OPEN_WAIT;
+      return;
+    }
+
+    case JS_OPEN_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      this->op_baseline_ = frame.op_done;
+      this->file_open_ = true;
+      this->read_only_ = false;
+      this->read_started_ = false;
+      this->job_offset_ = 0;
+      this->job_.bytes = 0;
+      this->job_step_ = JS_WRITE_SEND;
+      return;
+
+    case JS_WRITE_SEND: {
+      if (this->job_offset_ >= this->job_data_len_) {
+        this->job_step_ = JS_WRITE_CLOSE_CMD;
+        return;
+      }
+      size_t chunk = this->caps_.max_rx_block;
+      if (chunk == 0 || chunk > kMaxBlockBytes) {
+        chunk = kMaxBlockBytes;
+      }
+      const size_t remaining = this->job_data_len_ - this->job_offset_;
+      if (chunk > remaining) {
+        chunk = remaining;
+      }
+      this->tx_[0] = CMD_WRITE;
+      memcpy(this->tx_ + 1, this->job_data_ + this->job_offset_, chunk);
+      if (!this->write_raw_(this->tx_, chunk + 1)) {
+        this->job_step_ = JS_WRITE_STATUS;
+        return;
+      }
+      this->job_offset_ += chunk;
+      return;
+    }
+
+    case JS_WRITE_STATUS:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      this->job_step_ = JS_WRITE_SEND;
+      return;
+
+    case JS_WRITE_CLOSE_CMD:
+      this->tx_[0] = CMD_CLOSE_FLUSH;
+      if (!this->start_command_(this->tx_, 1)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_WRITE_CLOSE_WAIT;
+      return;
+
+    case JS_WRITE_CLOSE_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      if (static_cast<uint32_t>(frame.result - this->job_base_result_) < this->job_data_len_) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->clear_file_state_();
+      this->job_.bytes = this->job_data_len_;
+      this->finish_job_();
+      return;
+
+    case JS_APPEND_SEND: {
+      if (this->job_offset_ >= this->job_data_len_) {
+        this->job_.bytes = this->job_data_len_;
+        this->finish_job_();
+        return;
+      }
+      size_t chunk = this->caps_.max_rx_block;
+      if (chunk == 0 || chunk > kMaxBlockBytes) {
+        chunk = kMaxBlockBytes;
+      }
+      const size_t remaining = this->job_data_len_ - this->job_offset_;
+      if (chunk > remaining) {
+        chunk = remaining;
+      }
+      this->tx_[0] = CMD_APPEND_FILE;
+      memcpy(this->tx_ + 1, this->job_data_ + this->job_offset_, chunk);
+      if (!this->start_command_(this->tx_, chunk + 1)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_chunk_ = chunk;
+      this->job_step_ = JS_APPEND_WAIT;
+      return;
+    }
+
+    case JS_APPEND_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      this->op_baseline_ = frame.op_done;
+      this->job_offset_ += this->job_chunk_;
+      this->job_.bytes = this->job_offset_;
+      if (this->job_offset_ >= this->job_data_len_) {
+        this->finish_job_();
+      } else {
+        this->job_step_ = JS_APPEND_SEND;
+      }
+      return;
+
+    case JS_READ_OPEN_CMD: {
+      size_t len = 0;
+      if (!this->path_frame_(CMD_OPEN_READ, reinterpret_cast<const char *>(this->job_path_), &len)) {
+        this->fail_job_(this->last_error_ != ERR_NONE ? this->last_error_ : static_cast<uint8_t>(ERR_INVALID));
+        return;
+      }
+      if (!this->start_command_(this->tx_, len)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_READ_OPEN_WAIT;
+      return;
+    }
+
+    case JS_READ_OPEN_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      this->op_baseline_ = frame.op_done;
+      this->file_open_ = true;
+      this->read_only_ = true;
+      this->read_started_ = false;
+      this->job_offset_ = 0;
+      this->job_.bytes = 0;
+      this->job_step_ = JS_READ_PRIME;
+      return;
+
+    case JS_READ_PRIME:
+      this->tx_[0] = CMD_READ;
+      if (!this->send_ack_nonblocking_(this->tx_, 1)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->read_started_ = true;
+      this->job_step_ = JS_READ_STATUS;
+      return;
+
+    case JS_READ_STATUS:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (this->job_offset_ >= this->job_max_len_) {
+        this->job_step_ = JS_READ_CLOSE_CMD;
+        return;
+      }
+      if (frame.tx_avail == 0) {
+        if (frame.state == ST_COMPLETE) {
+          this->job_step_ = JS_READ_CLOSE_CMD;
+        }
+        return;
+      }
+      {
+        size_t available = frame.tx_avail;
+        if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
+          available = this->caps_.max_tx_block;
+        }
+        if (available > this->job_max_len_ - this->job_offset_) {
+          available = this->job_max_len_ - this->job_offset_;
+        }
+        if (available > kQueuedPayloadBytes - this->job_offset_) {
+          available = kQueuedPayloadBytes - this->job_offset_;
+        }
+        if (available == 0) {
+          this->job_step_ = JS_READ_CLOSE_CMD;
+          return;
+        }
+        this->job_chunk_ = available;
+        this->job_step_ = JS_READ_DRAIN;
+      }
+      return;
+
+    case JS_READ_DRAIN:
+      if (!this->read_raw_(CMD_READ, this->job_read_ + this->job_offset_, this->job_chunk_)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_offset_ += this->job_chunk_;
+      this->job_.bytes = this->job_offset_;
+      this->job_step_ = this->job_offset_ >= this->job_max_len_ ? JS_READ_CLOSE_CMD : JS_READ_STATUS;
+      return;
+
+    case JS_READ_CLOSE_CMD:
+      this->tx_[0] = CMD_CLOSE_FLUSH;
+      if (!this->start_command_(this->tx_, 1)) {
+        this->clear_file_state_();
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_READ_CLOSE_WAIT;
+      return;
+
+    case JS_READ_CLOSE_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->clear_file_state_();
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->clear_file_state_();
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      this->clear_file_state_();
+      this->job_.bytes = this->job_offset_;
+      this->finish_job_();
+      return;
+
+    case JS_FORMAT_CMD:
+      this->tx_[0] = CMD_FORMAT;
+      this->tx_[1] = this->job_param_;
+      if (!this->start_command_(this->tx_, 2)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_FORMAT_WAIT;
+      return;
+
+    case JS_FORMAT_WAIT:
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+        return;
+      }
+      this->finish_job_();
+      return;
+
+    default:
+      this->fail_job_(ERR_INVALID);
+      return;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Incremental housekeeping and unavailable state
+// ---------------------------------------------------------------------------
+
+void I2CMicroSDExpansion::publish_unavailable_() {
+  if (this->card_free_space_ != nullptr) {
+    this->card_free_space_->publish_state(NAN);
+  }
+  if (this->card_capacity_ != nullptr) {
+    this->card_capacity_->publish_state(NAN);
+  }
+  if (this->card_used_ != nullptr) {
+    this->card_used_->publish_state(NAN);
+  }
+  if (this->temperature_ != nullptr) {
+    this->temperature_->publish_state(NAN);
+  }
+  if (this->module_clock_ != nullptr) {
+    this->module_clock_->publish_state(NAN);
+  }
+  if (this->card_sck_ != nullptr) {
+    this->card_sck_->publish_state(NAN);
+  }
+  if (this->card_present_ != nullptr) {
+    this->card_present_->publish_state(false);
+  }
+  if (this->firmware_version_ != nullptr) {
+    this->firmware_version_->publish_state("unknown");
+  }
+  if (this->card_type_ != nullptr) {
+    this->card_type_->publish_state("unknown");
+  }
+  if (this->volume_name_ != nullptr) {
+    this->volume_name_->publish_state("unknown");
+  }
+  if (this->features_ != nullptr) {
+    this->features_->publish_state("unknown");
+  }
+}
+
+void I2CMicroSDExpansion::mark_unavailable_() {
+  if (this->job_.state == OperationState::RUNNING) {
+    this->fail_job_(ERR_CARD);
+  }
+  this->found_ = false;
+  this->failures_ = 0;
+  this->refresh_pending_ = false;
+  this->clock_sync_pending_ = false;
+  this->housekeeping_step_ = 0;
+  this->publish_unavailable_();
+}
+
+void I2CMicroSDExpansion::step_housekeeping_() {
+  switch (this->housekeeping_step_) {
+    case 0: {
+      StatusFrame frame;
+      if (!this->read_status_(&frame)) {
+        if (++this->failures_ >= kFailureLimit) {
+          ESP_LOGW(TAG, "Module stopped answering; it will be discovered again");
+          this->mark_unavailable_();
+        } else {
+          this->refresh_pending_ = false;
+          this->housekeeping_step_ = 0;
+        }
+        return;
+      }
+      this->failures_ = 0;
+      this->housekeeping_step_ = 1;
+      return;
+    }
+    case 1: {
+      bool present = false;
+      if (this->card_present(&present) && this->card_present_ != nullptr) {
+        this->card_present_->publish_state(present);
+      }
+      this->housekeeping_step_ = 2;
+      return;
+    }
+    case 2: {
+      CardInfo info;
+      if (this->card_info(&info)) {
+        if (this->card_type_ != nullptr) {
+          char text[32];
+          snprintf(text, sizeof(text), "%s, type %u", fat_type_name(info.fat_type), info.card_type);
+          this->card_type_->publish_state(text);
+        }
+        const uint32_t sector_bytes = 512;
+        if (this->card_capacity_ != nullptr && info.sector_count != 0) {
+          this->card_capacity_->publish_state(static_cast<float>(static_cast<double>(info.sector_count) * sector_bytes));
+        }
+        if (info.cluster_count != 0 && info.sector_count != 0) {
+          const uint32_t cluster_bytes = (info.sector_count / info.cluster_count) * sector_bytes;
+          if (this->card_free_space_ != nullptr) {
+            this->card_free_space_->publish_state(
+                static_cast<float>(static_cast<double>(info.free_clusters) * cluster_bytes));
+          }
+          if (this->card_used_ != nullptr && info.free_clusters <= info.cluster_count) {
+            const float used = 100.0f * static_cast<float>(info.cluster_count - info.free_clusters) /
+                               static_cast<float>(info.cluster_count);
+            this->card_used_->publish_state(used);
+          }
+        }
+        if (this->card_sck_ != nullptr && info.sck_hz != 0) {
+          this->card_sck_->publish_state(static_cast<float>(info.sck_hz));
+        }
+      }
+      this->housekeeping_step_ = 3;
+      return;
+    }
+    case 3: {
+      if (this->volume_name_ != nullptr) {
+        char label[16];
+        if (this->volume_name(label, sizeof(label))) {
+          this->volume_name_->publish_state(label);
+        }
+      }
+      this->housekeeping_step_ = 4;
+      return;
+    }
+    case 4: {
+      if (this->temperature_ != nullptr) {
+        uint16_t kelvin = 0;
+        if (this->read_temperature_k(&kelvin)) {
+          this->temperature_->publish_state(static_cast<float>(kelvin) - 273.15f);
+        }
+      }
+      this->housekeeping_step_ = 5;
+      return;
+    }
+    case 5:
+    default: {
+      if (this->module_clock_ != nullptr) {
+        uint32_t hz = 0;
+        if (this->module_clock_hz(&hz)) {
+          this->module_clock_->publish_state(static_cast<float>(hz));
+        }
+      }
+      this->housekeeping_step_ = 0;
+      this->refresh_pending_ = false;
+      return;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

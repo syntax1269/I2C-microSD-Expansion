@@ -1,0 +1,62 @@
+# Config-validation fixture: queued non-blocking write and operation state poll.
+esphome:
+  name: microsd-queued-test
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+
+i2c_microsd_expansion:
+  id: microsd
+  update_interval: 30s
+
+button:
+  - platform: template
+    name: "Queued write"
+    on_press:
+      - lambda: |-
+          static const uint8_t payload[] = "test\n";
+          if (!id(microsd).submit_write_file("TEST.TXT", payload, sizeof(payload) - 1)) {
+            ESP_LOGW("queued_test", "submit refused, error %u",
+                     static_cast<unsigned>(id(microsd).last_error()));
+          }
+
+text_sensor:
+  - platform: template
+    name: "Operation state"
+    id: operation_state
+
+interval:
+  - interval: 500ms
+    then:
+      - lambda: |-
+          const char *name = "idle";
+          switch (id(microsd).operation_state()) {
+            case esphome::i2c_microsd_expansion::OperationState::RUNNING:
+              name = "running";
+              break;
+            case esphome::i2c_microsd_expansion::OperationState::DONE:
+              name = "done";
+              break;
+            case esphome::i2c_microsd_expansion::OperationState::ERROR:
+              name = "error";
+              break;
+            default:
+              break;
+          }
+          id(operation_state).publish_state(name);
