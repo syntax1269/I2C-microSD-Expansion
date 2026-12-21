@@ -761,6 +761,13 @@ class I2CmicroSD:
         # The cursor cache is kept: CLOSE and idle auto-close preserve the
         # module cursor. Operations that reset it update the cache explicitly.
 
+    def _reject_pending_async(self):
+        """Refuse a synchronous call while an async operation is pending."""
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return True
+        return False
+
     def _module_error(self, code):
         """Map a STATUS.error byte to the public MicroSDExpError code."""
         if code == ST_ERR_NO_FILE:
@@ -830,8 +837,7 @@ class I2CmicroSD:
         return self._wait_op(done_before) == 0
 
     def _open_via_cmd(self, cmd, path):
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         self._reset_file_state()
         payload = self._path_bytes(path)
@@ -872,8 +878,7 @@ class I2CmicroSD:
         return False
 
     def open_write(self, path):
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if self._reject_raw_mode():
             return False
@@ -885,8 +890,7 @@ class I2CmicroSD:
         Open completes without sending READ, so seek() may run before the
         first read. A NACKed prime releases the handle with NO_FILE.
         """
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if self._reject_raw_mode():
             return False
@@ -900,8 +904,7 @@ class I2CmicroSD:
         a different path starts at offset 0. The handle accepts both
         ``read()`` and ``write()``; the first ``read()`` primes the stream.
         """
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if self._reject_raw_mode():
             return False
@@ -918,8 +921,7 @@ class I2CmicroSD:
         handle cannot seek past EOF, while a read handle may (the next read
         returns b""). Call ``close()`` or drain the stream before seeking.
         """
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if self._reject_raw_mode():
             return False
@@ -1221,8 +1223,7 @@ class I2CmicroSD:
         Every exit path releases the whole file state, so a failed close can
         never leave a handle behind that looks open.
         """
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if not self._file_open:
             return True
@@ -1366,8 +1367,7 @@ class I2CmicroSD:
                 caps.features_b & CAP_FEAT_BLOCK_MODE_PERSIST):
             self.last_error = MicroSDExpError.UNSUPPORTED
             return False
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if caps.current_storage_mode == mode:
             self.last_error = MicroSDExpError.OK
@@ -1551,8 +1551,7 @@ class I2CmicroSD:
 
     def _legacy_op(self, cmd, path, want_result=False):
         """Legacy op: FILENAME write, cmd write, poll until opDone advances."""
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return (104, 0)   # local refusal: async operation pending
         payload = self._path_bytes(path)
         if payload is None:
@@ -1654,8 +1653,7 @@ class I2CmicroSD:
         """
         if self._reject_raw_mode():
             return (False, 0)
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return (False, 0)
         payload = self._path_bytes(path)
         if payload is None:
@@ -1704,8 +1702,7 @@ class I2CmicroSD:
         Returns a list of DirEntry (capped at max_entries)."""
         if self._reject_raw_mode():
             return []
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return []
         payload = self._path_bytes(path)
         if payload is None or max_entries == 0:
@@ -2024,8 +2021,7 @@ class I2CmicroSD:
         FAT) or 2 (force exFAT). Any other value, including a negative one, is
         refused with INVALID before any bus traffic.
         """
-        if self._async_pending:
-            self.last_error = MicroSDExpError.INVALID
+        if self._reject_pending_async():
             return False
         if self._reject_raw_mode():
             return False
