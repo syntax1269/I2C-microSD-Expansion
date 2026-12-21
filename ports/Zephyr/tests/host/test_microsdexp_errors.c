@@ -60,6 +60,10 @@ static void init_bus(struct device *b)
 {
   memset(b, 0, sizeof(*b));
   b->ready = true;
+  b->status_state = -1;
+  b->status_error = -1;
+  b->status_done = -1;
+  b->status_result = -1;
 }
 
 static void make_caps(struct device *b, uint32_t features_a,
@@ -156,11 +160,17 @@ static void fill_status(struct device *b, uint8_t *out, size_t len)
 {
   uint8_t s[12] = {0};
   s[0] = 2;
-  s[1] = MICROSDEXP_ST_COMPLETE;
-  s[2] = (uint8_t)b->op_done;
-  s[3] = 0;
+  s[1] = (uint8_t)(b->status_state >= 0 ? b->status_state
+                                        : MICROSDEXP_ST_COMPLETE);
+  s[2] = (uint8_t)(b->status_done >= 0 ? b->status_done : b->op_done);
+  s[3] = (uint8_t)(b->status_error >= 0 ? b->status_error : 0);
   s[4] = 128;
-  s[8] = (uint8_t)b->op_done;
+  uint32_t r = (uint32_t)(b->status_result >= 0 ? b->status_result
+                                                : b->op_done);
+  s[8] = (uint8_t)r;
+  s[9] = (uint8_t)(r >> 8);
+  s[10] = (uint8_t)(r >> 16);
+  s[11] = (uint8_t)(r >> 24);
   size_t n = len < sizeof(s) ? len : sizeof(s);
   memcpy(out, s, n);
 }
@@ -415,6 +425,47 @@ static void test_advertised_pin_masks_ignore_count_and_scheme_normalizes(void)
   assert(microsdexp_pin_valid_modes(&dev, MICROSDEXP_PIN_PA4) == 0x01);
 }
 
+static void test_sync_preserves_card_error(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_write(&dev, "/W.TXT"));
+  const uint8_t data[4] = {1, 2, 3, 4};
+  assert(microsdexp_write(&dev, data, sizeof(data)) == sizeof(data));
+  bus.status_state = MICROSDEXP_ST_ERROR;
+  bus.status_error = MICROSDEXP_ERR_CARD;
+  bus.status_result = 100;
+  assert(!microsdexp_sync(&dev));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_CARD_ERR);
+}
+
+static void test_wait_op_ignores_reboot(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  bus.status_done = 0;
+  bus.status_state = MICROSDEXP_ST_IDLE;
+  bus.status_error = 0;
+  assert(microsdexp_wait_for_op(&dev, 41, 5, false) == -1);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_TIMEOUT);
+  bus.status_done = 42;
+  bus.status_state = MICROSDEXP_ST_COMPLETE;
+  assert(microsdexp_wait_for_op(&dev, 41, 50, false) == 0);
+  bus.status_done = 43;
+  bus.status_state = MICROSDEXP_ST_TX_READY;
+  assert(microsdexp_wait_for_op(&dev, 42, 50, false) == 0);
+  bus.status_done = 44;
+  bus.status_state = MICROSDEXP_ST_ERROR;
+  bus.status_error = MICROSDEXP_ERR_CARD;
+  assert(microsdexp_wait_for_op(&dev, 43, 50, false) == MICROSDEXP_ERR_CARD);
+}
+
 int main(void)
 {
   test_init_fails_without_module();
@@ -427,6 +478,8 @@ int main(void)
   test_capability_gate_blocks_locally();
   test_sync_calls_refuse_while_async_pending();
   test_advertised_pin_masks_ignore_count_and_scheme_normalizes();
-  puts("Zephyr host tests: 10 passed");
+  test_sync_preserves_card_error();
+  test_wait_op_ignores_reboot();
+  puts("Zephyr host tests: 12 passed");
   return 0;
 }

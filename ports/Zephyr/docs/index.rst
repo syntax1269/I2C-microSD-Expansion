@@ -80,7 +80,7 @@ field; ``docs/conf.py`` and ``CHANGELOG.md`` mirror the ``ports.json`` number.
 
 The driver is C11 standard plain C with no C++ dependency and no writable global state:
 all state lives in the caller-owned ``struct microsdexp_dev``. Host-side error
-tests (``tests/host/test_microsdexp_errors.c``, 8 tests) compile the real
+tests (``tests/host/test_microsdexp_errors.c``, 12 tests) compile the real
 driver as C against stub Zephyr headers; see ``tests/host/README.md`` for the
 command and what they prove. They do not replace a ``west build`` or a bench
 run with a module.

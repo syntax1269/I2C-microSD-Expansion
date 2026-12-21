@@ -14,6 +14,10 @@ struct device {
   int read_err;
   int caps_ready;
   uint8_t caps[32];
+  int status_state;
+  int status_error;
+  int status_done;
+  int status_result;
 };
 
 static inline bool device_is_ready(const struct device *dev)

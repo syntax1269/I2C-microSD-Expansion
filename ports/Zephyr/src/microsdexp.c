@@ -373,7 +373,10 @@ static int wait_op_complete(struct microsdexp_dev *d, uint8_t done_before,
 			k_msleep(d->poll_ms);
 			continue;
 		}
-		if (st.op_done != done_before) {
+		if (st.op_done != done_before &&
+		    (st.state == MICROSDEXP_ST_TX_READY ||
+		     st.state == MICROSDEXP_ST_COMPLETE ||
+		     st.state == MICROSDEXP_ST_ERROR)) {
 			set_error(d, MICROSDEXP_OK);
 			return (int)st.error;
 		}
@@ -1241,7 +1244,11 @@ static bool m_sync(struct microsdexp_dev *d)
 	}
 	uint32_t target = d->base_written + d->written;
 	bool ok = wait_committed(d, target, MICROSDEXP_COMMIT_TIMEOUT_MS);
-	set_error(d, ok ? MICROSDEXP_OK : MICROSDEXP_TIMEOUT);
+	if (ok) {
+		set_error(d, MICROSDEXP_OK);
+	} else if (d->last_error == MICROSDEXP_OK) {
+		set_error(d, MICROSDEXP_TIMEOUT);
+	}
 	return ok;
 }
 

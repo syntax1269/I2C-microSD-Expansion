@@ -16,7 +16,7 @@ gcc -std=iso9899:2011 -Wall -Wextra \
   -o /tmp/zephyr_microsdexp_host && /tmp/zephyr_microsdexp_host
 ```
 
-Expected output: `Zephyr host tests: 10 passed`.
+Expected output: `Zephyr host tests: 12 passed`.
 
 These tests do not build a Zephyr target, prove timing on a board, or replace a
 bench run with a module and card. Target builds and supported boards are listed
