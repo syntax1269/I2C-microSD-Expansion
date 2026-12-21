@@ -833,6 +833,9 @@ class I2CmicroSD:
         return self._wait_op(done_before) == 0
 
     def _open_via_cmd(self, cmd, path):
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         self._reset_file_state()
         payload = self._path_bytes(path)
         if payload is None:
@@ -872,6 +875,9 @@ class I2CmicroSD:
         return False
 
     def open_write(self, path):
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if self._reject_raw_mode():
             return False
         return self._open_via_cmd(CMD_OPEN_WRITE, path)
@@ -882,6 +888,9 @@ class I2CmicroSD:
         Open completes without sending READ, so seek() may run before the
         first read. A NACKed prime releases the handle with NO_FILE.
         """
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if self._reject_raw_mode():
             return False
         return self._open_via_cmd(CMD_OPEN_READ, path)
@@ -894,6 +903,9 @@ class I2CmicroSD:
         a different path starts at offset 0. The handle accepts both
         ``read()`` and ``write()``; the first ``read()`` primes the stream.
         """
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if self._reject_raw_mode():
             return False
         if not self._feature_ready(CAP_FEAT_SEEK):
@@ -909,6 +921,9 @@ class I2CmicroSD:
         handle cannot seek past EOF, while a read handle may (the next read
         returns b""). Call ``close()`` or drain the stream before seeking.
         """
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if self._reject_raw_mode():
             return False
         if (not isinstance(offset, int) or isinstance(offset, bool)
@@ -1209,6 +1224,9 @@ class I2CmicroSD:
         Every exit path releases the whole file state, so a failed close can
         never leave a handle behind that looks open.
         """
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if not self._file_open:
             return True
         if self._append_mode:
@@ -2009,6 +2027,9 @@ class I2CmicroSD:
         FAT) or 2 (force exFAT). Any other value, including a negative one, is
         refused with INVALID before any bus traffic.
         """
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
         if self._reject_raw_mode():
             return False
         if (not isinstance(mode, int) or isinstance(mode, bool)

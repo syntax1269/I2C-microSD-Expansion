@@ -864,6 +864,30 @@ def test_pending_async_refuses_legacy_queries():
     assert not sd._async_pending and sd.file_open
 
 
+def test_pending_async_refuses_sync_file_ops():
+    """Pending async op refuses sync open/seek/format/close without traffic."""
+    bus = _FakeBus(status_seq=[_status_frame(op_done=5)])
+    sd = I2CmicroSD(bus)
+    op = AsyncOp()
+    assert sd.begin_open_write("/PENDING.TXT", op)
+    assert sd.poll_op(op) == ASYNC_BUSY
+    before = (len(bus.writes), len(bus.reads))
+    for call in (
+        lambda: sd.open_write("/X.TXT"),
+        lambda: sd.open_read("/X.TXT"),
+        lambda: sd.open_read_write("/X.TXT"),
+        lambda: sd.seek(0),
+        lambda: sd.format(0),
+        lambda: sd.close(),
+    ):
+        assert call() is False
+        assert sd.last_error == MicroSDExpError.INVALID
+    assert (len(bus.writes), len(bus.reads)) == before
+    assert sd._async_pending
+    bus.status_seq = [_status_frame(op_done=6, state=ST_COMPLETE)]
+    assert sd.poll_op(op) == ASYNC_OK
+
+
 def test_format_mode_is_validated():
     """Only 0, 1 and 2 reach the wire; a negative mode used to arrive as 0xFF."""
     bus = _FakeBus()
