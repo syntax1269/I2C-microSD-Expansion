@@ -840,8 +840,13 @@ def test_async_read_now_primes_lazily():
 
 def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
-    bus = _FakeBus(status_seq=[_status_frame(op_done=5)])
+    caps = build_frame(
+        features_a=i2c_microsd.CAP_FEAT_BLOCK_MODE,
+        features_b=i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST)
+    bus = _FakeBus(responses={CMD_CAPABILITIES: caps},
+                   status_seq=[_status_frame(op_done=5)])
     sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
     op = AsyncOp()
     assert sd.begin_open_write("/PENDING.TXT", op)
     assert sd.poll_op(op) == ASYNC_BUSY
@@ -862,6 +867,7 @@ def test_pending_async_refuses_legacy_queries():
         lambda: sd.open_read_write("/OTHER.TXT"),
         lambda: sd.seek(0),
         lambda: sd.format(0),
+        lambda: sd.set_block_mode(0),
         lambda: sd.close(),
     ):
         assert call() is False

@@ -2004,7 +2004,10 @@ def test_pending_async_refuses_legacy_queries():
     """While an async op is pending, legacy queries refuse locally."""
     dev = MockI2CDevice()
     dev._caps_frame = build_caps_frame(
-        6, 1, SIX_PIN_MASKS, features_a=protocol.MICROSDEXP_CAP_SEEK)
+        6, 1, SIX_PIN_MASKS,
+        features_a=(protocol.MICROSDEXP_CAP_SEEK
+                    | protocol.MICROSDEXP_CAP_BLOCK_MODE),
+        features_b=protocol.MICROSDEXP_CAPB_BLOCK_MODE_PERSIST)
     dev._seed_file("PRE.TXT", b"x")
     b = I2CmicroSD(dev, scl_hz=400000)
     assert b.begin()
@@ -2029,6 +2032,7 @@ def test_pending_async_refuses_legacy_queries():
         lambda: b.open_read_write("OTHER.TXT"),
         lambda: b.seek(0),
         lambda: b.format(0),
+        lambda: b.set_block_mode(0),
         lambda: b.close(),
     ):
         assert call() is False

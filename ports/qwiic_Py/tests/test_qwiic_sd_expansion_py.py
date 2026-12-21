@@ -1731,6 +1731,15 @@ class TestAsyncStateConsistency(unittest.TestCase):
         dev, bus = make_device()
         bus.microSDexp._files["PRE.TXT"] = bytearray(b"x")
         self.assertTrue(dev.begin())
+
+        class _Caps(object):
+            features_a = qwiic_sd_expansion_py.MICROSDEXP_CAP_BLOCK_MODE
+            features_b = qwiic_sd_expansion_py.MICROSDEXP_CAPB_BLOCK_MODE_PERSIST
+            current_storage_mode = 0
+            max_file_name = 255
+
+        dev._caps = _Caps()
+        dev._caps_ok = True
         bus.microSDexp.hold_ops = True
         op = AsyncOp()
         self.assertTrue(dev.begin_open_write("PENDING.TXT", op))
@@ -1753,6 +1762,7 @@ class TestAsyncStateConsistency(unittest.TestCase):
             lambda: dev.open_read_write("OTHER.TXT"),
             lambda: dev.seek(0),
             lambda: dev.format(0),
+            lambda: dev.set_block_mode(0),
             lambda: dev.close(),
         ):
             self.assertFalse(call())

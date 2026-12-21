@@ -23,9 +23,9 @@ scenarios:
   cleanly without enabling optional features.
 - ``reboot-pending``: reboot and abandoned async state clear pending work and
   invalidate cached capabilities.
-- ``pending-query-refusal``: while an async op is pending, legacy queries and
-  synchronous open, seek, format and close calls refuse locally and send no
-  transaction.
+- ``pending-query-refusal``: while an async op is pending, legacy queries,
+  synchronous open, seek, format and close calls, and ``set_block_mode()``
+  refuse locally and send no transaction.
 - ``mode-switch``: the storage-mode guard refuses file calls locally and a
   same-mode switch is a no-op that keeps the open handle.
 - ``multiple-addresses``: modules at other runtime addresses keep independent
