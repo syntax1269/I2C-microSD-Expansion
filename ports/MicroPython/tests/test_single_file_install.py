@@ -8,6 +8,7 @@ the version and public entry points. Run from ``ports/MicroPython``:
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,8 +22,9 @@ class SingleFileInstall(unittest.TestCase):
         source = os.path.join(port_dir, "i2c_microsd.py")
         with open(os.path.join(port_dir, "setup.py"), encoding="utf-8") as handle:
             setup_text = handle.read()
-        expected_version = "1.0.19"
-        self.assertIn('version="%s"' % expected_version, setup_text)
+        match = re.search(r'^\s*version="([^"]+)",\s*$', setup_text, re.MULTILINE)
+        self.assertIsNotNone(match, setup_text)
+        expected_version = match.group(1)
 
         with tempfile.TemporaryDirectory() as install_dir:
             shutil.copy2(source, os.path.join(install_dir, "i2c_microsd.py"))
