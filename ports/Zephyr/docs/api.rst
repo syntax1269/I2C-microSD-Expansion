@@ -18,9 +18,19 @@ Conventions
 * **File handle:** exactly one active file per device. The pointer returned by
   ``microsdexp_open_file()`` points inside the context and must not be freed.
 * **Durability:** an I²C ACK is not a commit. ``microsdexp_sync()`` waits for
-  the committed byte counter; ``microsdexp_close()`` syncs before issuing the
-  close command. Append mode commits each chunk independently; a call that
-  spans several chunks is not transactional and can leave a committed prefix.
+  the committed byte counter without closing; ``microsdexp_close()`` syncs
+  before issuing the close command. With a writable streaming handle and zero
+  bytes written in the session, ``microsdexp_sync()`` returns ``true`` without
+  polling and keeps a latched error. While an async operation is pending,
+  ``microsdexp_sync()`` refuses locally with ``MICROSDEXP_INVALID``. Append mode
+  commits each chunk independently; a call that spans several chunks is not
+  transactional and can leave a committed prefix.
+* **Metadata queries:** in revision 2, ``microsdexp_exists()``,
+  ``microsdexp_is_directory()``, ``microsdexp_file_size()`` and
+  ``microsdexp_file_size64()`` refuse locally with ``MICROSDEXP_INVALID`` and no
+  bus traffic while a writable streaming handle is open so they cannot replace
+  the commit counter in ``STATUS.result``. Read-only and append handles may
+  query; queries leave the file cursor and read stream intact.
 * **Thread safety:** with ``CONFIG_MICROSDEXP_THREAD_SAFE=y`` each public
   function locks the instance mutex for the whole call. Disable it only for
   single-threaded applications.

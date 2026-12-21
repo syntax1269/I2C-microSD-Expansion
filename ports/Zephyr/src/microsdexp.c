@@ -504,6 +504,12 @@ static bool file_mode_allowed(struct microsdexp_dev *d)
 	return true;
 }
 
+static bool metadata_query_blocked(const struct microsdexp_dev *d)
+{
+	return d->file_open && !d->append_mode && !d->read_only &&
+	       !(d->read_started && d->written == 0);
+}
+
 static bool housekeeping_allowed(struct microsdexp_dev *d)
 {
 	if (!file_mode_allowed(d)) {
@@ -1242,6 +1248,9 @@ static bool m_sync(struct microsdexp_dev *d)
 	if (d->read_started && d->written == 0) {
 		return true;
 	}
+	if (d->written == 0 && d->last_error != MICROSDEXP_OK) {
+		return true;
+	}
 	uint32_t target = d->base_written + d->written;
 	bool ok = wait_committed(d, target, MICROSDEXP_COMMIT_TIMEOUT_MS);
 	if (ok) {
@@ -1672,6 +1681,11 @@ bool microsdexp_exists(struct microsdexp_dev *d, const char *path, bool *out)
 	if (out != NULL) {
 		*out = false;
 	}
+	if (metadata_query_blocked(d)) {
+		set_error(d, MICROSDEXP_INVALID);
+		UNLOCK(d);
+		return false;
+	}
 	if (!file_mode_allowed(d)) {
 		UNLOCK(d);
 		return false;
@@ -1690,6 +1704,11 @@ bool microsdexp_is_directory(struct microsdexp_dev *d, const char *path, bool *o
 	LOCK(d);
 	if (out != NULL) {
 		*out = false;
+	}
+	if (metadata_query_blocked(d)) {
+		set_error(d, MICROSDEXP_INVALID);
+		UNLOCK(d);
+		return false;
 	}
 	if (!file_mode_allowed(d)) {
 		UNLOCK(d);
@@ -1710,6 +1729,11 @@ bool microsdexp_file_size(struct microsdexp_dev *d, const char *path, uint32_t *
 	if (out != NULL) {
 		*out = 0;
 	}
+	if (metadata_query_blocked(d)) {
+		set_error(d, MICROSDEXP_INVALID);
+		UNLOCK(d);
+		return false;
+	}
 	if (!file_mode_allowed(d)) {
 		UNLOCK(d);
 		return false;
@@ -1728,6 +1752,11 @@ bool microsdexp_file_size64(struct microsdexp_dev *d, const char *path, uint64_t
 	LOCK(d);
 	if (out != NULL) {
 		*out = 0;
+	}
+	if (metadata_query_blocked(d)) {
+		set_error(d, MICROSDEXP_INVALID);
+		UNLOCK(d);
+		return false;
 	}
 	if (!file_mode_allowed(d)) {
 		UNLOCK(d);

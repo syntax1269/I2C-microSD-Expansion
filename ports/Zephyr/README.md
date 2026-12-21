@@ -41,11 +41,20 @@ Source and issue tracker: [I2C_microSD_Expansion_Zephyr](https://github.com/synt
 
 One file is open per module at a time, by design. `microsdexp_close()` and
 `microsdexp_sync()` are a committed-data barrier: they return after the module
-reports the bytes written to the card, so a clean restart sees them. They are
-**not** a power-failure transaction guarantee — the card may still be finishing
-internal flash work, and a cut during a directory or FAT metadata update can
-damage the filesystem and may require filesystem repair or a reformat. Stage
-and checksum settings that must survive an unclean cut.
+reports the bytes written to the card, so a clean restart sees them.
+`microsdexp_sync()` waits without closing; with a writable streaming handle and
+zero bytes written in the session it returns `true` without polling and keeps a
+latched error, and while an async operation is pending it refuses locally with
+`MICROSDEXP_INVALID`. In revision 2, `microsdexp_exists()`,
+`microsdexp_is_directory()`, `microsdexp_file_size()` and
+`microsdexp_file_size64()` refuse locally with `MICROSDEXP_INVALID` and no bus
+traffic while a writable streaming handle is open so they cannot replace the
+commit counter in `STATUS.result`; read-only and append handles may query, and
+queries leave the cursor and read stream intact. They are **not** a
+power-failure transaction guarantee — the card may still be finishing internal
+flash work, and a cut during a directory or FAT metadata update can damage the
+filesystem and may require filesystem repair or a reformat. Stage and checksum
+settings that must survive an unclean cut.
 
 ---
 
