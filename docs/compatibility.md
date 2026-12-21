@@ -79,7 +79,7 @@ Automated checks differ by port and do not imply hardware testing:
 | Qwiic Python | Mock driver unittest suite and all 13 shared conformance scenarios. |
 | MicroPython | Mock driver suite and all 13 shared conformance scenarios. |
 | ESP-IDF | 8 host stub tests for transport errors, frames, recovery, instances and capability gates; basic example build check. |
-| Zephyr | 8 host stub tests for transport errors, frames, polling, recovery, instances and capability gates; quickstart build check. |
+| Zephyr | 9 host stub tests for transport errors, frames, polling, recovery, instances and capability gates; quickstart build check. |
 | ESPHome | `esphome config` on all examples and test configs, plus quickstart compile. |
 
 Hardware behaviour and timing remain pending until recorded in the validation

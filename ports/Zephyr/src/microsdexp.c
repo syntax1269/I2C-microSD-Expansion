@@ -953,6 +953,10 @@ static bool open_with_cmd(struct microsdexp_dev *d, uint8_t cmd, const char *pat
 	if (!file_mode_allowed(d)) {
 		return false;
 	}
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return false;
+	}
 	if (!valid_path(d, path)) {
 		return false;
 	}

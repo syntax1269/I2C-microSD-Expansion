@@ -357,6 +357,35 @@ static void test_capability_gate_blocks_locally(void)
   assert(microsdexp_close(&dev));
 }
 
+static void test_sync_calls_refuse_while_async_pending(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  dev.async_pending = true;
+  int before = bus.ops;
+  assert(!microsdexp_open_write(&dev, "/W.TXT"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_read(&dev, "/R.TXT"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_append(&dev, "/A.TXT"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_read_write(&dev, "/RW.TXT"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_seek(&dev, 0, 0));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_format(&dev, 0));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_close(&dev));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  assert(dev.async_pending);
+  dev.async_pending = false;
+  assert(microsdexp_open_write(&dev, "/OK.TXT"));
+}
+
 int main(void)
 {
   test_init_fails_without_module();
@@ -367,6 +396,7 @@ int main(void)
   test_recovery_after_transient_error();
   test_two_instances_independent_handles();
   test_capability_gate_blocks_locally();
-  puts("Zephyr host tests: 8 passed");
+  test_sync_calls_refuse_while_async_pending();
+  puts("Zephyr host tests: 9 passed");
   return 0;
 }
