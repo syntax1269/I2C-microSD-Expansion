@@ -91,6 +91,18 @@ static void make_caps(struct device *b, uint32_t features_a,
   b->caps_ready = 1;
 }
 
+static void set_caps_pin_layout(struct device *b, uint8_t count,
+                                uint8_t scheme, const uint8_t masks[6])
+{
+  uint8_t *s = b->caps;
+  s[18] = count;
+  s[23] = scheme;
+  memcpy(s + 24, masks, 6);
+  uint16_t c = crc16(s, 30);
+  s[30] = (uint8_t)c;
+  s[31] = (uint8_t)(c >> 8);
+}
+
 int i2c_write(const struct device *dev, const uint8_t *buf,
               uint32_t num_bytes, uint16_t addr)
 {
@@ -386,6 +398,23 @@ static void test_sync_calls_refuse_while_async_pending(void)
   assert(microsdexp_open_write(&dev, "/OK.TXT"));
 }
 
+static void test_advertised_pin_masks_ignore_count_and_scheme_normalizes(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  static const uint8_t masks[6] = {0x1F, 0x1D, 0x0F, 0x07, 0x03, 0x01};
+  set_caps_pin_layout(&bus, 2, 7, masks);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  struct microsdexp_caps caps;
+  assert(microsdexp_capabilities(&dev, &caps));
+  assert(caps.pin_name_scheme == 1);
+  assert(caps.expansion_pin_count == 2);
+  assert(microsdexp_pin_valid_modes(&dev, MICROSDEXP_PIN_PA0) == 0x07);
+  assert(microsdexp_pin_valid_modes(&dev, MICROSDEXP_PIN_PA4) == 0x01);
+}
+
 int main(void)
 {
   test_init_fails_without_module();
@@ -397,6 +426,7 @@ int main(void)
   test_two_instances_independent_handles();
   test_capability_gate_blocks_locally();
   test_sync_calls_refuse_while_async_pending();
-  puts("Zephyr host tests: 9 passed");
+  test_advertised_pin_masks_ignore_count_and_scheme_normalizes();
+  puts("Zephyr host tests: 10 passed");
   return 0;
 }

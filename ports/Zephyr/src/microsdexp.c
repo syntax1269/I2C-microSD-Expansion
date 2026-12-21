@@ -275,12 +275,6 @@ static void resolve_pin_metadata(const struct microsdexp_dev *d, uint8_t *scheme
 				masks[i] = 0;
 			}
 		}
-	} else {
-		for (size_t i = 0; i < 6; i++) {
-			if (i >= d->caps.expansion_pin_count) {
-				masks[i] = 0;
-			}
-		}
 	}
 }
 
