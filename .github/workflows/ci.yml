@@ -48,6 +48,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python scripts/generate_conformance_vectors.py --check
       - run: python tests/conformance/run.py
       - name: Conformance summary test
         run: python tests/conformance/test_summary.py
@@ -78,7 +79,7 @@ jobs:
         run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
 
   host-ports:
-    name: ESP-IDF and Zephyr host tests
+    name: ESP-IDF, Zephyr, Arduino and ESPHome host tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +87,8 @@ jobs:
         working-directory: ports/ESP-IDF
         run: |
           g++ -std=c++17 -Wall -Wextra -DI2CSD_HOST_TEST \
-            -Itests/host/stubs -Ii2c_microsd_expansion/include \
+            -Itests/host/stubs -I../../tests/conformance \
+            -Ii2c_microsd_expansion/include \
             tests/host/test_transaction_errors.cpp \
             i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp \
             -o "$RUNNER_TEMP/i2csd_idf_host"
@@ -95,10 +97,37 @@ jobs:
         working-directory: ports/Zephyr
         run: |
           gcc -std=iso9899:2011 -Wall -Wextra \
-            -Itests/host/stubs -Iinclude -Isrc \
+            -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc \
             tests/host/test_microsdexp_errors.c src/microsdexp.c \
             -o "$RUNNER_TEMP/zephyr_microsdexp_host"
           "$RUNNER_TEMP/zephyr_microsdexp_host"
+      - name: Arduino full host tests
+        working-directory: ports/Arduino
+        run: |
+          g++ -std=c++17 -Wall -Wextra \
+            -Itests/host/stubs -I../../tests/conformance -I src \
+            tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp \
+            -o "$RUNNER_TEMP/arduino_host"
+          "$RUNNER_TEMP/arduino_host"
+      - name: Arduino Tiny host tests
+        working-directory: ports/Arduino
+        run: |
+          g++ -std=c++17 -Wall -Wextra \
+            -DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1 \
+            -Itests/host/stubs -I../../tests/conformance -I src \
+            tests/host/test_tiny_sync.cpp src/I2C_microSD_Expansion_Tiny.cpp \
+            -o "$RUNNER_TEMP/arduino_tiny_host"
+          "$RUNNER_TEMP/arduino_tiny_host"
+      - name: ESPHome host tests
+        working-directory: ports/ESPHome
+        run: |
+          g++ -std=c++17 -Wall -Wextra \
+            -Itests/host/stubs -I../../tests/conformance \
+            -Icomponents/i2c_microsd_expansion \
+            components/i2c_microsd_expansion/i2c_microsd_expansion.cpp \
+            tests/host/test_component.cpp \
+            -o "$RUNNER_TEMP/esphome_host"
+          "$RUNNER_TEMP/esphome_host"
 
   esphome:
     name: ESPHome config validation

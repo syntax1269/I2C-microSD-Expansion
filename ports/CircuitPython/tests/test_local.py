@@ -2312,6 +2312,174 @@ def test_scenario_unexpected_bus_response():
     test_begin_rejects_decoy()
 
 
+def test_scenario_metadata_query_guard():
+    """metadata-query-guard: writable stream refuses metadata queries locally."""
+    test_metadata_queries_refused_during_write_session()
+    test_metadata_queries_allowed_on_read_and_after_failed_query()
+
+
+def test_scenario_zero_write_sync():
+    """zero-write-sync: zero-write sync preserves a latched error and sends nothing."""
+    test_zero_write_sync_preserves_failed_seek_error()
+
+
+def test_scenario_opdone_wrap():
+    """opdone-wrap: opDone 255 -> 0 completes; reset-to-0 IDLE still times out."""
+    b = make_microSDexp()
+    assert b.begin()
+
+    class _St:
+        def __init__(self, done, state=protocol.MICROSDEXP_ST_COMPLETE, error=0):
+            self.op_done = done
+            self.state = state
+            self.error = error
+            self.result = 0
+
+    frames = iter([_St(255), _St(0)])
+    b.read_status = lambda: next(frames)
+    assert b.wait_for_op_complete(255, timeout_ms=50, scale=False) == 0
+    assert b.last_error == MicroSDExpError.OK
+    b.read_status = lambda: _St(0, protocol.MICROSDEXP_ST_IDLE)
+    assert b.wait_for_op_complete(0, timeout_ms=2, scale=False) == -1
+    assert b.last_error == MicroSDExpError.TIMEOUT
+
+
+def test_scenario_queue_full_overflow():
+    """queue-full-overflow: STATUS QUEUE/OVERFLOW map and retry keeps data intact."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.write_file("Q.TXT", b"data")
+    real_status = b.read_status
+
+    class _St:
+        def __init__(self, done, error=0):
+            self.op_done = done
+            self.state = protocol.MICROSDEXP_ST_COMPLETE
+            self.error = error
+            self.result = 0
+
+    for wire, expected in (
+        (protocol.MICROSDEXP_ERR_QUEUE, MicroSDExpError.QUEUE_FULL),
+        (protocol.MICROSDEXP_ERR_OVERFLOW, MicroSDExpError.OVERFLOW),
+    ):
+        frames = iter([_St(10), _St(11, wire)])
+        b.read_status = lambda frames=frames: next(frames)
+        assert b.file_size64_checked("Q.TXT") == (False, 0)
+        assert b.last_error == expected
+    b.read_status = real_status
+    assert b.file_size64_checked("Q.TXT") == (True, 4)
+    assert b.open_read("Q.TXT")
+    assert b.read(8) == b"data"
+    assert b.close()
+
+
+def test_scenario_interrupted_streaming_write():
+    """interrupted-streaming-write: failed second chunk keeps the readable prefix."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.open_write("IS.TXT")
+    first = b"FIRST-"
+    assert b.write(first) == len(first)
+    dev = b._device
+    dev._state = protocol.MICROSDEXP_ST_ERROR
+    dev._error = protocol.MICROSDEXP_ERR_CARD
+    dev.nack_cmds = [protocol.MICROSDEXP_CMD_WRITE]
+    assert b.write(b"SECOND") == 0
+    assert b.last_error == MicroSDExpError.CARD_ERR
+    assert not b.file_open
+    dev._state = protocol.MICROSDEXP_ST_COMPLETE
+    dev._error = protocol.MICROSDEXP_ERR_NONE
+    assert b.close()
+    assert b.open_read("IS.TXT")
+    assert b.read(32) == first
+    assert b.close()
+    assert b.write_file("IS.TXT", b"retry")
+    assert b.open_read("IS.TXT")
+    assert b.read(32) == b"retry"
+    assert b.close()
+
+
+def test_scenario_read_prefetch_seek():
+    """read-prefetch-seek: cursor advances on read and seek back reads exact bytes."""
+    b = make_microSDexp()
+    assert b.begin()
+    assert b.write_file("PREF.TXT", b"0123456789ABCDEF")
+    assert b.open_read("PREF.TXT")
+    assert b.seek(4)
+    assert b.tell() == 4
+    assert b.read(4) == b"4567"
+    assert b.tell() == 8
+    assert b.read(64) == b"89ABCDEF"
+    assert b.seek(2)
+    assert b.tell() == 2
+    assert b.read(4) == b"2345"
+    assert b.tell() == 6
+    assert b.close()
+
+
+def test_scenario_stale_capability_cache():
+    """stale-capability-cache: reboot/malformed refresh clears and valid refresh restores."""
+    dev = MockI2CDevice()
+    good = build_caps_frame(
+        6, 1, SIX_PIN_MASKS,
+        features_a=(protocol.MICROSDEXP_CAP_SEEK | protocol.MICROSDEXP_CAP_TELL),
+    )
+    dev._caps_frame = build_caps_frame(6, 1, SIX_PIN_MASKS, features_a=0)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b._caps_ok
+    before = dev.transactions
+    assert b.file_size64_checked("S.TXT") == (False, 0)
+    assert b.last_error == MicroSDExpError.UNSUPPORTED
+    assert dev.transactions == before
+    assert b.reboot()
+    assert not b._caps_ok
+    dev._caps_frame = good[:12]
+    assert b.capabilities() is None
+    assert not b._caps_ok
+    dev._caps_frame = good
+    assert b.capabilities() is not None
+    assert b._caps_ok
+    assert b.write_file("S.TXT", b"12")
+    assert b.file_size64_checked("S.TXT") == (True, 2)
+
+
+def test_scenario_one_open_file():
+    """one-open-file: guarded second open and pending async submit refuse locally."""
+    b = make_microSDexp()
+    assert b.begin()
+    vfs = I2CmicroSDVfs(b)
+    vfs.mount()
+    holder = vfs.open("/ONE.TXT", "w")
+    dev = b._device
+    before = dev.transactions
+    try:
+        vfs.open("/TWO.TXT", "w")
+    except OSError as exc:
+        assert exc.args[0] == 24
+    else:
+        raise AssertionError("second open did not raise EMFILE")
+    assert dev.transactions == before
+    holder.close()
+    reopened = vfs.open("/TWO.TXT", "w")
+    reopened.close()
+
+    dev2 = MockI2CDevice()
+    b2 = I2CmicroSD(dev2, scl_hz=400000)
+    assert b2.begin()
+    dev2.hold_ops = True
+    op = AsyncOp()
+    assert b2.begin_open_write("P1.TXT", op)
+    before = dev2.transactions
+    op2 = AsyncOp()
+    assert b2.begin_open_write("P2.TXT", op2) is False
+    assert b2.last_error == MicroSDExpError.INVALID
+    assert dev2.transactions == before
+    dev2.release_held()
+    assert b2.poll_op(op) == 0
+    assert b2.close()
+
+
 if __name__ == "__main__":
     test_begin()
     test_roundtrip_64k()
@@ -2393,6 +2561,14 @@ if __name__ == "__main__":
     test_scenario_timeout_retry()
     test_scenario_malformed_stream()
     test_scenario_unexpected_bus_response()
+    test_scenario_metadata_query_guard()
+    test_scenario_zero_write_sync()
+    test_scenario_opdone_wrap()
+    test_scenario_queue_full_overflow()
+    test_scenario_interrupted_streaming_write()
+    test_scenario_read_prefetch_seek()
+    test_scenario_stale_capability_cache()
+    test_scenario_one_open_file()
     print("ALL PASS")
 
 

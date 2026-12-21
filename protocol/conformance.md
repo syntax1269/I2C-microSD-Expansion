@@ -24,13 +24,13 @@ result at another:
 
 | Port | Unit/mock suite | Static/build check | Integration/hardware |
 |---|---|---|---|
-| Arduino | None (compile only) | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
+| Arduino | Host stub tests (`tests/host/test_file_api.cpp`, 5 tests) and Tiny sync/query (`tests/host/test_tiny_sync.cpp`, 1 test): file API, metadata guard, zero-write sync, pending async, query refusals | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
 | CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
-| ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 10 tests): transport error/timeout mapping, failed and malformed frame handling, recovery, two-instance independence, capability gates | `idf.py build` basic example | Manual bench |
-| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 12 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates | `west build` quickstart | Manual bench |
-| ESPHome | None | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
+| ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 15 tests): transport error/timeout mapping, failed and malformed frame handling, recovery, two-instance independence, capability gates, metadata guard and zero-write sync | `idf.py build` basic example | Manual bench |
+| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 16 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates, metadata guard and zero-write sync | `west build` quickstart | Manual bench |
+| ESPHome | Host stub tests (`tests/host/test_component.cpp`, 7 tests): discovery, capabilities, blocking handles, queued operations, slow commits, NACKs, timeouts, bounded reads and metadata query guard | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
 
 Minimum required suite for every change: the port's compile/build check must
 pass; for the three Python ports the mock suite must also pass. A change that
@@ -40,21 +40,18 @@ hardware-dependent steps stay open until they are executed. The ESP-IDF and
 Zephyr host stub tests count as unit tests and are listed in this table.
 
 A `pass` in the shared summary means the mock cell ran and passed. Compiled
-ports never receive `pass` from a build: a build check is `build-only`, and a
-scenario with no native mock suite is
-`unsupported: no native mock suite (see 4.1)`. A compiled-port cell proven by
-a port's host stub tests is shown as
-`unit-pass: host stub tests (not mock)`; it is not counted as a mock pass.
-The current host stub coverage is:
+ports never receive `pass` from a build or a host stub test: a scenario proven
+by a port's host stub tests is shown as
+`unit-pass: host stub tests (not mock)` only when `tests/conformance/coverage.json`
+names the test symbol and the symbol exists in that port's harness source. A
+scenario a port does not cover is shown as `not exposed: <reason>` with a
+non-empty reason. Neither cell is counted as a mock pass, and a missing or
+unknown coverage ID fails the runner.
 
-- **ESP-IDF:** `status-failed-short`, `capability-reserved`, `multiple-addresses`.
-- **Zephyr:** `status-failed-short`, `capability-reserved`, `multiple-addresses`, `timeout-retry`.
-
-## Shared conformance scenarios
-
-The shared runner drives these fourteen scenarios in each of the three
-mock-driven Python ports. Each scenario has an owning test with the same ID in
-its docstring and name; the runner maps the port columns to those tests.
+The shared runner drives these twenty-two scenarios in each of the three
+mock-driven Python ports (66 mock-driven cells). Each scenario has an owning
+test with the same ID in its docstring and name; the runner maps the port
+columns to those tests.
 
 | Scenario | Expected behaviour | CircuitPython | Qwiic Python | MicroPython |
 |---|---|---|---|---|
@@ -66,17 +63,25 @@ its docstring and name; the runner maps the port columns to those tests.
 | `mixed-read-write` | A read/write handle seeks, overwrites the selected range and preserves all other bytes. | `test_scenario_mixed_read_write` | `TestSharedScenarios.test_scenario_mixed_read_write` | `test_scenario_mixed_read_write` |
 | `capability-reserved` | Truncated or reserved capability frames fail cleanly; reserved bits never enable features. | `test_scenario_capability_reserved` | `TestSharedScenarios.test_scenario_capability_reserved` | `test_scenario_capability_reserved` |
 | `reboot-pending` | Reboot or abandonment clears pending work and invalidates cached capabilities. | `test_scenario_reboot_pending` | `TestSharedScenarios.test_scenario_reboot_pending` | `test_scenario_reboot_pending` |
-| `pending-query-refusal` | While an async op is pending, legacy queries, sync open, seek, format and close calls, and `set_block_mode()` refuse locally with `INVALID` and send no transaction. | `test_scenario_pending_query_refusal` | `TestSharedScenarios.test_scenario_pending_query_refusal` | `test_scenario_pending_query_refusal` |
+| `pending-query-refusal` | While an async op is pending, legacy queries, `sync()`, sync open, seek, format and close calls, and `set_block_mode()` refuse locally with `INVALID` and send no transaction. | `test_scenario_pending_query_refusal` | `TestSharedScenarios.test_scenario_pending_query_refusal` | `test_scenario_pending_query_refusal` |
 | `mode-switch` | Cached raw mode refuses file calls locally; a same-mode switch is a no-op that keeps the handle. | `test_scenario_mode_switch` | `TestSharedScenarios.test_scenario_mode_switch` | `test_scenario_mode_switch` |
 | `multiple-addresses` | Modules at other runtime addresses keep independent state, handles and files. | `test_scenario_multiple_addresses` | `TestSharedScenarios.test_scenario_multiple_addresses` | `test_scenario_multiple_addresses` |
 | `timeout-retry` | A wait timeout reports TIMEOUT; a later wait against advancing completion succeeds. | `test_scenario_timeout_retry` | `TestSharedScenarios.test_scenario_timeout_retry` | `test_scenario_timeout_retry` |
 | `malformed-stream` | A short stream frame fails with INVALID and discards the partial data. | `test_scenario_malformed_stream` | `TestSharedScenarios.test_scenario_malformed_stream` | `test_scenario_malformed_stream` |
 | `unexpected-bus-response` | A wrong-answer device is rejected and never adopted as the module. | `test_scenario_unexpected_bus_response` | `TestSharedScenarios.test_scenario_unexpected_bus_response` | `test_scenario_unexpected_bus_response` |
+| `metadata-query-guard` | While a writable streaming session is open, metadata queries refuse locally with `INVALID`, zero bus traffic and no state change; read-only and append queries and the following `sync()` still work. | `test_scenario_metadata_query_guard` | `TestSharedScenarios.test_scenario_metadata_query_guard` | `test_scenario_metadata_query_guard` |
+| `zero-write-sync` | A zero-write `sync()` returns success without polling and preserves a latched error; `close()` still performs the barrier. | `test_scenario_zero_write_sync` | `TestSharedScenarios.test_scenario_zero_write_sync` | `test_scenario_zero_write_sync` |
+| `opdone-wrap` | An operation completing from `op_done` 255 to 0 succeeds; a reset status with `op_done` 0 and `IDLE` still times out. | `test_scenario_opdone_wrap` | `TestSharedScenarios.test_scenario_opdone_wrap` | `test_scenario_opdone_wrap` |
+| `queue-full-overflow` | STATUS errors `ERR_QUEUE` and `ERR_OVERFLOW` map to `QUEUE_FULL` and `OVERFLOW`; a retry succeeds with data intact. | `test_scenario_queue_full_overflow` | `TestSharedScenarios.test_scenario_queue_full_overflow` | `test_scenario_queue_full_overflow` |
+| `interrupted-streaming-write` | A failed second chunk keeps the committed prefix readable on close/reopen; retry leaves a consistent readable file. | `test_scenario_interrupted_streaming_write` | `TestSharedScenarios.test_scenario_interrupted_streaming_write` | `test_scenario_interrupted_streaming_write` |
+| `read-prefetch-seek` | Read prefetch advances the module cursor; `seek()` moves back, reads exact bytes and `tell()` matches after each read. | `test_scenario_read_prefetch_seek` | `TestSharedScenarios.test_scenario_read_prefetch_seek` | `test_scenario_read_prefetch_seek` |
+| `stale-capability-cache` | Reboot or malformed refresh clears cached capabilities; a gated call refuses locally with `UNSUPPORTED` and zero traffic; valid refresh restores the feature. | `test_scenario_stale_capability_cache` | `TestSharedScenarios.test_scenario_stale_capability_cache` | `test_scenario_stale_capability_cache` |
+| `one-open-file` | A second open is refused locally with the documented error and no transaction; pending async refuses another submit; close then open succeeds. | `test_scenario_one_open_file` | `TestSharedScenarios.test_scenario_one_open_file` | `test_scenario_one_open_file` |
 
-The runner counts 42 mock-driven cells (14 scenarios times 3 ports). Compiled
-ports appear in the summary as
-`unsupported: no native mock suite (see 4.1)` and are never counted as mock
-passes.
+The runner counts 66 mock-driven cells (22 scenarios times 3 ports). Compiled
+ports appear in `--summary` as either `unit-pass: host stub tests (not mock)`
+or `not exposed: <reason>`, driven by `tests/conformance/coverage.json`, and
+are never counted as mock passes.
 
 ## Required behaviour
 
@@ -88,7 +93,7 @@ passes.
 | Streaming | Drain `READ_FILE` / `LIST_DIR` while `TX_READY`; stop at `COMPLETE` or `ERROR` |
 | Chunking | Respect the negotiated chunk size; a multi-chunk append is a committed prefix, not a transaction |
 | Positioning | `SEEK (0x3C)` with origin `0` only, 64-bit `TELL (0x3D)`, resume `OPEN_RDWR (0x3E)` without truncating and 64-bit `FILE_SIZE64 (0x3F)`; lazy read priming so `open_read()` → `seek()` → `read()` works; reject a closed handle with `NO_FILE` and a non-zero origin locally with `INVALID`; cache the cursor and refresh it with `TELL` after a 5 s idle gap |
-| Paths | Path semantics checked in each port suite (not one of the 13 runner-indexed scenarios): `/` separator with optional leading `/`; trailing `/` = directory; `/` alone is root; 259-byte cap checked in bytes before I2C; 8.3 names compare case-insensitively, long names as stored; backslash and `.`/`..` bytes pass through unchanged; no host-side folding or alias generation |
+| Paths | Path semantics checked in each port suite (not one of the 22 runner-indexed scenarios): `/` separator with optional leading `/`; trailing `/` = directory; `/` alone is root; 259-byte cap checked in bytes before I2C; 8.3 names compare case-insensitively, long names as stored; backslash and `.`/`..` bytes pass through unchanged; no host-side folding or alias generation |
 | Metadata | `MAKE_DIR`, `REMOVE_DIR`, `REMOVE_FILE`, `IS_DIRECTORY`, `FILE_EXISTS`, `LIST_DIR` |
 | Clock | Write and read the six-byte software RTC; reject out-of-range fields locally |
 | Capabilities | Port suites cover missing and malformed frames; shared runner scenario `capability-reserved` covers truncated and reserved frames. Read and CRC-check the 32-byte frame; validate `storage_mode` (byte 21, `0` file or `1` raw) and use `pin_name_scheme` and `pin_valid_modes[]` (bytes 23–29), with the documented fallback when masks are zero; malformed frames are discarded and optional bits are required before optional operations |
@@ -102,30 +107,32 @@ passes.
 
 | Port | Directory | Native validation command | What it proves |
 |---|---|---|---|
-| Arduino | `ports/Arduino` | `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Compile check for the library and quickstart sketch only; no host mock suite. |
+| Arduino | `ports/Arduino` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -I src tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp -o /tmp/arduino_host && /tmp/arduino_host`; compile check: `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Host stub tests (5 cases) plus Tiny sync/query (1 case) and compile check for the library and quickstart sketch; no host mock suite. |
 | CircuitPython | `ports/CircuitPython` | `cd ports/CircuitPython && python tests/test_local.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
-| ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (10 cases) for transport errors, frames, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
-| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (12 cases) for transport errors, frames, polling, recovery, instances and capability gates; native build check; no full mock suite or hardware timing proof. |
-| ESPHome | `ports/ESPHome` | `cd ports/ESPHome && esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Schema/config validity and compile only; does not prove runtime storage behaviour. |
+| ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -I../../tests/conformance -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (15 cases) for transport errors, frames, recovery, instances, capability gates, metadata guard and zero-write sync; native build check; no full mock suite or hardware timing proof. |
+| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (16 cases) for transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync; native build check; no full mock suite or hardware timing proof. |
+| ESPHome | `ports/ESPHome` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -Icomponents/i2c_microsd_expansion components/i2c_microsd_expansion/i2c_microsd_expansion.cpp tests/host/test_component.cpp -o /tmp/esphome_host && /tmp/esphome_host`; `esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Host stub unit tests (7 cases), schema/config validity and compile; does not prove runtime storage behaviour. |
 
 ### Not covered by automated checks
 
-- **Arduino:** no host-side behavioural suite. Runtime timing, close/sync ordering,
-  two-instance isolation, shared-bus clock ownership and non-reentrancy need a
-  board and the module.
+- **Arduino:** host stub tests cover the file API, metadata guard, zero-write
+  sync, pending-async refusal and query refusals only. Runtime timing, close/sync
+  ordering, two-instance isolation, shared-bus clock ownership and non-reentrancy
+  need a board and the module.
 - **ESP-IDF:** host stub tests cover transport error mapping, failed STATUS and
-  malformed capability frames, recovery, two-instance state and local
-  capability gates. There is no full mock suite; storage operations, timing and
-  card recovery need a board and the module.
+  malformed capability frames, recovery, two-instance state, local capability
+  gates, metadata query guard and zero-write sync. There is no full mock suite;
+  storage operations, timing and card recovery need a board and the module.
 - **Zephyr:** host stub tests cover transport error mapping, malformed frames,
-  STATUS-poll timeout and retry, recovery, two-instance state and local
-  capability gates. There is no full mock suite; storage operations, timing and
-  card recovery need a board and the module.
-- **ESPHome:** schema and compile checks only. Discovery, capability handling,
-  entity updates, disconnect/reconnect and storage operations need a board and
-  the module.
+  STATUS-poll timeout and retry, recovery, two-instance state, local capability
+  gates, metadata query guard and zero-write sync. There is no full mock suite;
+  storage operations, timing and card recovery need a board and the module.
+- **ESPHome:** host stub tests cover discovery, capabilities, blocking handles,
+  queued operations, slow commits, NACKs, timeouts, bounded reads and the metadata
+  query guard; entity updates, disconnect/reconnect and runtime storage operations
+  need a board and the module.
 - **All ports:** the mock suites do not prove physical bus timing, card media
   behaviour, power loss or the electrical limits of the module.
 

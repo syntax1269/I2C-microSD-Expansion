@@ -11,12 +11,12 @@ Run from `ports/Zephyr` with a host C compiler:
 
 ```sh
 gcc -std=iso9899:2011 -Wall -Wextra \
-  -Itests/host/stubs -Iinclude -Isrc \
+  -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc \
   tests/host/test_microsdexp_errors.c src/microsdexp.c \
   -o /tmp/zephyr_microsdexp_host && /tmp/zephyr_microsdexp_host
 ```
 
-Expected output: `Zephyr host tests: 12 passed`.
+Expected output: `Zephyr host tests: 16 passed`.
 
 These tests do not build a Zephyr target, prove timing on a board, or replace a
 bench run with a module and card. Target builds and supported boards are listed

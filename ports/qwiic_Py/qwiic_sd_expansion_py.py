@@ -1900,7 +1900,10 @@ class QwiicSDExpansion(object):
     def _async_submit_open(self, cmd, path, op, kind):
         if not self._guard_file_mode():
             return False
-        if self._async_pending or not self.valid_path(path):
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if not self.valid_path(path):
             return False
         st = self.read_status()
         if st is None:

@@ -854,6 +854,22 @@ class I2CmicroSD:
             return False
         return True
 
+    def _firmware_error(self, err):
+        """Map a STATUS.error byte to the normalized MicroSDExpError code."""
+        if err == protocol.MICROSDEXP_ERR_NO_FILE:
+            return MicroSDExpError.NO_FILE
+        if err == protocol.MICROSDEXP_ERR_OPEN:
+            return MicroSDExpError.OPEN_FAIL
+        if err == protocol.MICROSDEXP_ERR_CARD:
+            return MicroSDExpError.CARD_ERR
+        if err == protocol.MICROSDEXP_ERR_QUEUE:
+            return MicroSDExpError.QUEUE_FULL
+        if err == protocol.MICROSDEXP_ERR_INVALID:
+            return MicroSDExpError.INVALID
+        if err == protocol.MICROSDEXP_ERR_OVERFLOW:
+            return MicroSDExpError.OVERFLOW
+        return MicroSDExpError.CARD_ERR
+
     def _legacy_op(self, cmd, path, want_result=False):
         """doneBefore -> 0x01 -> cmd -> wait -> STATUS.result latch."""
         if not self._guard_file_mode():
@@ -987,9 +1003,7 @@ class I2CmicroSD:
             self._last_error = MicroSDExpError.TIMEOUT
             return (False, 0)
         if err != 0:
-            self._last_error = (MicroSDExpError.OPEN_FAIL
-                                if err == protocol.MICROSDEXP_ERR_OPEN
-                                else MicroSDExpError.CARD_ERR)
+            self._last_error = self._firmware_error(err)
             return (False, 0)
         buf = bytearray(8)
         if self._write_then_read(bytes([protocol.MICROSDEXP_CMD_FILE_SIZE64]),
@@ -1282,7 +1296,10 @@ class I2CmicroSD:
     def _async_submit_open(self, cmd, path, op, kind):
         if not self._guard_file_mode():
             return False
-        if self._async_pending or not self.valid_path(path):
+        if self._async_pending:
+            self._last_error = MicroSDExpError.INVALID
+            return False
+        if not self.valid_path(path):
             return False
         st = self.read_status()
         if st is None:

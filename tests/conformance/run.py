@@ -4,79 +4,81 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's desktop mock through the same fourteen shared
-scenarios:
+One runner drives each port's desktop mock through the shared scenarios listed
+in ``scenarios.json`` (twenty-two scenarios). The compiled ports (Arduino,
+ESP-IDF, Zephyr, ESPHome) are shown in ``--summary`` from ``coverage.json``:
+each host port maps every catalog ID to ``host-pass`` (with a
+``test_scenario_<id>`` symbol verified in the port's harness source) or to
+``not-exposed`` with a non-empty reason.
 
-- ``status-failed-short``: a failed STATUS read aborts the operation and is
-  never treated as success.
-- ``nack-during-write``: a NACKed WRITE fails safely or retries, and data
-  committed after the retry stays valid.
-- ``interrupted-append``: a failed append leaves the committed prefix and a
-  later retry succeeds.
-- ``repeated-close-sync``: repeated sync and close calls are idempotent and
-  preserve committed bytes.
-- ``seek-eof-read``: seek past EOF on a read handle is allowed and reads
-  empty.
-- ``mixed-read-write``: a read/write handle seeks, overwrites and preserves
-  the other bytes.
-- ``capability-reserved``: truncated or reserved capability frames fail
-  cleanly without enabling optional features.
-- ``reboot-pending``: reboot and abandoned async state clear pending work and
-  invalidate cached capabilities.
-- ``pending-query-refusal``: while an async op is pending, legacy queries,
-  synchronous open, seek, format and close calls, and ``set_block_mode()``
-  refuse locally and send no transaction.
-- ``mode-switch``: the storage-mode guard refuses file calls locally and a
-  same-mode switch is a no-op that keeps the open handle.
-- ``multiple-addresses``: modules at other runtime addresses keep independent
-  state and handles.
-- ``timeout-retry``: a wait timeout reports TIMEOUT and a later wait
-  succeeds.
-- ``malformed-stream``: a short stream frame fails with INVALID and discards
-  the partial data.
-- ``unexpected-bus-response``: a wrong-answer device is rejected and never
-  adopted.
-
-The four compiled ports (Arduino, ESP-IDF, Zephyr, ESPHome) have no host mock;
-their own native suites, not this runner, are their gate. Compiled-port cells
-proven by the ESP-IDF or Zephyr host stub tests are shown as
-``unit-pass: host stub tests (not mock)``. The remaining compiled-port cells
-are shown as ``unsupported: no native mock suite (see 4.1)``. Neither status is
-counted as a mock pass.
+Compiled-port statuses are shown as ``unit-pass: host stub tests (not mock)``
+or ``not exposed: <reason>``; neither status is counted as a mock pass.
+Missing or unknown scenario IDs and invalid coverage entries make the runner
+exit 1.
 
 Run from the public tree root:  python tests/conformance/run.py
 Use ``--summary`` to print the seven-port Markdown status matrix.
-Exit status: 0 when all 42 mock-driven cells pass, 1 otherwise.
+Exit status: 0 when all mock-driven cells pass and coverage is valid, 1 otherwise.
 """
 
 import argparse
 import contextlib
 import importlib
 import io
+import json
 import pathlib
+import re
 import sys
 import traceback
 
 PUBLIC = pathlib.Path(__file__).resolve().parents[2]
+CONFORMANCE_DIR = pathlib.Path(__file__).resolve().parent
+SCENARIOS_PATH = CONFORMANCE_DIR / "scenarios.json"
+COVERAGE_PATH = CONFORMANCE_DIR / "coverage.json"
 PORTS = ("CircuitPython", "qwiic_Py", "MicroPython")
 NATIVE = ("Arduino", "ESP-IDF", "Zephyr", "ESPHome")
+HOST_PORTS = NATIVE
+HARNESS_SOURCES = {
+    "Arduino": PUBLIC / "ports" / "Arduino" / "tests" / "host" / "test_file_api.cpp",
+    "ESP-IDF": PUBLIC / "ports" / "ESP-IDF" / "tests" / "host" / "test_transaction_errors.cpp",
+    "Zephyr": PUBLIC / "ports" / "Zephyr" / "tests" / "host" / "test_microsdexp_errors.c",
+    "ESPHome": PUBLIC / "ports" / "ESPHome" / "tests" / "host" / "test_component.cpp",
+}
 
-SCENARIO_IDS = (
-    "status-failed-short",
-    "nack-during-write",
-    "interrupted-append",
-    "repeated-close-sync",
-    "seek-eof-read",
-    "mixed-read-write",
-    "capability-reserved",
-    "reboot-pending",
-    "pending-query-refusal",
-    "mode-switch",
-    "multiple-addresses",
-    "timeout-retry",
-    "malformed-stream",
-    "unexpected-bus-response",
-)
+
+def _load_catalog():
+    data = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
+    rows = data.get("scenarios") if isinstance(data, dict) else data
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("scenarios.json must contain a non-empty scenarios list")
+    catalog = []
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("each scenario must be an object")
+        scenario_id = row.get("id")
+        if not isinstance(scenario_id, str) or not scenario_id:
+            raise ValueError("each scenario needs a non-empty string id")
+        if scenario_id in seen:
+            raise ValueError("duplicate scenario id: %s" % scenario_id)
+        for key in ("title", "expected", "protocol_section"):
+            if not isinstance(row.get(key), str) or not row[key].strip():
+                raise ValueError("%s: missing %s" % (scenario_id, key))
+        seen.add(scenario_id)
+        catalog.append(row)
+    return tuple(catalog)
+
+
+def _load_coverage():
+    data = json.loads(COVERAGE_PATH.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("coverage.json must be a mapping")
+    return data
+
+
+SCENARIOS_CATALOG = _load_catalog()
+SCENARIO_IDS = tuple(row["id"] for row in SCENARIOS_CATALOG)
+COVERAGE = _load_coverage()
 
 
 def _load(port, module):
@@ -91,13 +93,17 @@ q = _load("qwiic_Py", "test_qwiic_sd_expansion_py")
 m = _load("MicroPython", "test_driver")
 
 
+def _expected_symbol(scenario_id):
+    return "test_scenario_" + scenario_id.replace("-", "_")
+
+
 def _cp_check(scenario_id):
-    name = "test_scenario_" + scenario_id.replace("-", "_")
+    name = _expected_symbol(scenario_id)
     return getattr(cp, name)
 
 
 def _q_check(scenario_id):
-    method = "test_scenario_" + scenario_id.replace("-", "_")
+    method = _expected_symbol(scenario_id)
 
     def check():
         case = q.TestSharedScenarios(method)
@@ -107,7 +113,7 @@ def _q_check(scenario_id):
 
 
 def _m_check(scenario_id):
-    name = "test_scenario_" + scenario_id.replace("-", "_")
+    name = _expected_symbol(scenario_id)
     return getattr(m, name)
 
 
@@ -118,29 +124,105 @@ SCENARIOS = tuple(
 )
 
 SUMMARY_COLUMNS = (
-    ("Arduino", None),
+    ("Arduino", "Arduino"),
     ("CircuitPython", "CircuitPython"),
     ("Qwiic Python", "qwiic_Py"),
     ("MicroPython", "MicroPython"),
-    ("ESP-IDF", None),
-    ("Zephyr", None),
-    ("ESPHome", None),
+    ("ESP-IDF", "ESP-IDF"),
+    ("Zephyr", "Zephyr"),
+    ("ESPHome", "ESPHome"),
 )
 COMPILED_STATUS = "unsupported: no native mock suite (see 4.1)"
 HOST_UNIT_STATUS = "unit-pass: host stub tests (not mock)"
-HOST_UNIT_COVERAGE = {
-    "ESP-IDF": frozenset({
-        "status-failed-short",
-        "capability-reserved",
-        "multiple-addresses",
-    }),
-    "Zephyr": frozenset({
-        "status-failed-short",
-        "capability-reserved",
-        "multiple-addresses",
-        "timeout-retry",
-    }),
-}
+
+
+def coverage_findings(coverage=None, harness_texts=None):
+    """Return validation errors for the compiled-port coverage mapping."""
+    cov = COVERAGE if coverage is None else coverage
+    errors = []
+    if not isinstance(cov, dict):
+        return ["coverage.json must map host ports to scenario entries"]
+    missing_ports = [port for port in HOST_PORTS if port not in cov]
+    unknown_ports = sorted(port for port in cov if port not in HOST_PORTS)
+    if missing_ports:
+        errors.append("missing coverage for port(s): " + ", ".join(missing_ports))
+    if unknown_ports:
+        errors.append("unknown coverage port(s): " + ", ".join(unknown_ports))
+    known_ids = set(SCENARIO_IDS)
+    for port in HOST_PORTS:
+        if port not in cov:
+            continue
+        entries = cov[port]
+        if not isinstance(entries, dict):
+            errors.append("%s: coverage must map scenario IDs to entries" % port)
+            continue
+        unknown_ids = sorted(set(entries) - known_ids)
+        if unknown_ids:
+            errors.append(
+                "%s: unknown scenario ID(s): %s" % (port, ", ".join(unknown_ids))
+            )
+        for scenario_id in SCENARIO_IDS:
+            if scenario_id not in entries:
+                errors.append("%s: missing coverage for scenario %s" % (port, scenario_id))
+                continue
+            entry = entries[scenario_id]
+            label = "%s/%s" % (port, scenario_id)
+            if not isinstance(entry, dict):
+                errors.append("%s: coverage entry must be an object" % label)
+                continue
+            status = entry.get("status")
+            if status == "not-exposed":
+                reason = entry.get("reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    errors.append("%s: not-exposed entry requires a non-empty reason" % label)
+            elif status == "host-pass":
+                symbol = entry.get("test")
+                expected = _expected_symbol(scenario_id)
+                if symbol != expected:
+                    errors.append(
+                        "%s: host-pass test must be %s, got %r"
+                        % (label, expected, symbol)
+                    )
+                    continue
+                if harness_texts is not None:
+                    source = harness_texts.get(port, "")
+                    source_label = HARNESS_SOURCES[port].relative_to(PUBLIC).as_posix()
+                else:
+                    source_path = HARNESS_SOURCES[port]
+                    source_label = source_path.relative_to(PUBLIC).as_posix()
+                    try:
+                        source = source_path.read_text(encoding="utf-8")
+                    except OSError:
+                        errors.append(
+                            "%s: harness source %s is missing" % (label, source_label)
+                        )
+                        continue
+                if re.search(r"\b%s\b" % re.escape(symbol), source) is None:
+                    errors.append(
+                        "%s: host-pass test symbol %s not found in %s"
+                        % (label, symbol, source_label)
+                    )
+            else:
+                errors.append(
+                    "%s: invalid coverage status %r (expected host-pass or not-exposed)"
+                    % (label, status)
+                )
+    return errors
+
+
+def _cell(port, scenario_id):
+    entry = COVERAGE.get(port, {}).get(scenario_id)
+    if not isinstance(entry, dict):
+        return "invalid coverage"
+    status = entry.get("status")
+    if status == "host-pass":
+        return HOST_UNIT_STATUS
+    if status == "not-exposed":
+        reason = entry.get("reason")
+        if isinstance(reason, str) and reason.strip():
+            return "not exposed: " + reason.strip()
+        return "not exposed: missing reason"
+    return "invalid coverage"
 
 
 def _collect():
@@ -174,19 +256,16 @@ def _print_default(rows, failures):
 
 
 def _print_summary(rows):
-    header = "| Scenario | " + " | ".join(label for label, _ in SUMMARY_COLUMNS) + " |"
-    print(header)
+    print("| Scenario | " + " | ".join(label for label, _ in SUMMARY_COLUMNS) + " |")
     print("|" + "---|" * (len(SUMMARY_COLUMNS) + 1))
     for name, cells in rows:
         by_port = dict(zip(PORTS, cells))
         out = []
         for label, key in SUMMARY_COLUMNS:
-            if key is not None:
+            if key in PORTS:
                 out.append(by_port[key])
-            elif name in HOST_UNIT_COVERAGE.get(label, ()):
-                out.append(HOST_UNIT_STATUS)
             else:
-                out.append(COMPILED_STATUS)
+                out.append(_cell(key, name))
         print(f"| `{name}` | " + " | ".join(out) + " |")
 
 
@@ -198,6 +277,12 @@ def main(argv=None):
         help="print the seven-port Markdown status matrix",
     )
     args = parser.parse_args(argv)
+    coverage_errors = coverage_findings()
+    if coverage_errors:
+        print("Conformance coverage errors:", file=sys.stderr)
+        for error in coverage_errors:
+            print(" - " + error, file=sys.stderr)
+        return 1
     rows, failures = _collect()
     if args.summary:
         _print_summary(rows)

@@ -2240,6 +2240,178 @@ def test_scenario_unexpected_bus_response():
     test_begin_rejects_bad_banner()
 
 
+def test_scenario_metadata_query_guard():
+    """metadata-query-guard: writable stream refuses metadata queries locally."""
+    test_metadata_queries_refused_during_write_session()
+    test_metadata_queries_allowed_on_read_and_after_failed_query()
+
+
+def test_scenario_zero_write_sync():
+    """zero-write-sync: zero-write sync preserves a latched error and sends nothing."""
+    test_zero_write_sync_preserves_failed_seek_error()
+
+
+def test_scenario_opdone_wrap():
+    """opdone-wrap: opDone 255 -> 0 completes; reset-to-0 IDLE still times out."""
+    sd = I2CmicroSD(_FakeBus())
+
+    class _St:
+        def __init__(self, done, state=ST_COMPLETE, error=0):
+            self.op_done = done
+            self.state = state
+            self.error = error
+
+    frames = [_St(255), _St(0)]
+
+    def status():
+        if len(frames) > 1:
+            return frames.pop(0)
+        return frames[0]
+
+    sd.read_status = status
+    assert sd._wait_op(255, timeout_ms=50) == 0
+    frames[:] = [_St(0, ST_IDLE)]
+    assert sd._wait_op(0, timeout_ms=2) == -1
+    assert sd.last_error == MicroSDExpError.TIMEOUT
+
+
+def test_scenario_queue_full_overflow():
+    """queue-full-overflow: STATUS QUEUE/OVERFLOW map and retry keeps data intact."""
+    bus = _SeekBus(files={"/Q.TXT": b"data"})
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    real_status = sd.read_status
+
+    class _St:
+        def __init__(self, done, error=0):
+            self.op_done = done
+            self.state = ST_ERROR if error else ST_COMPLETE
+            self.error = error
+            self.result = 0
+
+    for wire, expected in (
+        (i2c_microsd.ST_ERR_QUEUE, MicroSDExpError.QUEUE_FULL),
+        (i2c_microsd.ST_ERR_OVERFLOW, MicroSDExpError.OVERFLOW),
+    ):
+        frames = iter([_St(10), _St(11, wire)])
+        sd.read_status = lambda frames=frames: next(frames)
+        assert sd.file_size64_checked("/Q.TXT") == (False, 0)
+        assert sd.last_error == expected
+    sd.read_status = real_status
+    assert sd.file_size64_checked("/Q.TXT") == (True, 4)
+    assert bytes(bus.files["/Q.TXT"]) == b"data"
+    assert sd.open_read("/Q.TXT")
+    assert sd.read(8) == b"data"
+    assert sd.close()
+
+
+def test_scenario_interrupted_streaming_write():
+    """interrupted-streaming-write: failed second chunk keeps the readable prefix."""
+    bus = _SeekBus()
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.open_write("/IS.TXT")
+    first = b"FIRST-"
+    assert sd.write(first) == len(first)
+    bus.error = ST_ERR_CARD
+    bus.nack_cmds = [i2c_microsd.CMD_WRITE]
+    assert sd.write(b"SECOND") == 0
+    assert sd.last_error == MicroSDExpError.CARD_ERR
+    assert sd.close()
+    assert not sd.file_open
+    assert bytes(bus.files["/IS.TXT"]) == first
+    assert sd.open_read("/IS.TXT")
+    assert sd.read(32) == first
+    assert sd.close()
+    assert sd.write_file("/IS.TXT", b"retry")
+    assert bytes(bus.files["/IS.TXT"]) == b"retry"
+    assert sd.open_read("/IS.TXT")
+    assert sd.read(32) == b"retry"
+    assert sd.close()
+
+
+def test_scenario_read_prefetch_seek():
+    """read-prefetch-seek: cursor advances on read and seek back reads exact bytes."""
+    bus = _SeekBus(files={"/PREF.TXT": b"0123456789ABCDEF"}, read_cap=4)
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd.open_read("/PREF.TXT")
+    assert sd.seek(4)
+    assert sd.tell() == 4
+    assert sd.read(4) == b"4567"
+    assert sd.tell() == 12  # prefetched next 4-byte block
+    assert sd.read(64) == b"89ABCDEF"
+    assert sd.seek(2)
+    assert sd.tell() == 2
+    assert sd.read(4) == b"2345"
+    assert sd.tell() == 10  # prefetched next 4-byte block
+    assert sd.close()
+
+
+def test_scenario_stale_capability_cache():
+    """stale-capability-cache: reboot/malformed refresh clears and valid refresh restores."""
+    bus = _SeekBus(caps_a=0, storage_mode=0)
+    sd = I2CmicroSD(bus)
+    assert sd.capabilities() is not None
+    assert sd._caps_ok
+    before = len(bus.writes)
+    assert sd.file_size64_checked("/S.TXT") == (False, 0)
+    assert sd.last_error == MicroSDExpError.UNSUPPORTED
+    assert len(bus.writes) == before
+    assert sd.reboot()
+    assert not sd._caps_ok
+    real_read = bus.readfrom_mem
+
+    def short_caps(addr, cmd, n, addrsize=8):
+        if cmd == CMD_CAPABILITIES:
+            return b""
+        return real_read(addr, cmd, n, addrsize)
+
+    bus.readfrom_mem = short_caps
+    assert sd.capabilities() is None
+    assert not sd._caps_ok
+    bus.readfrom_mem = real_read
+    bus.caps_a = CAP_FEAT_SEEK | CAP_FEAT_TELL
+    assert sd.capabilities() is not None
+    assert sd._caps_ok
+    assert sd.write_file("/S.TXT", b"12")
+    assert bytes(bus.files["/S.TXT"]) == b"12"
+    assert sd.file_size64_checked("/S.TXT") == (True, 2)
+
+
+def test_scenario_one_open_file():
+    """one-open-file: guarded second open and pending async submit refuse locally."""
+    bus = _VfsBus()
+    sd = I2CmicroSD(bus)
+    vfs = I2CmicroSDVfs(sd)
+    vfs.mount()
+    holder = vfs.open("/ONE.TXT", "w")
+    before = len(bus.writes)
+    try:
+        vfs.open("/TWO.TXT", "w")
+    except OSError as exc:
+        assert exc.args[0] == 24
+    else:
+        raise AssertionError("second open did not raise EMFILE")
+    assert len(bus.writes) == before
+    holder.close()
+    reopened = vfs.open("/TWO.TXT", "w")
+    reopened.close()
+
+    bus2 = _SeekBus()
+    sd2 = I2CmicroSD(bus2)
+    assert sd2.capabilities() is not None
+    op = AsyncOp()
+    assert sd2.begin_open_write("/P1.TXT", op)
+    before = len(bus2.writes)
+    op2 = AsyncOp()
+    assert sd2.begin_open_write("/P2.TXT", op2) is False
+    assert sd2.last_error == MicroSDExpError.INVALID
+    assert len(bus2.writes) == before
+    assert sd2.poll_op(op) == ASYNC_OK
+    assert sd2.close()
+
+
 if __name__ == "__main__":
     # The publish workflow runs this file directly (no pytest on the job), so
     # discover and call every test_* function here and fail the job loudly.

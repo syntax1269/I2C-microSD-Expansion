@@ -2203,7 +2203,10 @@ class I2CmicroSD:
     def _async_submit_open(self, cmd, path, op, kind):
         if self._reject_raw_mode():
             return False
-        if self._async_pending or not self.valid_path(path):
+        if self._async_pending:
+            self.last_error = MicroSDExpError.INVALID
+            return False
+        if not self.valid_path(path):
             return False
         before = self.read_status()
         if before is None:

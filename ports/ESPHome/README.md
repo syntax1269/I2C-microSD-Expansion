@@ -348,7 +348,7 @@ scripted ESPHome/I2C stubs (no board or ESPHome install needed):
 
 ```sh
 cd ports/ESPHome
-g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I components/i2c_microsd_expansion \
+g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I components/i2c_microsd_expansion \
   components/i2c_microsd_expansion/i2c_microsd_expansion.cpp tests/host/test_component.cpp \
   -o /tmp/esphome_host && /tmp/esphome_host
 ```

@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "scenarios": [
+    {
+      "id": "status-failed-short",
+      "title": "Failed STATUS read aborts or leaves pending",
+      "expected": "A failed STATUS read aborts the operation or leaves it pending; it is never treated as success.",
+      "protocol_section": "3. STATUS frame (the heartbeat of every operation)"
+    },
+    {
+      "id": "nack-during-write",
+      "title": "NACKed WRITE fails safely or retries",
+      "expected": "A NACKed WRITE fails safely or retries, and data committed after the retry stays valid.",
+      "protocol_section": "1. Bus basics; 2. Asynchronous (streaming) protocol"
+    },
+    {
+      "id": "interrupted-append",
+      "title": "Interrupted append keeps committed prefix",
+      "expected": "A failed append leaves the committed prefix readable and a later retry succeeds.",
+      "protocol_section": "2. Legacy file family; 3. Durability and interrupted operations"
+    },
+    {
+      "id": "repeated-close-sync",
+      "title": "Repeated sync and close are idempotent",
+      "expected": "Repeated sync and close calls are idempotent and preserve committed bytes.",
+      "protocol_section": "3. STATUS frame operations and durability"
+    },
+    {
+      "id": "seek-eof-read",
+      "title": "Seek past EOF on a read handle",
+      "expected": "Seeking past EOF on a read handle is allowed; the next read returns empty with OK.",
+      "protocol_section": "2. File positioning, resume-open and 64-bit size"
+    },
+    {
+      "id": "mixed-read-write",
+      "title": "Mixed read/write seeks and overwrites",
+      "expected": "A read/write handle seeks, overwrites the selected range and preserves all other bytes.",
+      "protocol_section": "2. File positioning, resume-open and 64-bit size"
+    },
+    {
+      "id": "capability-reserved",
+      "title": "Malformed and reserved capability frames",
+      "expected": "Truncated or reserved capability frames fail cleanly; reserved bits never enable features.",
+      "protocol_section": "7. Identification, date/time, clock and pin-mode reads"
+    },
+    {
+      "id": "reboot-pending",
+      "title": "Reboot clears pending work and caps",
+      "expected": "Reboot or abandonment clears pending work and invalidates cached capabilities.",
+      "protocol_section": "2. Command map; 7. Identification, date/time, clock and pin-mode reads"
+    },
+    {
+      "id": "pending-query-refusal",
+      "title": "Pending async op refuses queries and sync",
+      "expected": "While an async op is pending, legacy queries, synchronous open, seek, format, sync and close calls, and set_block_mode() refuse locally with INVALID and send no transaction.",
+      "protocol_section": "3. STATUS frame operations and durability"
+    },
+    {
+      "id": "mode-switch",
+      "title": "Storage-mode guard and same-mode no-op",
+      "expected": "Cached raw mode refuses file calls locally; a same-mode switch is a no-op that keeps the open handle.",
+      "protocol_section": "2. Raw block mode (firmware v19.11+)"
+    },
+    {
+      "id": "multiple-addresses",
+      "title": "Multiple runtime addresses stay independent",
+      "expected": "Modules at other runtime addresses keep independent state, handles and files.",
+      "protocol_section": "1. Bus basics; 2. Command map"
+    },
+    {
+      "id": "timeout-retry",
+      "title": "Timeout reports TIMEOUT and retry works",
+      "expected": "A wait timeout reports TIMEOUT; a later wait against advancing completion succeeds.",
+      "protocol_section": "3. STATUS frame; 8. Timeout scaling"
+    },
+    {
+      "id": "malformed-stream",
+      "title": "Malformed stream frame fails cleanly",
+      "expected": "A short stream frame fails with INVALID and discards the partial data.",
+      "protocol_section": "6. Stream formats"
+    },
+    {
+      "id": "unexpected-bus-response",
+      "title": "Wrong-answer device is rejected",
+      "expected": "A wrong-answer device is rejected and never adopted as the module.",
+      "protocol_section": "7. Identification, date/time, clock and pin-mode reads"
+    },
+    {
+      "id": "metadata-query-guard",
+      "title": "Metadata queries refused during writable stream",
+      "expected": "While a writable streaming session is open, metadata queries refuse locally with INVALID and zero bus traffic; read-only or append handles may query and a failed query leaves a read cursor intact.",
+      "protocol_section": "2. File positioning, resume-open and 64-bit size; 3. STATUS frame result latch"
+    },
+    {
+      "id": "zero-write-sync",
+      "title": "Zero-write sync preserves latched error",
+      "expected": "With zero bytes written in a writable write session and an error already latched, sync returns true without polling and preserves the error; close still performs the close barrier.",
+      "protocol_section": "3. STATUS frame operations (Durability and interrupted operations)"
+    },
+    {
+      "id": "opdone-wrap",
+      "title": "opDone 8-bit counter wraparound",
+      "expected": "An operation advancing opDone from 255 to 0 completes in COMPLETE and succeeds; a reset-to-0 IDLE frame with unchanged counter still times out.",
+      "protocol_section": "3. STATUS frame operations (opDone and result)"
+    },
+    {
+      "id": "queue-full-overflow",
+      "title": "Queue full and overflow error mapping",
+      "expected": "STATUS error QUEUE maps to QUEUE_FULL and OVERFLOW maps to OVERFLOW; after the error clears a retry succeeds and stored data stays intact.",
+      "protocol_section": "3. STATUS frame error values"
+    },
+    {
+      "id": "interrupted-streaming-write",
+      "title": "Interrupted streaming write keeps prefix",
+      "expected": "First write chunk succeeds and second fails; close/reopen shows the committed prefix and a retry leaves a consistent readable file.",
+      "protocol_section": "3. STATUS frame operations (Durability and interrupted operations)"
+    },
+    {
+      "id": "read-prefetch-seek",
+      "title": "Read prefetch and seek back",
+      "expected": "Reading part of a file advances the module cursor (including prefetch), seeking back reads the exact bytes, and TELL matches after seek and read.",
+      "protocol_section": "2. File positioning, resume-open and 64-bit size"
+    },
+    {
+      "id": "stale-capability-cache",
+      "title": "Stale capability cache invalidation",
+      "expected": "Valid capabilities gate optional calls; reboot or a malformed refresh clears the cache, a capability-gated call refuses locally with UNSUPPORTED and zero traffic, and a valid refresh restores the feature.",
+      "protocol_section": "7. Identification, date/time, clock and pin-mode reads"
+    },
+    {
+      "id": "one-open-file",
+      "title": "One open file and one async session",
+      "expected": "A second open through the guarded file interface refuses locally with the port's documented error and no transaction; while an async operation is pending a second async submit refuses locally; closing releases the guard and open succeeds.",
+      "protocol_section": "2. Command map; 7. Identification, date/time, clock and pin-mode reads"
+    }
+  ]
+}

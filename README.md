@@ -239,9 +239,9 @@ Publishing is reproducible from this repository:
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs on pull requests
   and is called by `publish-on-push.yml`: protocol sync, port inventory and
   repository URL checks, version validation, the shared conformance matrix,
-  the three Python port suites, the ESP-IDF and Zephyr host tests, ESPHome
-  configuration validation and the three Arduino compile flavours (full,
-  minimal, Tiny on Wire).
+  the three Python port suites, the ESP-IDF, Zephyr, Arduino and ESPHome host
+  tests, ESPHome configuration validation and the three Arduino compile
+  flavours (full, minimal, Tiny on Wire).
 
 `publish-port.yml` also runs on demand (`workflow_dispatch`) with `port`,
 `version` and `dry_run` inputs; a dry run exports and validates without
