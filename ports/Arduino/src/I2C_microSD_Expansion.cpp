@@ -400,7 +400,7 @@ bool I2CmicroSD::readCapabilitiesRaw(Capabilities *out) {
   c.maxOpenFiles = _scratch[20];
   c.currentStorageMode = _scratch[21];
   c.maxFileName = _scratch[22];
-  c.pinNameScheme = _scratch[23];
+  c.pinNameScheme = MICROSDEXP_PIN_NAME_SCHEME_PA6_PA7;
   for (uint8_t i = 0; i < 6; ++i) {
     c.pinValidModes[i] = _scratch[24 + i];
   }
