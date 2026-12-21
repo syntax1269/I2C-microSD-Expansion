@@ -4,6 +4,13 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.14
+
+- Synchronous `microsdexp_open_write()`, `microsdexp_open_read()` and
+  `microsdexp_open_append()` refuse locally with `MICROSDEXP_INVALID` while an
+  async operation is pending, without sending bus traffic or clearing pending
+  state.
+
 ## v1.0.13
 
 - **Six-pin-only canonical pin layout.** `pin_name_scheme` is always 1 with
