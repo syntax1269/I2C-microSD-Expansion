@@ -1747,6 +1747,16 @@ class TestAsyncStateConsistency(unittest.TestCase):
         self.assertEqual(dev.last_error, wrong)
         self.assertEqual(dev.list_dir("/"), [])
         self.assertEqual(dev.last_error, wrong)
+        for call in (
+            lambda: dev.open_write("OTHER.TXT"),
+            lambda: dev.open_read("OTHER.TXT"),
+            lambda: dev.open_read_write("OTHER.TXT"),
+            lambda: dev.seek(0),
+            lambda: dev.format(0),
+            lambda: dev.close(),
+        ):
+            self.assertFalse(call())
+            self.assertEqual(dev.last_error, wrong)
         self.assertEqual(bus.microSDexp.transactions, before)
         self.assertTrue(dev._async_pending)
         bus.microSDexp.release_held()
@@ -2337,6 +2347,10 @@ class TestSharedScenarios(unittest.TestCase):
         """reboot-pending: reboot and abandoned async state clear pending work and caps."""
         self._run("TestQwiicContract", "test_reboot_invalidates_capability_cache")
         self._run("TestQwiicContract", "test_async_abandonment_recovers")
+
+    def test_scenario_pending_query_refusal(self):
+        """pending-query-refusal: pending async op refuses queries and sync file calls."""
+        self._run("TestAsyncStateConsistency", "test_pending_async_refuses_legacy_queries")
 
     def test_scenario_mode_switch(self):
         """mode-switch: storage-mode guard refuses file calls and same-mode switch is a no-op."""

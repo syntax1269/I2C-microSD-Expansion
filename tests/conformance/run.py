@@ -4,7 +4,7 @@
 
 """Shared conformance matrix for the three mock-driven Python ports.
 
-One runner drives each port's desktop mock through the same thirteen shared
+One runner drives each port's desktop mock through the same fourteen shared
 scenarios:
 
 - ``status-failed-short``: a failed STATUS read aborts the operation and is
@@ -23,6 +23,9 @@ scenarios:
   cleanly without enabling optional features.
 - ``reboot-pending``: reboot and abandoned async state clear pending work and
   invalidate cached capabilities.
+- ``pending-query-refusal``: while an async op is pending, legacy queries and
+  synchronous open, seek, format and close calls refuse locally and send no
+  transaction.
 - ``mode-switch``: the storage-mode guard refuses file calls locally and a
   same-mode switch is a no-op that keeps the open handle.
 - ``multiple-addresses``: modules at other runtime addresses keep independent
@@ -43,7 +46,7 @@ counted as a mock pass.
 
 Run from the public tree root:  python tests/conformance/run.py
 Use ``--summary`` to print the seven-port Markdown status matrix.
-Exit status: 0 when all 39 mock-driven cells pass, 1 otherwise.
+Exit status: 0 when all 42 mock-driven cells pass, 1 otherwise.
 """
 
 import argparse
@@ -67,6 +70,7 @@ SCENARIO_IDS = (
     "mixed-read-write",
     "capability-reserved",
     "reboot-pending",
+    "pending-query-refusal",
     "mode-switch",
     "multiple-addresses",
     "timeout-retry",

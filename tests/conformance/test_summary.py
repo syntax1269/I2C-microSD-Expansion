@@ -44,7 +44,7 @@ class SummaryContract(unittest.TestCase):
         self.assertEqual(tuple(header[1:]), PORT_COLUMNS)
         self.assertEqual(len(lines), 2 + len(run.SCENARIOS))
         ids = [row[0] for row in run.SCENARIOS]
-        self.assertEqual(len(ids), 13)
+        self.assertEqual(len(ids), 14)
         self.assertEqual(tuple(ids), run.SCENARIO_IDS)
         self.assertEqual(len(set(ids)), len(ids))
         for line, sid in zip(lines[2:], ids):

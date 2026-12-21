@@ -2012,6 +2012,16 @@ def test_pending_async_refuses_legacy_queries():
     assert b.last_error == MicroSDExpError.INVALID
     assert b.list_dir("/") == []
     assert b.last_error == MicroSDExpError.INVALID
+    for call in (
+        lambda: b.open_write("OTHER.TXT"),
+        lambda: b.open_read("OTHER.TXT"),
+        lambda: b.open_read_write("OTHER.TXT"),
+        lambda: b.seek(0),
+        lambda: b.format(0),
+        lambda: b.close(),
+    ):
+        assert call() is False
+        assert b.last_error == MicroSDExpError.INVALID
     assert dev.transactions == before, "a refused query touched the bus"
     assert b._async_pending
     dev.release_held()
@@ -2106,6 +2116,11 @@ def test_scenario_reboot_pending():
     """reboot-pending: reboot and abandoned async state clear pending work and caps."""
     test_async_abandonment_recovers()
     test_reboot_invalidates_capability_cache()
+
+
+def test_scenario_pending_query_refusal():
+    """pending-query-refusal: pending async op refuses queries and sync file calls."""
+    test_pending_async_refuses_legacy_queries()
 
 
 def test_scenario_mode_switch():
@@ -2247,6 +2262,7 @@ if __name__ == "__main__":
     test_scenario_mixed_read_write()
     test_scenario_capability_reserved()
     test_scenario_reboot_pending()
+    test_scenario_pending_query_refusal()
     test_scenario_mode_switch()
     test_scenario_multiple_addresses()
     test_scenario_timeout_retry()

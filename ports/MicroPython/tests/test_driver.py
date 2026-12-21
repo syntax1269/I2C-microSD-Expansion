@@ -856,6 +856,16 @@ def test_pending_async_refuses_legacy_queries():
     assert sd.last_error == MicroSDExpError.INVALID
     assert sd.list_dir("/") == []
     assert sd.last_error == MicroSDExpError.INVALID
+    for call in (
+        lambda: sd.open_write("/OTHER.TXT"),
+        lambda: sd.open_read("/OTHER.TXT"),
+        lambda: sd.open_read_write("/OTHER.TXT"),
+        lambda: sd.seek(0),
+        lambda: sd.format(0),
+        lambda: sd.close(),
+    ):
+        assert call() is False
+        assert sd.last_error == MicroSDExpError.INVALID
     assert (len(bus.writes), len(bus.reads)) == before
     assert sd._async_pending
     # The held op is still the one that completes; its latch is intact.
@@ -2090,6 +2100,11 @@ def test_scenario_timeout_retry():
     assert sd.last_error == MicroSDExpError.TIMEOUT
     state[0] = _St(7)
     assert sd._wait_op(0, timeout_ms=50) == 0
+
+
+def test_scenario_pending_query_refusal():
+    """pending-query-refusal: pending async op refuses queries and sync file calls."""
+    test_pending_async_refuses_legacy_queries()
 
 
 def test_scenario_malformed_stream():
