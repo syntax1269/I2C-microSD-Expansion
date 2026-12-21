@@ -30,7 +30,7 @@ rate; there is no per-module bus speed.
 | Member | Description |
 |---|---|
 | `set_poll_interval(ms)` | STATUS poll pause (default 10 ms) |
-| `set_flow_poll_ms(ms)` / `flow_poll_ms()` | Pause after a write NACK (default 2 ms) |
+| `set_flow_poll_ms(ms)` / `flow_poll_ms()` | Pause after a write NACK (default 1 ms) |
 | `set_read_chunk_bytes(n)` / `read_chunk_bytes()` | Bytes per READ drain (default 256; auto-sizes up to `READ_CHUNK_MAX` = 1024 from the advertised TX block size on the raw backend unless set explicitly; clamped to 1..1024) |
 | `set_write_chunk_bytes(n)` / `write_chunk_bytes()` | Payload bytes per WRITE (default 32 on the portable SMBus path, 512 on the raw CircuitPython backend; auto-clamps to the advertised RX block size; clamped to 1..512) |
 | `last_error` / `sticky_error` / `clear_error()` | Last result / first failure since clear / reset both |

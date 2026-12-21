@@ -936,6 +936,30 @@ class TestFileApi(unittest.TestCase):
         done = bus.microSDexp._op_done
         self.assertEqual(microSDexp.wait_for_op_complete(done - 1), 0)
 
+    def test_sync_card_error_with_result_at_target(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("SYNCERR1.BIN"))
+        self.assertEqual(dev.write(b"data"), 4)
+        bus.microSDexp._state = qwiic_sd_expansion_py.MICROSDEXP_ST_ERROR
+        bus.microSDexp._pending_result = 1 << 20
+        self.assertFalse(dev.sync())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR
+        )
+
+    def test_sync_preserves_card_error_when_result_below_target(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("SYNCERR2.BIN"))
+        self.assertEqual(dev.write(b"data"), 4)
+        bus.microSDexp._state = qwiic_sd_expansion_py.MICROSDEXP_ST_ERROR
+        bus.microSDexp._pending_result = 0
+        self.assertFalse(dev.sync())
+        self.assertEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.CARD_ERR
+        )
+
     def test_format(self):
         microSDexp, bus = make_device()
         bus.microSDexp.seed_file("OLD.TXT", b"x")
