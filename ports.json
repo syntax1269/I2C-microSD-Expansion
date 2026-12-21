@@ -53,7 +53,7 @@
     "zephyr": {
       "directory": "Zephyr",
       "repository": "syntax1269/I2C_microSD_Expansion_Zephyr",
-      "version": "1.0.14",
+      "version": "1.0.15",
       "language": "C",
       "channel": "Zephyr module",
       "tag_prefix": "ports/Zephyr/v"

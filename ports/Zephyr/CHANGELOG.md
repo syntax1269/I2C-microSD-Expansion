@@ -4,6 +4,11 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.15
+
+- Advertised non-zero pin masks are kept for all six slots regardless of
+  `expansion_pin_count`; the capability scheme is normalized to 1.
+
 ## v1.0.14
 
 - Synchronous `microsdexp_open_write()`, `microsdexp_open_read()` and
