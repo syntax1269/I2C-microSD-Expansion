@@ -68,6 +68,21 @@ defines no automatic repair; use a staged, checksummed file for all-or-nothing
 updates. See [durability and interrupted operations](Protocol-Reference.md#durability-and-interrupted-operations)
 and [protocol conformance](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md).
 
+**Query and sync contract.** `STATUS.result` is both the query latch and the
+write-commit counter in revision 2. While a writable streaming file session is
+open (opened for write or read/write, not append, not read-only, and not an
+active read-only stream), the host libraries refuse `FILE_SIZE`, `FILE_SIZE64`,
+`FILE_EXISTS` and `IS_DIRECTORY` locally with `INVALID` and no I²C traffic, so a
+query cannot replace the commit counter that `sync()` watches. Read-only and
+append handles may query. With zero bytes written in the current streaming
+write session and an error already latched, `sync()` returns `True` without
+polling and preserves that error; `close()` still performs the close barrier.
+While an asynchronous operation is pending, `sync()` refuses locally with
+`INVALID`. ESPHome exposes `file_exists`, `file_size` and `file_size64` (no
+`is_directory` or public `sync()`); the same query guard applies, and its close
+barrier remains the commit barrier. Protocol revision `2` and the wire layout are
+unchanged.
+
 ## Automated test coverage
 
 Automated checks differ by port and do not imply hardware testing:
