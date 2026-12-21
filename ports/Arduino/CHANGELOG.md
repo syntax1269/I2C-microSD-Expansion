@@ -5,6 +5,14 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.74] - 2026-12-21
+
+### Fixed
+
+- `pinNameScheme` is always stored as `1`, normalizing any other scheme byte,
+  and non-zero advertised pin masks are kept for all six slots regardless of
+  `expansionPinCount`.
+
 ## [0.1.73] - 2026-12-19
 
 ### Changed

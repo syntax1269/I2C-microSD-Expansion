@@ -98,7 +98,7 @@ documented baseline path.
 
 | Library | Language | Version | Install through |
 |---|---|---|---|
-| Arduino | C++ | 0.1.73 | Arduino Library Manager |
+| Arduino | C++ | 0.1.74 | Arduino Library Manager |
 | CircuitPython | Python | 1.0.29 | [PyPI](https://pypi.org/project/i2c-microsd-expansion-circuitpython/) |
 | Qwiic Python | Python | 1.0.31 | [PyPI](https://pypi.org/project/qwiic-sd-expansion-py/) |
 | MicroPython | Python | 1.0.21 | Python package |
