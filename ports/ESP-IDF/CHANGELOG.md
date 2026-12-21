@@ -4,6 +4,16 @@ All notable changes to the ESP-IDF component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 component uses [semantic versioning](https://semver.org/).
 
+## [0.1.18] - 2026-12-21
+
+### Fixed
+
+- `sync()` preserves a card error reported by the commit wait instead of
+  replacing it with `TIMEOUT`.
+- Operation waits require a completion state (`TX_READY`, `COMPLETE` or
+  `ERROR`) before treating an `opDone` change as completion, so a module reset
+  is not reported as success.
+
 ## [0.1.17] - 2026-12-20
 
 ### Added

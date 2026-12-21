@@ -2,6 +2,16 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.32] - 2026-12-21
+
+### Fixed
+
+- `wait_for_committed()` checks the module error state before the sticky
+  committed-byte result, so `sync()` fails with `CARD_ERR` during a card error.
+- `sync()` preserves a card error reported by the wait helper instead of
+  replacing it with `TIMEOUT`.
+- `set_flow_poll_ms()` documentation states the 1 ms default.
+
 ## [1.0.31] - 2026-12-19
 
 ### Changed

@@ -1,4 +1,4 @@
-version: "0.1.17"
+version: "0.1.18"
 license: "MIT"
 description: >-
   Native ESP-IDF host library for the I2C microSD Expansion module.

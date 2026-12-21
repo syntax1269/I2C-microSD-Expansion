@@ -6,7 +6,7 @@
     "arduino": {
       "directory": "Arduino",
       "repository": "syntax1269/I2C-microSD-Expansion_Arduino",
-      "version": "0.1.74",
+      "version": "0.1.75",
       "language": "C++",
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v"
@@ -14,7 +14,7 @@
     "circuitpython": {
       "directory": "CircuitPython",
       "repository": "syntax1269/I2C_microSD_Expansion_CircuitPython",
-      "version": "1.0.29",
+      "version": "1.0.30",
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
@@ -23,7 +23,7 @@
     "qwiic_py": {
       "directory": "qwiic_Py",
       "repository": "syntax1269/I2C_microSD_Expansion_Qwiic_Py",
-      "version": "1.0.31",
+      "version": "1.0.32",
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",
@@ -32,7 +32,7 @@
     "micropython": {
       "directory": "MicroPython",
       "repository": "syntax1269/I2C_microSD_Expansion_MicroPython",
-      "version": "1.0.21",
+      "version": "1.0.22",
       "language": "Python",
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v"
@@ -40,7 +40,7 @@
     "esp_idf": {
       "directory": "ESP-IDF",
       "repository": "syntax1269/I2C_microSD_Expansion_ESP-IDF",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "language": "C++",
       "channel": "ESP Component Registry",
       "registry": {
@@ -53,7 +53,7 @@
     "zephyr": {
       "directory": "Zephyr",
       "repository": "syntax1269/I2C_microSD_Expansion_Zephyr",
-      "version": "1.0.15",
+      "version": "1.0.16",
       "language": "C",
       "channel": "Zephyr module",
       "tag_prefix": "ports/Zephyr/v"

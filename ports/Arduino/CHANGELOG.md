@@ -5,6 +5,16 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.75] - 2026-12-21
+
+### Fixed
+
+- `sync()` preserves a card error reported by `waitForCommitted()` instead of
+  replacing it with `TIMEOUT`.
+- Operation waits require a completion state (`TX_READY`, `COMPLETE` or
+  `ERROR`) before treating an `opDone` change as completion, so a module reset
+  is not reported as success. Applies to the full and Tiny builds.
+
 ## [0.1.74] - 2026-12-21
 
 ### Fixed

@@ -4,6 +4,14 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.16
+
+- `microsdexp_sync()` preserves a card error reported by the commit wait
+  instead of replacing it with `TIMEOUT`.
+- Operation waits require a completion state (`TX_READY`, `COMPLETE` or
+  `ERROR`) before treating an `opDone` change as completion, so a module reset
+  is not reported as success.
+
 ## v1.0.15
 
 - Advertised non-zero pin masks are kept for all six slots regardless of

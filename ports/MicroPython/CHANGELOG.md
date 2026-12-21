@@ -2,6 +2,14 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.22] - 2026-12-21
+
+### Fixed
+
+- Operation waits require a completion state (`TX_READY`, `COMPLETE` or
+  `ERROR`) before treating an `opDone` change as completion, so a module reset
+  is not reported as success.
+
 ## [1.0.21] - 2026-12-21
 
 ### Fixed
