@@ -368,7 +368,11 @@ class I2CmicroSD {
   /// @pre A read handle is open (openRead()).
   size_t read(uint8_t *buf, size_t len);
 
-  /// Wait until every byte written so far is committed to the card.
+  /// Wait until every byte written so far is committed to the card without
+  /// closing. With a writable streaming handle and zero bytes written in this
+  /// session, a latched error is kept and true is returned without polling.
+  /// While an async operation is pending, returns false with INVALID and sends
+  /// no transaction.
   /// @return true when the module reports the commit complete.
   /// @pre A write handle is open.
   bool sync();
@@ -602,6 +606,11 @@ class I2CmicroSD {
   bool fileModeAllowed();
   // Mutating housekeeping commands must not disturb an open file or an op.
   bool housekeepingAllowed();
+  // Writable streaming handle owns STATUS.result as the commit counter;
+  // metadata queries then refuse locally with MICROSDEXP_INVALID.
+  bool writeCommitActive() const {
+    return _fileOpen && !_appendMode && !_readMode && !_readStarted;
+  }
   uint8_t  _addr;
   uint32_t _writePushes = 0;
   uint32_t _writeNacks = 0;

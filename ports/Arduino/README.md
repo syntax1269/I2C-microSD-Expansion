@@ -37,11 +37,18 @@ expose the same wire protocol.
 One file is open per module at a time, by design. `close()` and `sync()` are a
 **committed-data barrier**: they return after the module reports the bytes
 written to the card (and, for `close()`, the file closed), so a clean restart
-sees them. They are **not** a power-failure transaction guarantee. The SD card
-may still be finishing internal flash work, and a cut during a directory or FAT
-metadata update can damage the filesystem and may require filesystem repair or
-a reformat. Use the staged, checksummed pattern
-in `ConfigSaveLoad` for settings that must survive an unclean cut.
+sees them. `sync()` waits without closing; with a writable streaming handle and
+zero bytes written in the session, it returns `true` without polling and keeps a
+latched error, and while an async operation is pending it refuses locally with
+`MICROSDEXP_INVALID`. In revision 2, `exists()`, `isDirectory()`, `fileSize()`
+and `fileSize64()` refuse locally with `MICROSDEXP_INVALID` and no bus traffic
+while a writable streaming handle is open so they cannot replace the commit
+counter in `STATUS.result`; read-only and append handles may query, and queries
+leave the cursor and read stream intact. They are **not** a power-failure
+transaction guarantee. The SD card may still be finishing internal flash work,
+and a cut during a directory or FAT metadata update can damage the filesystem
+and may require filesystem repair or a reformat. Use the staged, checksummed
+pattern in `ConfigSaveLoad` for settings that must survive an unclean cut.
 
 State is **per instance** by default: each `I2CmicroSD` object owns its own
 active-file handle and fixed I/O buffer, so one object per module keeps several
@@ -914,6 +921,11 @@ This port has no raw-sector API. When the cached capability frame reports raw bl
 ## Documentation
 
 Full API documentation is published at https://i2c-microsd-expansion-arduino.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`. The documented contract, build-only CI coverage and pending bench checks for `close()`, `sync()`, append chunking, two-instance state, shared-bus clock ownership and non-reentrancy are listed in [docs/verification.md](docs/verification.md).
+
+Host-side file API and Tiny sync/query tests compile off-target with a C++17
+compiler and scripted `Arduino.h`/`Wire.h` stubs; see
+[tests/host/README.md](tests/host/README.md) for the two commands and expected
+output.
 
 ---
 

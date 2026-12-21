@@ -715,6 +715,7 @@ bool I2CmicroSD::remove(const char *path) {
 
 bool I2CmicroSD::exists(const char *path, bool *out) {
   if (out) *out = false;
+  if (writeCommitActive()) { _lastError = MICROSDEXP_INVALID; return false; }
   if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
@@ -731,6 +732,7 @@ bool I2CmicroSD::exists(const char *path) {
 
 bool I2CmicroSD::isDirectory(const char *path, bool *out) {
   if (out) *out = false;
+  if (writeCommitActive()) { _lastError = MICROSDEXP_INVALID; return false; }
   if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
@@ -747,6 +749,7 @@ bool I2CmicroSD::isDirectory(const char *path) {
 
 bool I2CmicroSD::fileSize(const char *path, uint32_t *out) {
   if (out) *out = 0;
+  if (writeCommitActive()) { _lastError = MICROSDEXP_INVALID; return false; }
   if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   uint32_t res = 0;
@@ -765,6 +768,7 @@ uint32_t I2CmicroSD::fileSize(const char *path) {
 // after opDone advances, the command byte alone is read as 8 B LE.
 bool I2CmicroSD::fileSize64(const char *path, uint64_t *out) {
   if (out) *out = 0;
+  if (writeCommitActive()) { _lastError = MICROSDEXP_INVALID; return false; }
   if (!fileModeAllowed()) return false;
   if (!validPath(path)) return false;
   if (_capsOk && !supports(MICROSDEXP_CAP_SEEK)) {
@@ -1989,6 +1993,7 @@ bool I2CmicroSD::sync() {
   if (!_fileOpen) return true;  // nothing open
   if (_appendMode) return true;  // append already committed per chunk
   if (_readMode || _readStarted) return true;  // read handles need no commit wait
+  if (_written == 0 && _lastError != MICROSDEXP_OK) return true;  // keep latch
   // Wait until every pushed byte is committed (result >= base + written).
   uint32_t target = _baseWritten + _written;
   bool ok = waitForCommitted(target, I2CMICROSD_COMMIT_TIMEOUT_MS);
