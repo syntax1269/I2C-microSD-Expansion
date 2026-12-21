@@ -1926,6 +1926,17 @@ class TestSeekTell(unittest.TestCase):
         self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
         self.assertTrue(dev.close())
 
+    def test_zero_write_sync_preserves_failed_seek_error(self):
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("ZS.TXT", "x"))
+        self.assertTrue(dev.open_read_write("ZS.TXT"))
+        self.assertFalse(dev.seek(2))
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.sync())
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertTrue(dev.close())
+
     def test_read_only_handle_refuses_write(self):
         dev, bus = make_device()
         self.assertTrue(dev.begin())

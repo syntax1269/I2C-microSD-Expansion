@@ -2526,9 +2526,7 @@ class I2CmicroSD:
             self._last_error = MicroSDExpError.INVALID
             return False
         if (not self._file_open or self._append_mode or self._read_started
-                or self._read_only
-                or (self._written == 0
-                    and self._last_error != MicroSDExpError.OK)):
+                or self._read_only):
             return True
         target = self._base_written + self._written
         ok = self.wait_for_committed(target)
