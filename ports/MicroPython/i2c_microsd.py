@@ -138,6 +138,7 @@ BITBANG_MAX = 120
 # ---- STATUS.state ----------------------------------------------------------
 ST_IDLE, ST_ACCEPTED, ST_BUSY_RX, ST_BUSY_SD = 0, 1, 2, 3
 ST_TX_READY, ST_COMPLETE, ST_ERROR, ST_OVERFLOW = 4, 5, 6, 7
+_OP_DONE_STATES = (ST_TX_READY, ST_COMPLETE, ST_ERROR)
 
 # ---- STATUS.error ---------------------------------------------------------
 ST_ERR_NONE, ST_ERR_NO_FILE, ST_ERR_OPEN = 0, 1, 2
@@ -707,7 +708,7 @@ class I2CmicroSD:
                 continue
             if st.state == ST_ERROR:
                 return st.error if st.error else ST_ERR_CARD
-            if st.op_done != done_before:
+            if st.op_done != done_before and st.state in _OP_DONE_STATES:
                 return 0
             time.sleep_ms(self.poll_ms)
         self.last_error = MicroSDExpError.TIMEOUT
@@ -1329,7 +1330,7 @@ class I2CmicroSD:
             if st is None:
                 time.sleep_ms(self.poll_ms)
                 continue
-            if st.op_done != done_before:
+            if st.op_done != done_before and st.state in _OP_DONE_STATES:
                 return st.error if st.error else 0
             if st.state == ST_ERROR:
                 return st.error if st.error else ST_ERR_INVALID
