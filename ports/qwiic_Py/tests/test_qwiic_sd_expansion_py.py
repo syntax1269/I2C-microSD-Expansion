@@ -264,9 +264,9 @@ class TestQwiicContract(unittest.TestCase):
         self.assertFalse(dev.rmdir("DIR"))
         self.assertFalse(dev.remove("B.TXT"))
         self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
-        # Read-only queries are still allowed.
-        ok, present = dev.exists_checked("B.TXT")
-        self.assertTrue(ok and present)
+        # Metadata queries are refused locally while a writable stream is open.
+        self.assertIs(dev.exists("B.TXT"), False)
+        self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
 
         r = dev.open("B.TXT", "r")
         self.assertEqual(r.read(8), b"BBBB")
@@ -274,6 +274,8 @@ class TestQwiicContract(unittest.TestCase):
         chk = dev.open("A.TXT", "r")
         self.assertEqual(chk.read(16), b"PAYLOAD")
         chk.close()
+        ok, present = dev.exists_checked("B.TXT")
+        self.assertTrue(ok and present)
 
 
 class TestClock(unittest.TestCase):
@@ -359,6 +361,48 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(r.read(32), b"HELLO-WORLD")
         self.assertEqual(r.read(8), b"")
         r.close()
+
+    def test_metadata_queries_refused_during_write_session(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.open_write("/X.TXT"))
+        self.assertEqual(dev.write(b"ABCD"), 4)
+        before = bus.microSDexp.transactions
+        wrong = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        self.assertIs(dev.exists("/X.TXT"), False)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size("/X.TXT"), 0)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size64("/X.TXT"), 0)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertIs(dev.is_directory("/X.TXT"), False)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertTrue(dev.sync())
+        self.assertEqual(dev.write(b"EF"), 2)
+        self.assertTrue(dev.close())
+        self.assertTrue(dev.open_read("/X.TXT"))
+        self.assertEqual(dev.file_size64("/X.TXT"), 6)
+        self.assertEqual(dev.read(6), b"ABCDEF")
+        self.assertTrue(dev.close())
+
+    def test_metadata_queries_allowed_on_read_and_after_failed_query(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_text("READ.TXT", "READ"))
+        self.assertTrue(dev.open_read("READ.TXT"))
+        self.assertIs(dev.exists("READ.TXT"), True)
+        self.assertEqual(dev.file_size("READ.TXT"), 4)
+        self.assertIs(dev.is_directory("READ.TXT"), False)
+        self.assertEqual(dev.file_size64("READ.TXT"), 4)
+        self.assertEqual(dev.read(2), b"RE")
+        bus.microSDexp.nack_cmds = [qwiic_sd_expansion_py.MICROSDEXP_CMD_FILE_SIZE]
+        self.assertEqual(dev.file_size_checked("READ.TXT"), (False, 0))
+        self.assertNotEqual(
+            dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.OK
+        )
+        self.assertEqual(dev.read(2), b"AD")
+        self.assertTrue(dev.close())
 
     def test_non_ascii_path_roundtrip(self):
         # Protocol 9.1: non-ASCII names are UTF-8 on the wire and are never
@@ -1787,6 +1831,7 @@ class TestAsyncStateConsistency(unittest.TestCase):
             lambda: dev.seek(0),
             lambda: dev.format(0),
             lambda: dev.set_block_mode(0),
+            lambda: dev.sync(),
             lambda: dev.close(),
         ):
             self.assertFalse(call())
@@ -1795,8 +1840,10 @@ class TestAsyncStateConsistency(unittest.TestCase):
         self.assertTrue(dev._async_pending)
         bus.microSDexp.release_held()
         self.assertEqual(dev.poll_op(op), qwiic_sd_expansion_py.ASYNC_OK)
-        self.assertEqual(dev.exists_checked("PRE.TXT"), (True, True))
+        self.assertEqual(dev.exists_checked("PRE.TXT"), (False, False))
+        self.assertEqual(dev.last_error, wrong)
         self.assertTrue(dev.close())
+        self.assertEqual(dev.exists_checked("PRE.TXT"), (True, True))
 
 
 class TestSeekTell(unittest.TestCase):
@@ -1933,8 +1980,10 @@ class TestSeekTell(unittest.TestCase):
         self.assertTrue(dev.open_read_write("ZS.TXT"))
         self.assertFalse(dev.seek(2))
         self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        before = _bus.microSDexp.transactions
         self.assertTrue(dev.sync())
         self.assertEqual(dev.last_error, qwiic_sd_expansion_py.MicroSDExpError.INVALID)
+        self.assertEqual(_bus.microSDexp.transactions, before)
         self.assertTrue(dev.close())
 
     def test_read_only_handle_refuses_write(self):
