@@ -416,6 +416,17 @@ def test_capability_malformed_and_reserved():
     assert not caps.features_b & (1 << 4)
     assert not b.pin_supports_mode(protocol.MICROSDEXP_PIN_PA6, 1)
 
+    # Non-zero masks win over pin count; any scheme byte normalizes to 1.
+    edge_masks = (0x1F, 0x1D, 0x0F, 0x07, 0x03, 0x01)
+    dev = MockI2CDevice()
+    dev._caps_frame = build_caps_frame(2, 7, edge_masks)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    edge_caps = b.capabilities()
+    assert edge_caps is not None
+    assert edge_caps.pin_name_scheme == 1
+    assert edge_caps.pin_valid_modes == edge_masks
+
     # Absent optional bit refuses raw access locally, with no bus write.
     dev = MockI2CDevice()
     dev._caps_frame = build_caps_frame(

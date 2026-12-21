@@ -1900,6 +1900,16 @@ def test_capability_malformed_and_reserved():
     assert not caps.features_b & (1 << 4)
     assert caps.pin_supports_mode(PIN_PA6, PIN_MODE_PWM_OUTPUT) is False
 
+    # Non-zero masks win over pin count; any scheme byte normalizes to 1.
+    edge_masks = (0x1F, 0x1D, 0x0F, 0x07, 0x03, 0x01)
+    edge = build_frame(pin_count=2, pin_name_scheme=7, pin_masks=edge_masks)
+    bus = _FakeBus(responses={CMD_CAPABILITIES: edge})
+    sd = I2CmicroSD(bus)
+    caps = sd.capabilities()
+    assert caps is not None
+    assert caps.pin_name_scheme == PIN_NAME_SCHEME_PA6_PA7
+    assert caps.pin_valid_modes == edge_masks
+
     # Absent optional bits refuse raw access locally with no bus write.
     for mode, expected in ((0, MicroSDExpError.WRONG_MODE),
                            (1, MicroSDExpError.UNSUPPORTED)):
@@ -1914,6 +1924,15 @@ def test_capability_malformed_and_reserved():
         assert sd.raw_read_sector(0) is None
         assert sd.last_error == expected
         assert bus.writes == []
+
+
+def test_advertised_pin_masks_ignore_pin_count():
+    masks = (0x1F, 0x1D, 0x0F, 0x07, 0x03, 0x01)
+    caps = Capabilities(build_frame(pin_count=2, pin_name_scheme=7, pin_masks=masks))
+    assert caps.pin_name_scheme == PIN_NAME_SCHEME_PA6_PA7
+    assert caps.pin_valid_modes == masks
+    assert caps.pin_mode_mask(PIN_PA0) == 0x07
+    assert caps.pin_mode_mask(PIN_PA4) == 0x01
 
 
 def test_shared_path_semantics():

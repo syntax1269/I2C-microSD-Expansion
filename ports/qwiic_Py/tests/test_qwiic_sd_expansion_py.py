@@ -2247,6 +2247,17 @@ class TestCapabilityAndPathContract(unittest.TestCase):
         self.assertFalse(caps.pin_supports_mode(
             qwiic_sd_expansion_py.MICROSDEXP_PIN_PA6, 1))
 
+        # Non-zero masks win over pin count; any scheme byte normalizes to 1.
+        edge_masks = (0x1F, 0x1D, 0x0F, 0x07, 0x03, 0x01)
+        bus = mock_qwiic.MockI2CDriver()
+        bus.microSDexp.set_pin_layout(2, 7, edge_masks)
+        dev = QwiicSDExpansion(i2c_driver=bus)
+        self.assertTrue(dev.begin())
+        edge_caps = dev.capabilities()
+        self.assertIsNotNone(edge_caps)
+        self.assertEqual(edge_caps.pin_name_scheme, 1)
+        self.assertEqual(edge_caps.pin_valid_modes, edge_masks)
+
         # Absent optional bits refuse raw access locally with no bus write.
         bus = mock_qwiic.MockI2CDriver()
         bus.microSDexp.storage_mode = 0

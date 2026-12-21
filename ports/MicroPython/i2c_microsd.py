@@ -266,10 +266,7 @@ class Capabilities:
             else:
                 self.pin_valid_modes = (0, 0, 0, 0, 0, 0)
         else:
-            masks = []
-            for i in range(6):
-                masks.append(raw[i] if i < self.expansion_pin_count else 0)
-            self.pin_valid_modes = tuple(masks)
+            self.pin_valid_modes = raw
 
     def pin_names(self):
         """Pin names in PIN_MODE_READ wire order (six slots)."""
