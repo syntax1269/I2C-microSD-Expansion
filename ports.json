@@ -115,7 +115,7 @@
     "esphome": {
       "directory": "ESPHome",
       "repository": "syntax1269/I2C-microSD-Expansion_ESPHome",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "language": "C++",
       "channel": "ESPHome external component",
       "tag_prefix": "ports/ESPHome/v",

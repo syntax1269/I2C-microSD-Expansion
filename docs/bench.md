@@ -189,6 +189,7 @@ the public repository.
 | CircuitPython | 1.0.31 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors (15,270 MiB), 12 MHz card SPI | Functional 26 PASS / 0 FAIL; raw-safety 24 PASS / 0 FAIL (details in procedure table); 64 KiB CRC `D660AF09` |
 | Qwiic Python | 1.0.33 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors | Functional 24 PASS / 1 FAIL (bench check accepts only FAT12/16/32 for `CARD_INFO.fat`, so exFAT `fat=64` failed; file/data and API checks passed); raw-safety 21 PASS / 0 FAIL (details in procedure table) |
 | MicroPython | 1.0.23 | ESP32-D0WD-V3, MicroPython v1.29.0, SCL=GPIO22/SDA=GPIO21 | FAT16, 1,984,000 sectors (968.8 MiB), 12 MHz card SPI | Raw/VFS 25 PASS / 1 FAIL (details in procedure table; last sector 1,983,999 read/verify failed with `CARD_ERR` 4). Separate 256 B file roundtrip passed at 100 kHz, 400 kHz and 1 MHz |
+| ESPHome | 0.1.11 | ESP32-D0WD-V3 (ESP-IDF 6.1.1) and ESP8266EX ESP-01S, ESPHome 2026.12.1, 100 kHz | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B | Runtime monitor PASS on both: queued write/append/read, 8-append load, busy reject, module restart unavailable/restored, raw-reboot NACK error, missing-module build, shortened-deadline timeout build; ESP8266 slow queued format 6.09 s. Details below |
 | Arduino | 0.1.76 | ESP32-S3 Super Mini (`Wire.begin(2,1)`), USB CDC | not reached | Build/upload attempted; application run not captured because host resets landed in ROM download `boot:0x23`. Not counted as a hardware run |
 
 Raw-mode safety procedure results are in
@@ -197,8 +198,34 @@ rows pass except `raw-boundary`, which is partial because of the MicroPython
 1 GB last-sector failure above; `raw-power-mode-switch` and
 `raw-power-block-write` remain `<pending>` because a manual power cut was not
 performed. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
-`FILE_SIZE64` boundary, ESP-IDF 0.1.19, Zephyr 1.0.17, ESPHome 0.1.10 runtime
-and ESPHome watchdog/Wi-Fi behaviour remain untested.
+`FILE_SIZE64` boundary, ESP-IDF 0.1.19 and Zephyr 1.0.17 remain untested.
+
+The ESPHome 0.1.11 runtime monitor ran with ESPHome 2026.12.1 at 100 kHz on
+two nodes against module firmware `v19.12.8`: an ESP32-D0WD-V3 (ESP-IDF 6.1.1,
+FAT16 card 1,015,808,000 B) and an ESP8266EX ESP-01S (FAT16 card
+1,967,128,576 B). Both nodes passed the 32-entity monitor: queued 1024-byte
+write, append and read with pattern check (`first=3 last=252 sum=130560`), a
+second submit refused with `INVALID` while busy, eight back-to-back queued
+appends, module restart with unavailable entities (`card_present=false`, text
+`unknown`, numeric `NAN`) then restoration, a raw module reboot during a queued
+append producing `ERROR`/`CARD` with busy cleared and recovery, and monotonic
+uptime with unchanged reset reason. Under the sustained queued load the
+per-second loop gap peaked at 37 ms (ESP8266) and 33 ms (ESP32); API
+`device_info` RTT replies had no errors (max 134.7 ms and 40.2 ms) and ICMP
+ping had no failures. A test-only shortened-deadline build (100 ms queued
+deadline) produced `ERROR`/`CARD` on two queued reads with busy cleared and a
+21 ms loop gap. The missing-module build (no module on the configured I2C pins)
+published `card_present=false`, firmware/type/features `unknown`, numeric
+`NAN`, refused a queued submit, and stayed network-responsive. On the ESP8266
+node a queued format of the 1.8 GiB card completed in 6.09 s with a 25 ms loop
+gap, 50 API replies with no errors and a successful write/read after format.
+Physical card removal (missing-card) was not performed; the unavailable path
+was exercised by module absence and restart. The monitor found and the 0.1.11
+component fixed three runtime issues: read drains above 127 bytes failed on
+the 128-byte I2C bus buffer; closing a prefix read left stale TX bytes keeping
+STATUS at `TX_READY`; and `reboot()` now publishes unavailable entities
+immediately. The monitor build used a test-only raw reboot helper for NACK
+injection; the public component has no test-only fault API.
 
 ## Evidence index
 

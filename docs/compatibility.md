@@ -112,7 +112,7 @@ Automated checks differ by port and do not imply hardware testing:
 | MicroPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
 | ESP-IDF | Mock tested: 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates. Build/compile checked: basic example build. |
 | Zephyr | Mock tested: 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync. Build/compile checked: quickstart build. |
-| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 30 host stub tests covering all 22 shared conformance scenarios. |
+| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 31 host stub tests covering all 22 shared conformance scenarios. |
 
 Hardware behaviour and timing remain pending until recorded in the validation
 records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the
@@ -136,7 +136,7 @@ documented baseline path.
 | MicroPython | Python | 1.0.23 | Python package |
 | ESP-IDF | C++ | 0.1.19 | ESP Component Registry |
 | Zephyr | C | 1.0.17 | Zephyr module |
-| ESPHome | C++ | 0.1.10 | ESPHome external component |
+| ESPHome | C++ | 0.1.11 | ESPHome external component |
 
 ## Protocol
 

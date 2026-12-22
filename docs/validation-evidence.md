@@ -21,7 +21,8 @@ for the partially executed raw-sector qualification.
 
 The 21–22 December 2026 bench ran current-version checks against module firmware
 `v19.12.8` (central source commit `d1b7f2d`) on the RP2040-Zero (CircuitPython
-11.0.0) and ESP32-D0WD-V3 (MicroPython 1.29.0) benches. The earlier 17 December
+11.0.0), ESP32-D0WD-V3 (MicroPython 1.29.0) and ESPHome 2026.12.1 benches
+(ESP32-D0WD-V3 with ESP-IDF 6.1.1 and ESP8266EX ESP-01S). The earlier 17 December
 file-position bench and 13 December wave bench remain the records for the other
 ports; no earlier version implies a current version was tested.
 
@@ -33,7 +34,7 @@ ports; no earlier version implies a current version was tested.
 | MicroPython | 1.0.23 (21 Dec 2026) | `d1b7f2d` | `v19.12.8` | ESP32-D0WD-V3, MicroPython v1.29.0 on 2026-08-24 | 1 MHz (100/400 kHz also checked) | FAT16 1,984,000 sectors (968.8 MiB) | raw/VFS 25 PASS / 1 FAIL (last-sector CARD_ERR 4, details in procedure table); 256 B file roundtrip at 100 kHz/400 kHz/1 MHz | 1.0.23 | Hardware tested; last-LBA failure on 1 GB card open |
 | ESP-IDF | 0.1.9 (file-position); 0.1.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave health report | 0.1.19 | Not yet tested at 0.1.19 |
 | Zephyr | 1.0.9 (file-position); 1.0.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 100 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave quickstart health report | 1.0.17 | Not yet tested at 1.0.17 |
-| ESPHome | 0.1.5 (file-position) | not recorded | `v19.12.00` | ESP32 harness; ESPHome 2026.12.1 / ESP-IDF 6.1.1 | not recorded | card | file-position, raw-mode guard | 0.1.10 | Not yet tested at 0.1.10; runtime watchdog/Wi-Fi monitor pending |
+| ESPHome | 0.1.11 (22 Dec 2026); 0.1.5 (file-position) | `d1b7f2d` | `v19.12.8` (runtime); `v19.12.00` (position) | ESP32-D0WD-V3 (ESP-IDF 6.1.1) and ESP8266EX ESP-01S, ESPHome 2026.12.1 | 100 kHz (runtime) | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B (runtime); card (position) | Runtime monitor PASS on both: queued write/append/read, 8-append load, busy reject, restart unavailable/restored, raw-reboot NACK error, missing-module build, 100 ms timeout build; ESP8266 slow format 6.09 s; earlier file-position and raw-mode guard | 0.1.11 | Hardware tested; physical card removal (missing-card) not performed; manual power cuts pending |
 
 Per-port anchors: [Arduino](#arduino), [CircuitPython](#circuitpython),
 [Qwiic Python](#qwiic-python), [MicroPython](#micropython),
@@ -56,7 +57,7 @@ the 21–22 December bench section and the automated coverage table in
 | MicroPython | Hardware tested (1.0.23) | Hardware tested (1.0.13) | Hardware tested (1.0.23) | Hardware tested, partial (1.0.23: guards, LBA0 read, invalid LBAs, block device, VfsFat mount/unmount, FAT16 recovery; last LBA read failed on 1 GB card; power cuts pending) | Hardware tested (1.0.23) | Mock tested | Mock tested | Not exposed |
 | ESP-IDF | Hardware tested (0.1.9/0.1.5) | Hardware tested (0.1.9) | Hardware tested (0.1.9) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
 | Zephyr | Hardware tested (1.0.9/1.0.5) | Hardware tested (1.0.9) | Hardware tested (1.0.9) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
-| ESPHome | Hardware tested (0.1.5, compile/run example) | Hardware tested (0.1.5) | Hardware tested (0.1.5) | Not exposed | Not exposed | Not exposed | Not exposed | Procedure pending (runtime watchdog/Wi-Fi monitor not run) |
+| ESPHome | Hardware tested (0.1.11 runtime; 0.1.5 example) | Hardware tested (0.1.5) | Hardware tested (0.1.5) | Not exposed | Not exposed | Not exposed | Not exposed | Hardware tested (0.1.11 runtime: loop gap ≤37 ms, API/ICMP no errors, reset reason unchanged) |
 
 The raw-mode guard is hardware tested. The raw-sector data path and recovery are
 partially hardware tested on the three Python ports; manual power-cut rows and
@@ -76,7 +77,7 @@ is a **record template, not evidence**.
 
 | I²C clock | Physical hardware | Current status |
 |---|---|---|
-| 100 kHz | MicroPython 1.0.23 256 B write/read roundtrip on FAT16 (21 Dec 2026) | Hardware tested at representative host |
+| 100 kHz | MicroPython 1.0.23 256 B write/read roundtrip on FAT16 and ESPHome 0.1.11 runtime monitor on FAT16 (21–22 Dec 2026) | Hardware tested at representative hosts |
 | 400 kHz | MicroPython 1.0.23 256 B write/read roundtrip on FAT16 (21 Dec 2026) | Hardware tested at representative host |
 | 1 MHz | MicroPython 1.0.23 256 B roundtrip on FAT16; CircuitPython 1.0.31 and Qwiic Python 1.0.33 functional/raw runs on exFAT (21 Dec 2026) | Hardware tested at representative hosts; not every compatible board is individually validated |
 
@@ -136,10 +137,21 @@ hardware.
 
 ### ESPHome
 
-Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026).
-Latest physical record: 0.1.5 compiled with ESPHome 2026.12.1 against ESP-IDF
-6.1.1 and run on the harness; current manifest 0.1.10 is not yet tested on
-hardware. Scheduler/watchdog/Wi-Fi runtime behaviour is Procedure pending.
+Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026)
+and the 21–22 December bench section. Latest physical record: 0.1.11 runtime
+monitor on ESPHome 2026.12.1, firmware `v19.12.8`, 100 kHz, on ESP32-D0WD-V3
+(ESP-IDF 6.1.1, FAT16 1,015,808,000 B) and ESP8266EX ESP-01S (FAT16
+1,967,128,576 B). Both nodes passed queued write/append/read, an 8-append load,
+busy refusal, module restart unavailable/restored transitions, a raw-reboot NACK
+error with recovery, the missing-module build and monotonic uptime/reset-reason
+checks; per-second loop gap peaked at 37 ms / 33 ms, API RTT and ICMP had no
+failures. The ESP8266 node completed a slow queued format in 6.09 s with a
+25 ms loop gap and a successful write/read after format. A test-only 100 ms
+deadline build produced `ERROR`/`CARD` on queued reads with busy cleared. Earlier
+hardware record: 0.1.5 compiled with ESPHome 2026.12.1 / ESP-IDF 6.1.1 and run
+on the harness. Physical card removal (missing-card) was not performed; the
+unavailable path was exercised by module absence and restart. Manual power cuts
+remain pending.
 
 ## Release gating policy
 

@@ -4,6 +4,21 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.11 - 2026-12-22
+
+### Fixed
+
+- Reads cap each I2C drain at 127 bytes, the ESPHome bus buffer payload after
+  the command byte. Blocking `read_file`/`read`, queued `submit_read_file` and
+  the host tests now read blocks above 127 bytes instead of failing with
+  `CARD` on hardware.
+- Close and operation waits accept `opDone` advancing with `TX_READY` when
+  leftover prefetched read bytes keep STATUS out of `COMPLETE`; reading a
+  prefix of a larger file and closing no longer times out.
+- `reboot()` publishes unavailable entities immediately (`unknown`, `NAN`,
+  `card_present=false`), so the restart button shows the module gap without
+  racing discovery.
+
 ## 0.1.10 - 2026-12-21
 
 ### Fixed
