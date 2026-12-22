@@ -6,7 +6,7 @@
     "arduino": {
       "directory": "Arduino",
       "repository": "syntax1269/I2C-microSD-Expansion_Arduino",
-      "version": "0.1.76",
+      "version": "0.1.77",
       "language": "C++",
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v",
@@ -23,7 +23,7 @@
     "circuitpython": {
       "directory": "CircuitPython",
       "repository": "syntax1269/I2C_microSD_Expansion_CircuitPython",
-      "version": "1.0.31",
+      "version": "1.0.32",
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
@@ -41,7 +41,7 @@
     "qwiic_py": {
       "directory": "qwiic_Py",
       "repository": "syntax1269/I2C_microSD_Expansion_Qwiic_Py",
-      "version": "1.0.33",
+      "version": "1.0.34",
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",
@@ -59,7 +59,7 @@
     "micropython": {
       "directory": "MicroPython",
       "repository": "syntax1269/I2C_microSD_Expansion_MicroPython",
-      "version": "1.0.23",
+      "version": "1.0.24",
       "language": "Python",
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v",
@@ -116,7 +116,7 @@
     "esphome": {
       "directory": "ESPHome",
       "repository": "syntax1269/I2C-microSD-Expansion_ESPHome",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "language": "C++",
       "channel": "ESPHome external component",
       "tag_prefix": "ports/ESPHome/v",

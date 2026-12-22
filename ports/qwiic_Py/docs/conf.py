@@ -28,8 +28,8 @@ year_duration = (
 )
 copyright = year_duration + " I2C microSD Expansion contributors"
 
-version = "1.0.33"
-release = "1.0.33"
+version = "1.0.34"
+release = "1.0.34"
 
 language = "en"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", ".env"]

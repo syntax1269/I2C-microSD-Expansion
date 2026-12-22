@@ -5,6 +5,15 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.77] - 2026-12-22
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  stay refused locally with `INVALID` and no bus traffic after a read starts on
+  a read/write streaming handle.
+- `sync()` waits for written bytes after a read starts on a read/write handle.
+
 ## [0.1.76] - 2026-12-21
 
 ### Fixed

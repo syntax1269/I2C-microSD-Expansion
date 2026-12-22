@@ -2,6 +2,15 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.24] - 2026-12-22
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  stay refused locally with `INVALID` and no bus traffic after a read starts on
+  a read/write streaming handle.
+- VFS `stat()` maps write-session query refusal to `EIO` (`5`).
+
 ## [1.0.23] - 2026-12-21
 
 ### Fixed

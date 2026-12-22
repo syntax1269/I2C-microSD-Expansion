@@ -23,7 +23,7 @@ try:
 except ImportError:
     _IOBase = object
 
-__version__ = "1.0.23"
+__version__ = "1.0.24"
 
 DEFAULT_ADDRESS = 0x6E
 

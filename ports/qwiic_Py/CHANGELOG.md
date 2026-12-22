@@ -2,6 +2,18 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.34] - 2026-12-22
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  stay refused locally with `INVALID` and no bus traffic after a read starts on
+  a read/write streaming handle.
+- `sync()` waits for written bytes after a read starts on a read/write handle.
+- The VFS `stat()` contract states that `stat()` raises `EIO` while a writable
+  facade handle is open, including after a read starts on a read/write handle,
+  and host tests cover the behavior.
+
 ## [1.0.33] - 2026-12-21
 
 ### Fixed
