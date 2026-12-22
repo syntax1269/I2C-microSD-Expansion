@@ -53,6 +53,7 @@ EXPECTED_IDS = (
     "read-prefetch-seek",
     "stale-capability-cache",
     "one-open-file",
+    "write-then-read-guard",
 )
 
 
@@ -70,10 +71,10 @@ class SummaryContract(unittest.TestCase):
             rc = run.main(argv)
         return rc, out.getvalue(), err.getvalue()
 
-    def test_catalog_has_22_unique_scenarios_and_required_fields(self):
+    def test_catalog_has_23_unique_scenarios_and_required_fields(self):
         data = json.loads(run.SCENARIOS_PATH.read_text(encoding="utf-8"))
         rows = data["scenarios"]
-        self.assertEqual(len(rows), 22)
+        self.assertEqual(len(rows), 23)
         self.assertEqual(tuple(row["id"] for row in rows), EXPECTED_IDS)
         self.assertEqual(run.SCENARIO_IDS, EXPECTED_IDS)
         for row in rows:
@@ -93,7 +94,7 @@ class SummaryContract(unittest.TestCase):
         self.assertEqual(header[0], "Scenario")
         self.assertEqual(tuple(header[1:]), PORT_COLUMNS)
         ids = [row[0] for row in run.SCENARIOS]
-        self.assertEqual(len(ids), 22)
+        self.assertEqual(len(ids), 23)
         self.assertEqual(tuple(ids), run.SCENARIO_IDS)
         self.assertEqual(len(set(ids)), len(ids))
         for line, sid in zip(lines[2:], ids):
@@ -250,7 +251,7 @@ class SummaryContract(unittest.TestCase):
         try:
             rc, out, _err = self._run([])
             self.assertEqual(rc, 0)
-            self.assertIn("66 mock-driven cells: 66 passed, 0 failed", out)
+            self.assertIn("69 mock-driven cells: 69 passed, 0 failed", out)
 
             def boom():
                 raise AssertionError("injected default failure")

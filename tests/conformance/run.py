@@ -5,7 +5,7 @@
 """Shared conformance matrix for the three mock-driven Python ports.
 
 One runner drives each port's desktop mock through the shared scenarios listed
-in ``scenarios.json`` (twenty-two scenarios). The compiled ports (Arduino,
+in ``scenarios.json`` (twenty-three scenarios). The compiled ports (Arduino,
 ESP-IDF, Zephyr, ESPHome) are shown in ``--summary`` from ``coverage.json``:
 each host port maps every catalog ID to ``host-pass`` (with a
 ``test_scenario_<id>`` symbol verified in the port's harness source) or to

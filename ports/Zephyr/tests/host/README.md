@@ -4,7 +4,7 @@ These tests compile the real `src/microsdexp.c` as standard C against minimal st
 for Zephyr I2C, device, kernel, devicetree and logging headers. They prove
 transport error mapping, failed and malformed frame handling, STATUS-poll
 timeout exhaustion, recovery after a transient bus error, per-instance handles,
-local capability-gate refusals and all 22 shared conformance scenarios from
+local capability-gate refusals and all 23 shared conformance scenarios from
 `tests/conformance/scenarios.json` without hardware or a west workspace. The C
 compile also checks that the driver has no C++ dependency.
 
@@ -18,7 +18,7 @@ gcc -std=iso9899:2011 -Wall -Wextra \
   -o /tmp/zephyr_microsdexp_host && /tmp/zephyr_microsdexp_host
 ```
 
-Expected output: `Zephyr host tests: 38 passed`.
+Expected output: `Zephyr host tests: 40 passed`.
 
 These tests do not build a Zephyr target, prove timing on a board, or replace a
 bench run with a module and card. Target builds and supported boards are listed

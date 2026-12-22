@@ -132,6 +132,12 @@
       "title": "One open file and one async session",
       "expected": "A second open through the guarded file interface refuses locally with the port's documented error and no transaction; while an async operation is pending a second async submit refuses locally; closing releases the guard and open succeeds.",
       "protocol_section": "2. Command map; 7. Identification, date/time, clock and pin-mode reads"
+    },
+    {
+      "id": "write-then-read-guard",
+      "title": "Write-then-read session keeps query guard and commit wait",
+      "expected": "A read/write handle that wrote bytes and then started reading is still a writable session: metadata queries refuse locally with INVALID and zero bus traffic, and, where the port exposes sync(), it still waits for the written byte count. Read-only handles, append handles and a pure read stream with zero bytes written may query.",
+      "protocol_section": "2. File positioning, resume-open and 64-bit size; 3. STATUS frame operations (result latch and durability)"
     }
   ]
 }

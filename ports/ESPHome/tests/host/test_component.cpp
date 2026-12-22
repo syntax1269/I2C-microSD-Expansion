@@ -1246,6 +1246,10 @@ void test_scenario_one_open_file() {
   assert(sd.close());
 }
 
+void test_scenario_write_then_read_guard() {
+  test_write_then_read_query_guard();
+}
+
 struct ScriptedScenarioCase {
   const char *id;
   void (*fn)();
@@ -1274,6 +1278,7 @@ const ScriptedScenarioCase kScriptedScenarios[] = {
     {"read-prefetch-seek", test_scenario_read_prefetch_seek},
     {"stale-capability-cache", test_scenario_stale_capability_cache},
     {"one-open-file", test_scenario_one_open_file},
+    {"write-then-read-guard", test_scenario_write_then_read_guard},
 };
 
 void run_scripted_scenarios() {
@@ -1344,6 +1349,6 @@ int main() {
   test_write_then_read_query_guard();
   test_operation_read_data_is_bounded();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 32 passed");
+  std::puts("ESPHome host tests: 33 passed");
   return 0;
 }

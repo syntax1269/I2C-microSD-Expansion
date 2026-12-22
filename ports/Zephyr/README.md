@@ -564,7 +564,7 @@ this port. `zephyr/module.yml` identifies the module but has no version field;
 
 The driver is C11 standard plain C with no C++ dependency and no writable global state:
 all state lives in the caller-owned `struct microsdexp_dev`. Host-side error
-tests (`tests/host/test_microsdexp_errors.c`, 38 tests, including all 22 shared
+tests (`tests/host/test_microsdexp_errors.c`, 40 tests, including all 23 shared
 conformance scenarios) compile the real driver
 as C against stub Zephyr headers; see [tests/host/README.md](tests/host/README.md)
 for the command and what they prove. They do not replace a `west build` or a

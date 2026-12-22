@@ -3,7 +3,7 @@
 #ifndef CONFORMANCE_VECTORS_H
 #define CONFORMANCE_VECTORS_H
 
-#define CONFORMANCE_SCENARIO_COUNT 22
+#define CONFORMANCE_SCENARIO_COUNT 23
 
 static const char *const CONFORMANCE_SCENARIO_IDS[] = {
     "status-failed-short",
@@ -28,6 +28,7 @@ static const char *const CONFORMANCE_SCENARIO_IDS[] = {
     "read-prefetch-seek",
     "stale-capability-cache",
     "one-open-file",
+    "write-then-read-guard",
 };
 
 #endif /* CONFORMANCE_VECTORS_H */

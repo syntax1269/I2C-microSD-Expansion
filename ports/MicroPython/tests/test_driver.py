@@ -2368,6 +2368,11 @@ def test_scenario_metadata_query_guard():
     test_metadata_queries_allowed_on_read_and_after_failed_query()
 
 
+def test_scenario_write_then_read_guard():
+    """write-then-read-guard: write-then-read session keeps the query guard and commit wait."""
+    test_metadata_queries_refused_after_write_then_read()
+
+
 def test_scenario_zero_write_sync():
     """zero-write-sync: zero-write sync preserves a latched error and sends nothing."""
     test_zero_write_sync_preserves_failed_seek_error()

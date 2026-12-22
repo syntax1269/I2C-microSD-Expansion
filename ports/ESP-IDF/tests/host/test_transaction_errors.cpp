@@ -1022,6 +1022,10 @@ static void test_scenario_one_open_file(void) {
   assert(sd.close());
 }
 
+static void test_scenario_write_then_read_guard(void) {
+  test_write_then_read_query_and_sync_guards();
+}
+
 struct ScenarioCase {
   const char *id;
   void (*fn)(void);
@@ -1050,6 +1054,7 @@ static const ScenarioCase kScenarios[] = {
     {"read-prefetch-seek", test_scenario_read_prefetch_seek},
     {"stale-capability-cache", test_scenario_stale_capability_cache},
     {"one-open-file", test_scenario_one_open_file},
+    {"write-then-read-guard", test_scenario_write_then_read_guard},
 };
 
 static void run_conformance_scenarios(void) {
@@ -1103,6 +1108,6 @@ int main(void) {
   test_sync_refuses_while_async_pending();
   test_wait_op_ignores_reboot();
   run_conformance_scenarios();
-  puts("ESP-IDF host tests: 38 passed");
+  puts("ESP-IDF host tests: 39 passed");
   return 0;
 }

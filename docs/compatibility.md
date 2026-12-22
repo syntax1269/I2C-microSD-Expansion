@@ -106,13 +106,13 @@ Automated checks differ by port and do not imply hardware testing:
 
 | Port | Automated checks in CI (Mock tested / Build/compile checked) |
 |---|---|
-| Arduino | Mock tested: 28 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test. Build/compile checked: three PlatformIO compile flavours. |
-| CircuitPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
-| Qwiic Python | Mock tested: mock driver unittest suite and all 22 shared conformance scenarios. |
-| MicroPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
-| ESP-IDF | Mock tested: 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates. Build/compile checked: basic example build. |
-| Zephyr | Mock tested: 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync. Build/compile checked: quickstart build. |
-| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 31 host stub tests covering all 22 shared conformance scenarios. |
+| Arduino | Mock tested: 30 full host stub tests covering all 23 shared conformance scenarios plus 1 Tiny test. Build/compile checked: three PlatformIO compile flavours. |
+| CircuitPython | Mock tested: mock driver suite and all 23 shared conformance scenarios. |
+| Qwiic Python | Mock tested: mock driver unittest suite and all 23 shared conformance scenarios. |
+| MicroPython | Mock tested: mock driver suite and all 23 shared conformance scenarios. |
+| ESP-IDF | Mock tested: 39 host stub tests covering all 23 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates. Build/compile checked: basic example build. |
+| Zephyr | Mock tested: 40 host stub tests covering all 23 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync. Build/compile checked: quickstart build. |
+| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 33 host stub tests covering all 23 shared conformance scenarios. |
 
 Hardware behaviour and timing remain pending until recorded in the validation
 records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the

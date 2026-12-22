@@ -2467,6 +2467,12 @@ def test_scenario_metadata_query_guard():
     test_metadata_queries_allowed_on_read_and_after_failed_query()
 
 
+def test_scenario_write_then_read_guard():
+    """write-then-read-guard: write-then-read session keeps the query guard and commit wait."""
+    test_metadata_queries_refused_after_write_then_read()
+    test_sync_waits_after_write_then_read()
+
+
 def test_scenario_zero_write_sync():
     """zero-write-sync: zero-write sync preserves a latched error and sends nothing."""
     test_zero_write_sync_preserves_failed_seek_error()
@@ -2714,6 +2720,7 @@ if __name__ == "__main__":
     test_scenario_malformed_stream()
     test_scenario_unexpected_bus_response()
     test_scenario_metadata_query_guard()
+    test_scenario_write_then_read_guard()
     test_scenario_zero_write_sync()
     test_scenario_opdone_wrap()
     test_scenario_queue_full_overflow()

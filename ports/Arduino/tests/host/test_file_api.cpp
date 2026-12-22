@@ -662,6 +662,10 @@ static void test_scenario_one_open_file() {
   assert(sd.close());
 }
 
+static void test_scenario_write_then_read_guard() {
+  test_write_then_read_query_and_sync_guards();
+}
+
 struct ScenarioCase {
   const char *id;
   void (*fn)();
@@ -690,6 +694,7 @@ static const ScenarioCase kScenarios[] = {
     {"read-prefetch-seek", test_scenario_read_prefetch_seek},
     {"stale-capability-cache", test_scenario_stale_capability_cache},
     {"one-open-file", test_scenario_one_open_file},
+    {"write-then-read-guard", test_scenario_write_then_read_guard},
 };
 
 static void run_conformance_scenarios() {
@@ -751,6 +756,6 @@ int main() {
   test_zero_write_sync_preserves_failed_seek_error();
   test_sync_refuses_while_async_pending();
   run_conformance_scenarios();
-  puts("Arduino host tests: 29 passed");
+  puts("Arduino host tests: 30 passed");
   return 0;
 }

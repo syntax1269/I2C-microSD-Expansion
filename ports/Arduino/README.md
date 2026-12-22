@@ -924,7 +924,7 @@ This port has no raw-sector API. When the cached capability frame reports raw bl
 
 Full API documentation is published at https://i2c-microsd-expansion-arduino.readthedocs.io/ and can be built locally with [Sphinx](https://www.sphinx-doc.org/) from `docs/`. The documented contract, build-only CI coverage and pending bench checks for `close()`, `sync()`, append chunking, two-instance state, shared-bus clock ownership and non-reentrancy are listed in [docs/verification.md](docs/verification.md).
 
-Host-side file API tests (27 cases, including all 22 shared conformance
+Host-side file API tests (30 cases, including all 23 shared conformance
 scenarios) and Tiny sync/query tests compile off-target with a C++17 compiler
 and scripted `Arduino.h`/`Wire.h` stubs; see
 [tests/host/README.md](tests/host/README.md) for the two commands and expected

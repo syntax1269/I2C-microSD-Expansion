@@ -1181,6 +1181,11 @@ static void test_scenario_one_open_file(void)
 #endif
 }
 
+static void test_scenario_write_then_read_guard(void)
+{
+  test_write_then_read_query_and_sync_guards();
+}
+
 struct ScenarioCase {
   const char *id;
   void (*fn)(void);
@@ -1209,6 +1214,7 @@ static const struct ScenarioCase kScenarios[] = {
     {"read-prefetch-seek", test_scenario_read_prefetch_seek},
     {"stale-capability-cache", test_scenario_stale_capability_cache},
     {"one-open-file", test_scenario_one_open_file},
+    {"write-then-read-guard", test_scenario_write_then_read_guard},
 };
 
 static void run_conformance_scenarios(void)
@@ -1265,6 +1271,6 @@ int main(void)
   test_zero_write_sync_preserves_failed_seek_error();
   test_wait_op_ignores_reboot();
   run_conformance_scenarios();
-  puts("Zephyr host tests: 39 passed");
+  puts("Zephyr host tests: 40 passed");
   return 0;
 }

@@ -14,10 +14,10 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
 Expected output:
 
 ```text
-ESPHome host tests: 31 passed
+ESPHome host tests: 33 passed
 ```
 
 The fake bus in `fake_module.h` covers discovery, capabilities, blocking
 handles, queued operations, slow commits, NACKs, timeouts, bounded reads,
-seeking, prefetch, two instances and all 22 shared conformance scenarios. Each
+seeking, prefetch, two instances and all 23 shared conformance scenarios. Each
 `loop()` call is checked for the one-transaction budget.

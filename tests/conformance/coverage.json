@@ -87,6 +87,10 @@
     "one-open-file": {
       "status": "host-pass",
       "test": "test_scenario_one_open_file"
+    },
+    "write-then-read-guard": {
+      "status": "host-pass",
+      "test": "test_scenario_write_then_read_guard"
     }
   },
   "ESP-IDF": {
@@ -177,6 +181,10 @@
     "one-open-file": {
       "status": "host-pass",
       "test": "test_scenario_one_open_file"
+    },
+    "write-then-read-guard": {
+      "status": "host-pass",
+      "test": "test_scenario_write_then_read_guard"
     }
   },
   "Zephyr": {
@@ -267,6 +275,10 @@
     "one-open-file": {
       "status": "host-pass",
       "test": "test_scenario_one_open_file"
+    },
+    "write-then-read-guard": {
+      "status": "host-pass",
+      "test": "test_scenario_write_then_read_guard"
     }
   },
   "ESPHome": {
@@ -357,6 +369,10 @@
     "one-open-file": {
       "status": "host-pass",
       "test": "test_scenario_one_open_file"
+    },
+    "write-then-read-guard": {
+      "status": "host-pass",
+      "test": "test_scenario_write_then_read_guard"
     }
   }
 }
