@@ -5,7 +5,7 @@ checks. It is built only from dated records already present in the repository;
 missing facts are stated as not recorded or not yet tested rather than inferred.
 See the [bench summary](bench.md) for the dated run details and the
 [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
-for the pending raw-sector qualification.
+for the partially executed raw-sector qualification.
 
 ## Labels
 
@@ -19,23 +19,21 @@ for the pending raw-sector qualification.
 
 ## Latest validation by port and version
 
-The latest file-position bench was run on 17 December 2026 on the ESP32 harness
-with module firmware `v19.12.00`; the earlier wave bench used FAT16 cards and
-the firmware versions shown in [the wave bench](bench.md#wave-bench--the-0160-wave).
-The bench summary does not record a central source commit for those runs, so
-that cell is not filled in here. Current manifest versions are checked against
-the exact dated records; no earlier version implies a current version was
-tested.
+The 21–22 December 2026 bench ran current-version checks against module firmware
+`v19.12.8` (central source commit `d1b7f2d`) on the RP2040-Zero (CircuitPython
+11.0.0) and ESP32-D0WD-V3 (MicroPython 1.29.0) benches. The earlier 17 December
+file-position bench and 13 December wave bench remain the records for the other
+ports; no earlier version implies a current version was tested.
 
 | Port | Latest physically tested version | Central source commit | Firmware banner | Board/runtime | I²C clock | Card/filesystem | Feature scenarios covered | Current manifest version | Gap/status |
 |---|---|---|---|---|---|---|---|---|---|
-| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.76 | Not yet tested at 0.1.76 |
-| CircuitPython | 1.0.24 (file-position); 1.0.21 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.31 | Not yet tested at 1.0.31 |
-| Qwiic Python | 1.0.25 (file-position); 1.0.22 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.33 | Not yet tested at 1.0.33 |
-| MicroPython | 1.0.13 (file-position and VFS bench); 1.0.9 (wave) | not recorded | `v19.12.00` (position/VFS); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard, VFS facade; wave file/query suite | 1.0.23 | Not yet tested at 1.0.23 |
+| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.76 | Not yet tested at 0.1.76 (21 Dec build and upload to ESP32-S3 passed; application output not captured because reset landed in `boot:0x23` download mode) |
+| CircuitPython | 1.0.31 (21 Dec 2026) | `d1b7f2d` | `v19.12.8` | RP2040-Zero, CircuitPython 11.0.0 | 1 MHz | exFAT 15,270 MiB (31,272,960 sectors); FAT32 recovery | functional 26 PASS / 0 FAIL; raw-safety 24 PASS / 0 FAIL (10 mode cycles, guards, CRC, LBA0/last, invalid LBAs, block device, VFS facade, format recovery) | 1.0.31 | Hardware tested; manual power-cut raw rows remain pending |
+| Qwiic Python | 1.0.33 (21 Dec 2026) | `d1b7f2d` | `v19.12.8` | RP2040-Zero, CircuitPython 11.0.0 | 1 MHz | exFAT 15,270 MiB; FAT32 recovery | functional 24 PASS / 1 FAIL (bench assertion accepts only FAT12/16/32 although card is exFAT; data/API checks passed); raw-safety 21 PASS / 0 FAIL (guards, LBA0/last, invalid LBAs, block device, exFAT recovery) | 1.0.33 | Hardware tested; fix bench FAT expectation for exFAT |
+| MicroPython | 1.0.23 (21 Dec 2026) | `d1b7f2d` | `v19.12.8` | ESP32-D0WD-V3, MicroPython v1.29.0 on 2026-08-24 | 1 MHz (100/400 kHz also checked) | FAT16 1,984,000 sectors (968.8 MiB) | raw 25 PASS / 1 FAIL (last-sector read CARD_ERR 4); guards, LBA0, invalid LBAs, block device, VfsFat mount/unmount, FAT recovery; 256 B roundtrip at 100 kHz/400 kHz/1 MHz | 1.0.23 | Hardware tested; last-LBA failure on 1 GB card open |
 | ESP-IDF | 0.1.9 (file-position); 0.1.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave health report | 0.1.19 | Not yet tested at 0.1.19 |
 | Zephyr | 1.0.9 (file-position); 1.0.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 100 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave quickstart health report | 1.0.17 | Not yet tested at 1.0.17 |
-| ESPHome | 0.1.5 (file-position) | not recorded | `v19.12.00` | ESP32 harness; ESPHome 2026.12.1 / ESP-IDF 6.1.1 | not recorded | card | file-position, raw-mode guard | 0.1.10 | Not yet tested at 0.1.10 |
+| ESPHome | 0.1.5 (file-position) | not recorded | `v19.12.00` | ESP32 harness; ESPHome 2026.12.1 / ESP-IDF 6.1.1 | not recorded | card | file-position, raw-mode guard | 0.1.10 | Not yet tested at 0.1.10; runtime watchdog/Wi-Fi monitor pending |
 
 Per-port anchors: [Arduino](#arduino), [CircuitPython](#circuitpython),
 [Qwiic Python](#qwiic-python), [MicroPython](#micropython),
@@ -46,39 +44,41 @@ Per-port anchors: [Arduino](#arduino), [CircuitPython](#circuitpython),
 Each cell is a summary label; the dated sources are the
 [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave),
-[VFS-facade bench](bench.md#vfs-facade-bench--17-december-2026) and the
-automated coverage table in [compatibility](compatibility.md#automated-test-coverage).
+[VFS-facade bench](bench.md#vfs-facade-bench--17-december-2026),
+the 21–22 December bench section and the automated coverage table in
+[compatibility](compatibility.md#automated-test-coverage).
 
 | Port | File operations | Positioning / FILE_SIZE64 | Raw-mode guard | Raw-sector path and recovery | VFS facade | Pins / bit-bang | Async submit/poll | ESPHome scheduler |
 |---|---|---|---|---|---|---|---|---|
-| Arduino | Hardware tested (0.1.67/0.1.62) | Hardware tested (0.1.67) | Hardware tested (0.1.67) | Procedure pending | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
-| CircuitPython | Hardware tested (1.0.24/1.0.21) | Hardware tested (1.0.24) | Hardware tested (1.0.24) | Procedure pending | Mock tested | Mock tested | Mock tested | Not exposed |
-| Qwiic Python | Hardware tested (1.0.25/1.0.22) | Hardware tested (1.0.25) | Hardware tested (1.0.25) | Procedure pending | Mock tested | Mock tested | Mock tested | Not exposed |
-| MicroPython | Hardware tested (1.0.13/1.0.9) | Hardware tested (1.0.13) | Hardware tested (1.0.13) | Procedure pending | Hardware tested (1.0.13) | Mock tested | Mock tested | Not exposed |
+| Arduino | Hardware tested (0.1.67/0.1.62) | Hardware tested (0.1.67) | Hardware tested (0.1.67) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
+| CircuitPython | Hardware tested (1.0.31) | Hardware tested (1.0.24) | Hardware tested (1.0.31) | Hardware tested, partial (1.0.31: guards, CRC, LBA0/last, block device, format recovery; power cuts pending) | Hardware tested (1.0.31) | Mock tested | Mock tested | Not exposed |
+| Qwiic Python | Hardware tested (1.0.33) | Hardware tested (1.0.25) | Hardware tested (1.0.33) | Hardware tested, partial (1.0.33: guards, LBA0/last, block device, exFAT recovery; power cuts pending) | Mock tested | Mock tested | Mock tested | Not exposed |
+| MicroPython | Hardware tested (1.0.23) | Hardware tested (1.0.13) | Hardware tested (1.0.23) | Hardware tested, partial (1.0.23: guards, LBA0, invalid LBAs, block device, VfsFat mount/unmount, FAT recovery; last LBA read failed on 1 GB card; power cuts pending) | Hardware tested (1.0.23) | Mock tested | Mock tested | Not exposed |
 | ESP-IDF | Hardware tested (0.1.9/0.1.5) | Hardware tested (0.1.9) | Hardware tested (0.1.9) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
 | Zephyr | Hardware tested (1.0.9/1.0.5) | Hardware tested (1.0.9) | Hardware tested (1.0.9) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |
 | ESPHome | Hardware tested (0.1.5, compile/run example) | Hardware tested (0.1.5) | Hardware tested (0.1.5) | Not exposed | Not exposed | Not exposed | Not exposed | Procedure pending (runtime watchdog/Wi-Fi monitor not run) |
 
-The raw-mode guard is tested locally and physically; the raw-sector data path and
-recovery are **Procedure pending** until the
-[raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
-has dated results. [The hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
+The raw-mode guard is hardware tested. The raw-sector data path and recovery are
+partially hardware tested on the three Python ports; manual power-cut rows and
+the MicroPython 1 GB last-LBA failure remain open in the
+[raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md).
+[The hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
 is a **record template, not evidence**.
 
 ## Storage-media matrix
 
 | Media / condition | FAT16 | FAT32 | exFAT | 4 GiB FILE_SIZE64 boundary |
 |---|---|---|---|---|
-| Physical hardware | Hardware tested at wave versions (FAT16 card); current manifest versions not yet tested | Not yet tested | Not yet tested | Not yet tested |
+| Physical hardware | Hardware tested (MicroPython 1.0.23 and ESP32 harness selftest, 1 GB card, 21 Dec 2026) | Hardware tested (CircuitPython 1.0.31 raw recovery and file roundtrip, 21 Dec 2026) | Hardware tested (CircuitPython 1.0.31 and Qwiic Python 1.0.33, 15,270 MiB card, 21 Dec 2026) | Not yet tested |
 | Automated checks | Mock tested / Build/compile checked | Mock tested / Build/compile checked | Mock tested / Build/compile checked | Mock tested |
 
 ## Bus-rate matrix
 
 | I²C clock | Physical hardware | Current status |
 |---|---|---|
-| 100 kHz | Zephyr 1.0.5 wave health report (13 Dec 2026) | Not yet tested at current manifest versions |
-| 400 kHz | Arduino 0.1.62 and ESP-IDF 0.1.5 wave runs (13 Dec 2026) | Not yet tested at current manifest versions |
-| 1 MHz | CircuitPython 1.0.21, Qwiic Python 1.0.22 and MicroPython 1.0.9 wave runs (13 Dec 2026) | Not yet tested at current manifest versions |
+| 100 kHz | MicroPython 1.0.23 256 B write/read roundtrip on FAT16 (21 Dec 2026); ESP32 harness 256 B selftest PASS | Hardware tested at representative host |
+| 400 kHz | MicroPython 1.0.23 256 B write/read roundtrip on FAT16 (21 Dec 2026); ESP32 harness 256 B selftest PASS | Hardware tested at representative host |
+| 1 MHz | MicroPython 1.0.23 256 B roundtrip on FAT16; CircuitPython 1.0.31 and Qwiic Python 1.0.33 functional/raw runs on exFAT (21 Dec 2026) | Hardware tested at representative hosts; not every compatible board is individually validated |
 
 ## Per-port records
 
@@ -86,30 +86,39 @@ is a **record template, not evidence**.
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-0.1.67 on firmware `v19.12.00`; current manifest 0.1.76 is not yet tested on
-hardware.
+0.1.67 on firmware `v19.12.00`. Version 0.1.76 compiled and uploaded to the
+ESP32-S3 bench on 21 December 2026, but the application run was not captured
+because the S3 reset entered `boot:0x23` ROM download mode; current manifest
+0.1.76 is not counted as hardware tested.
 
 ### CircuitPython
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
-[wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.24 on firmware `v19.12.00`; current manifest 1.0.31 is not yet tested on
-hardware.
+[wave bench](bench.md#wave-bench--the-0160-wave) and the 21–22 December bench
+section. Latest physical record: 1.0.31 on RP2040-Zero CircuitPython 11.0.0,
+firmware `v19.12.8`, exFAT 15,270 MiB, 1 MHz: functional 26 PASS / 0 FAIL and
+raw-safety 24 PASS / 0 FAIL. Manual raw power-cut rows remain pending.
 
 ### Qwiic Python
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
-[wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.25 on firmware `v19.12.00`; current manifest 1.0.33 is not yet tested on
-hardware.
+[wave bench](bench.md#wave-bench--the-0160-wave) and the 21–22 December bench
+section. Latest physical record: 1.0.33 on RP2040-Zero CircuitPython 11.0.0,
+firmware `v19.12.8`, 1 MHz: functional 24 PASS / 1 FAIL (the bench check rejects
+exFAT `fat=64`; data and API checks passed) and raw-safety 21 PASS / 0 FAIL.
+Manual raw power-cut rows remain pending.
 
 ### MicroPython
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [VFS-facade bench](bench.md#vfs-facade-bench--17-december-2026),
-[wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.13 on firmware `v19.12.00`; current manifest 1.0.23 is not yet tested on
-hardware.
+[wave bench](bench.md#wave-bench--the-0160-wave) and the 21–22 December bench
+section. Latest physical record: 1.0.23 on ESP32-D0WD-V3 with MicroPython
+v1.29.0, firmware `v19.12.8`, FAT16 1 GB card: raw-safety 25 PASS / 1 FAIL (the
+last sector LBA 1,983,999 read returned `CARD_ERR` 4 after a reported successful
+write); guards, LBA0, invalid LBAs, block device, VfsFat mount/write/read/unmount
+and FAT recovery passed. 256 B file roundtrip passed at 100 kHz, 400 kHz and
+1 MHz. Manual raw power-cut rows remain pending.
 
 ### ESP-IDF
 

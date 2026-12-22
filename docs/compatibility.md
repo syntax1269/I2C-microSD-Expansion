@@ -35,10 +35,14 @@ anchors. [The hardware test record template](https://github.com/syntax1269/I2C-m
 is a **record template, not evidence**.
 
 The raw block access row above records the feature surface. The raw-mode guard
-(refusal of file commands while raw mode is active) is **Hardware tested** in
-the file-position bench; the raw-sector data path and recovery are
-**Procedure pending** until the [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
-has dated results. The [VFS facade contract](vfs-facade.md) documents the shared support table and
+(refusal of file commands while raw mode is active) is **Hardware tested** on
+CircuitPython 1.0.31, Qwiic Python 1.0.33 and MicroPython 1.0.23. The raw-sector
+data path and recovery are **Hardware tested, partial** at those versions:
+guards, sector read/write verification, invalid LBAs, block-device I/O and
+format recovery passed; manual power-cut rows remain pending and the MicroPython
+1 GB card run failed the last-sector read/verify. See the
+[raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
+for the dated rows. The [VFS facade contract](vfs-facade.md) documents the shared support table and
 exception mapping for CircuitPython, Qwiic Python and MicroPython. ESPHome
 exposes file and query helpers but no directory listing; use `file_exists()`
 per path instead of listing.

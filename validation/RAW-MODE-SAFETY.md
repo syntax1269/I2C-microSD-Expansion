@@ -1,7 +1,9 @@
 # Raw block mode safety procedure
 
-**Procedure pending — no results yet.** Every result row below still contains
-`<pending>`; no physical raw-sector qualification has been recorded.
+**Procedure partially executed — manual power-cut rows remain pending.** The
+21–22 December 2026 bench recorded results for the rows below that do not need
+a physical power cut; the power-cut rows still contain `<pending>` and no
+claim is made for them.
 
 This procedure checks raw block mode on a real module and card. It is a bench
 procedure, not a claim that the checks have already run. Record each run in
@@ -63,15 +65,15 @@ each raw-mode row.
 
 | Check | Required record fields | Run result | Notes |
 |---|---|---|---|
-| `raw-mode-transition` | Version, commit, firmware, card, bus, supply, 10 cycles | `<pending>` | `<observations>` |
-| `raw-power-mode-switch` | Version, commit, firmware, card, power-cut point, persisted byte 21 | `<pending>` | `<observations>` |
-| `raw-power-block-write` | Version, commit, firmware, card, cut point, recovery state | `<pending>` | `<observations>` |
-| `raw-file-guard` | Version, commit, firmware, refused commands, sector check | `<pending>` | `<observations>` |
-| `raw-recovery` | Version, commit, firmware, unmount/format steps, round-trip | `<pending>` | `<observations>` |
-| `raw-invalid-lba` | Version, commit, firmware, invalid LBAs, error names | `<pending>` | `<observations>` |
-| `raw-boundary` | Version, commit, firmware, LBA 0 and last sector result | `<pending>` | `<observations>` |
-| `raw-crc-integrity` | Version, commit, firmware, seeds, CRC/pattern result | `<pending>` | `<observations>` |
-| `raw-state-guarantees` | Version, commit, firmware, documented promises and limits | `<pending>` | `<observations>` |
+| `raw-mode-transition` | Version, commit, firmware, card, bus, supply, 10 cycles | 2026-12-22 PASS | CircuitPython 1.0.31 on RP2040-Zero (CP 11.0.0), firmware `v19.12.8`, central commit `d1b7f2d`, exFAT 31,272,960 sectors, 1 MHz, USB 3.3 V bench supply (not metered): 10/10 enter + 10/10 exit cycles passed (`mode=1` then `mode=0` after each reboot); final raw→file roundtrip passed |
+| `raw-power-mode-switch` | Version, commit, firmware, card, power-cut point, persisted byte 21 | `<pending>` | Manual power cut not performed; host cannot remove module power |
+| `raw-power-block-write` | Version, commit, firmware, card, cut point, recovery state | `<pending>` | Manual power cut not performed; no atomicity claim |
+| `raw-file-guard` | Version, commit, firmware, refused commands, sector check | 2026-12-22 PASS | CircuitPython 1.0.31: OPEN, LIST_DIR, MAKE_DIR, FORMAT, SEEK, FILE_SIZE64, COPY and free-space commands refused (wire NACK and host API refusal); sector 1000 CRC32 `3D1C0CA2` unchanged and mode still raw. Qwiic Python 1.0.33: OPEN/LIST_DIR/MAKE_DIR/FORMAT refused. MicroPython 1.0.23 on ESP32-D0WD-V3 (MicroPython 1.29.0, FAT16 1 GB): OPEN/LIST_DIR/MAKE_DIR/FORMAT refused with `WRONG_MODE` 11. All at firmware `v19.12.8`, central commit `d1b7f2d`, 1 MHz, 3.3 V bench supply (not metered) |
+| `raw-recovery` | Version, commit, firmware, unmount/format steps, round-trip | 2026-12-22 PASS | CircuitPython 1.0.31: exited raw after destructive LBA0/last writes, formatted FAT32, 512 B file roundtrip, VFS facade mount/write/read/unmount, final raw→file. Qwiic Python 1.0.33: exited raw, formatted exFAT, 512 B file roundtrip, final raw→file. MicroPython 1.0.23: exited raw, formatted FAT16, mounted `I2CSDBlockDev` through `os.mount`, wrote/read and unmounted, file visible in file mode, final raw→file. Card/filesystem was disposable in each run |
+| `raw-invalid-lba` | Version, commit, firmware, invalid LBAs, error names | 2026-12-22 PASS | CircuitPython 1.0.31 and Qwiic Python 1.0.33 on 31,272,960-sector card, and MicroPython 1.0.23 on 1,984,000-sector card: reads at `sector_count` and `0xFFFFFFFF` returned `None`, writes returned `False` (`INVALID` 6); no out-of-range write occurred |
+| `raw-boundary` | Version, commit, firmware, LBA 0 and last sector result | 2026-12-22 PARTIAL | LBA 0 read/write/verify passed on all three Python ports and both cards. Last sector 31,272,959 read/write/verify passed on CircuitPython 1.0.31 and Qwiic Python 1.0.33 (exFAT 31,272,960 sectors). On the 1 GB FAT16 card with MicroPython 1.0.23, last sector 1,983,999 read failed `CARD_ERR` 4, write returned True, and readback failed `CARD_ERR` 4; this last-LBA failure remains open |
+| `raw-crc-integrity` | Version, commit, firmware, seeds, CRC/pattern result | 2026-12-22 PASS | CircuitPython 1.0.31: seeds 144/37/91 at LBAs 1000/2000/3000, full 512 B compare and CRC32 `D4CD39D5` / `8479D44E` / `25DD3E94`. Qwiic Python 1.0.33: LBAs 1000, 1001 and last sector verified. MicroPython 1.0.23: LBAs 1000 and 2000 full 512 B write/read verified; no mismatches or retries |
+| `raw-state-guarantees` | Version, commit, firmware, documented promises and limits | 2026-12-22 RECORDED | Mode persists in EEPROM slot 7 and is reported in capability byte 21 after reboot; raw mode bypasses filesystem checks and file commands are refused there; interrupted raw writes are not atomic and can corrupt metadata; recovery is formatting or filesystem repair; manual power-cut observations remain pending |
 
 Power cuts and physical supply measurements are manual bench steps: the host
 cannot remove module power or probe voltages over the I²C bus. Leave rows

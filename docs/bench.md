@@ -177,6 +177,29 @@ closed size (0 for a new file), and any query replaces the `STATUS.result`
 latch, so the probe's write-progress `sync()` timed out until `CLOSE_FLUSH`
 closed the file (the file was intact, 6 bytes).
 
+## Review 9a bench — 21–22 December 2026
+
+Current-version checks ran on disposable cards with module firmware `v19.12.8`
+and central source commit `d1b7f2d`, all at 1 MHz unless noted. Supply was the
+bench USB 3.3 V rail (voltage not metered). Private raw logs were kept outside
+the public repository.
+
+| Port / bench | Version | Board / runtime | Card | Result |
+|---|---|---|---|---|
+| CircuitPython | 1.0.31 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors (15,270 MiB), 12 MHz card SPI | Functional 26 PASS / 0 FAIL; raw-safety 24 PASS / 0 FAIL (10 mode cycles, guards, CRC, LBA0/last, invalid LBAs, block device, VFS facade, FAT32 recovery, final raw→file); 64 KiB CRC `D660AF09` |
+| Qwiic Python | 1.0.33 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors | Functional 24 PASS / 1 FAIL (bench check accepts only FAT12/16/32 for `CARD_INFO.fat`, so exFAT `fat=64` failed; file/data and API checks passed); raw-safety 21 PASS / 0 FAIL (guards, LBA0/last, invalid LBAs, block device, exFAT recovery, final raw→file) |
+| MicroPython | 1.0.23 | ESP32-D0WD-V3, MicroPython v1.29.0, SCL=GPIO22/SDA=GPIO21 | FAT16, 1,984,000 sectors (968.8 MiB), 12 MHz card SPI | Raw/VFS 25 PASS / 1 FAIL: guards, LBA0, invalid LBAs, block-device window I/O, FAT16 recovery, actual `os.mount` VfsFat write/read/unmount, final raw→file; last sector 1,983,999 read returned false (`CARD_ERR` 4), write reported true, readback false (`CARD_ERR` 4). Separate 256 B file roundtrip passed at 100 kHz, 400 kHz and 1 MHz |
+| Arduino | 0.1.76 | ESP32-S3 Super Mini (`Wire.begin(2,1)`), USB CDC | not reached | PlatformIO build and upload passed (371,106 B flash, 24,240 B RAM); application run not captured because host resets landed in ROM download `boot:0x23`. Not counted as a hardware run |
+
+Raw-mode safety procedure results are in
+[validation/RAW-MODE-SAFETY.md](../validation/RAW-MODE-SAFETY.md): executed
+rows pass except `raw-boundary`, which is partial because of the MicroPython
+1 GB last-sector failure above; `raw-power-mode-switch` and
+`raw-power-block-write` remain `<pending>` because a manual power cut was not
+performed. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
+`FILE_SIZE64` boundary, ESP-IDF 0.1.19, Zephyr 1.0.17, ESPHome 0.1.10 runtime
+and ESPHome watchdog/Wi-Fi behaviour remain untested.
+
 ## Evidence index
 
 Each port's repository holds the suite that produced its result. The suites
