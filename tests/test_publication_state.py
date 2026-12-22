@@ -178,6 +178,12 @@ class PublicationStateTests(unittest.TestCase):
         self.assertIs(pub.stages["tag"], ps.Stage.INVALID)
         self.assertFalse(pub.complete)
 
+    def test_branch_changelog_accepts_v_prefix(self):
+        fake = FakeGitHub()
+        fake.changelog = f"# Changelog\n\n## v{VERSION} - 2026-01-01\n\n- item\n"
+        pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
+        self.assertTrue(pub.complete)
+
     def test_branch_behind_target_is_pending_for_new_version(self):
         fake = FakeGitHub()
         fake.changelog = "# Changelog\n\n## [1.2.2] - 2026-01-01\n"

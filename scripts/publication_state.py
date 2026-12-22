@@ -113,7 +113,7 @@ def _get_json(url: str, headers: dict[str, str], http_get: HttpGet) -> tuple[int
 
 def _top_changelog_version(text: str) -> str | None:
     for line in text.splitlines():
-        match = re.match(r"^##\s+\[?([^\]\s(]+)\]?", line.strip())
+        match = re.match(r"^##\s+\[?[vV]?([^\]\s(]+)\]?", line.strip())
         if match:
             return match.group(1)
     return None
