@@ -52,6 +52,7 @@ architecture
 compatibility
 raw-block-mode
 vfs-facade
+concurrency-and-ownership
 bench
 validation-evidence
 ```
