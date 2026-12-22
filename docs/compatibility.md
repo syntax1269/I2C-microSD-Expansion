@@ -18,7 +18,7 @@ authority for firmware-dependent features.
 |---|---|---|---|---|---|---|---|
 | File/dir/query | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Positioning (SEEK/TELL/OPEN_RDWR/FILE_SIZE64) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Async submit/poll | Yes | Yes | Yes | Yes | Yes | Yes | No |
+| Async submit/poll | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | VFS facade | No | Yes | Yes | Yes | No | No | No |
 | Raw block access | Not exposed | Yes | Yes | Yes | Not exposed | Not exposed | Not exposed |
 | Directory listing | Yes | Yes | Yes | Yes | Yes | Yes | No |
@@ -62,7 +62,7 @@ pages.
 | MicroPython | Blocking calls poll `STATUS` in a sleep loop; failures return `False`/`None` and set `last_error` | `AsyncOp`, `begin_*()`, `poll_op()`, `write_now()`, `read_now()`, `committed_bytes()` | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), module error code, or `ASYNC_IOERR` (-2) with token pending; finished token latched; VFS raises `OSError` |
 | ESP-IDF | Blocking `open*`, `write`, `read`, `sync`, `close` poll `STATUS` until completion or timeout | `beginOpen*`/`beginClose`/`beginFormat`/`beginQuery`, `pollOp`, `writeNow`, `readNow`, `committedBytes` | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) with token pending; finished token latched |
 | Zephyr | Blocking `microsdexp_*` calls poll `STATUS` and block the calling thread | With `CONFIG_MICROSDEXP_ASYNC=y`: `microsdexp_begin_*()`, `microsdexp_poll_op()`, `microsdexp_write_now()`, `microsdexp_read_now()` | `MICROSDEXP_ASYNC_BUSY` (-1), `MICROSDEXP_ASYNC_OK` (0), module error 1..6, or `MICROSDEXP_ASYNC_IOERR` (-2) with token pending; finished token latched |
-| ESPHome | Component polls state on `update_interval`; lambda helpers block with fixed 15 s / 30 s / 300 s budgets | No submit/poll API | Helpers return `bool`/values; `last_error()` holds the module code; entities publish state |
+| ESPHome | Component polls state on `update_interval`; lambda helpers block with fixed 15 s / 30 s / 300 s budgets | Queued API: `submit_write_file()`, `submit_append_file()`, `submit_read_file()`, `submit_format_card()`, `operation_busy()`, `operation_state()`; `loop()` advances one I²C transaction per call | Submit returns `bool` and refuses a concurrent job with `ERR_INVALID`; `operation_state()` is `IDLE`/`RUNNING`/`DONE`/`ERROR`; failed jobs latch `ERROR` and clear busy; `last_error()` holds the module/bus code; entities publish state |
 
 Port API pages:
 [Arduino](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/Arduino/README.md#non-blocking-api-arduino),

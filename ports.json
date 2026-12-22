@@ -120,7 +120,7 @@
       "channel": "ESPHome external component",
       "tag_prefix": "ports/ESPHome/v",
       "features": {
-        "async": "no",
+        "async": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "no",
