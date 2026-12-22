@@ -66,6 +66,7 @@ enum JobStep : uint8_t {
   JS_READ_OPEN_CMD,
   JS_READ_OPEN_WAIT,
   JS_READ_PRIME,
+  JS_READ_PRIME_WAIT,
   JS_READ_STATUS,
   JS_READ_DRAIN,
   JS_READ_CLOSE_CMD,
@@ -513,7 +514,9 @@ bool I2CMicroSDExpansion::wait_op_(uint8_t baseline, uint32_t timeout_ms) {
     last_state = frame.state;
     last_error = frame.error;
     if (frame.op_done != baseline) {
-      if (frame.state == ST_COMPLETE && frame.error == ERR_NONE) {
+      // A close can complete while stale prefetched read bytes still keep
+      // STATUS in TX_READY; opDone advancing with no error is the contract.
+      if ((frame.state == ST_COMPLETE || frame.state == ST_TX_READY) && frame.error == ERR_NONE) {
         this->last_error_ = ERR_NONE;
         return true;
       }
@@ -1867,7 +1870,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       this->op_baseline_ = frame.op_done;
@@ -1932,7 +1936,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       if (static_cast<uint32_t>(frame.result - this->job_base_result_) < this->job_data_len_) {
@@ -1997,7 +2002,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       this->op_baseline_ = frame.op_done;
@@ -2033,7 +2039,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       this->op_baseline_ = frame.op_done;
@@ -2052,6 +2059,24 @@ void I2CMicroSDExpansion::step_operation_() {
         return;
       }
       this->read_started_ = true;
+      this->job_step_ = JS_READ_PRIME_WAIT;
+      return;
+
+    case JS_READ_PRIME_WAIT:
+      // OP_READ advances opDone when the stream is ready. Record that advance
+      // so the close wait uses the close op's own opDone as its baseline.
+      if (!this->read_status_(&frame)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
+        return;
+      }
+      if (frame.op_done == this->op_baseline_) {
+        return;
+      }
+      this->op_baseline_ = frame.op_done;
       this->job_step_ = JS_READ_STATUS;
       return;
 
@@ -2128,7 +2153,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       this->clear_file_state_();
@@ -2155,7 +2181,8 @@ void I2CMicroSDExpansion::step_operation_() {
         this->fail_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
-      if (frame.op_done == this->op_baseline_ || frame.state != ST_COMPLETE) {
+      if (frame.op_done == this->op_baseline_ ||
+          (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
         return;
       }
       this->finish_job_();

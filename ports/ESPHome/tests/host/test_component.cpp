@@ -162,11 +162,17 @@ class FakeBus : public i2c::I2CBus {
         pending_polls = busy_polls_after_close;
         state = ST_BUSY_SD;
         error = ERR_NONE;
+        tx_avail = 0;
       } else {
         committed_result += uncommitted;
         uncommitted = 0;
         result = static_cast<uint32_t>(committed_result);
         complete_now();
+        // Firmware refreshStatus lets leftover staged read bytes keep the
+        // state at TX_READY after the close op advanced opDone.
+        if (tx_avail > 0) {
+          state = ST_TX_READY;
+        }
       }
     } else if (cmd == CMD_FILE_EXISTS) {
       complete_now();
@@ -195,14 +201,18 @@ class FakeBus : public i2c::I2CBus {
 
   void prime_read() {
     int remaining = file_len - read_pos;
+    op_done++;
+    error = ERR_NONE;
     if (remaining <= 0) {
       tx_avail = 0;
       state = ST_COMPLETE;
       return;
     }
     // The module reports the remaining bytes and caps one drain by the
-    // capability block, not by the host bus buffer.
+    // capability block, not by the host bus buffer. OP_READ advances opDone
+    // and publishes TX_READY.
     tx_avail = static_cast<uint16_t>(remaining);
+    state = ST_TX_READY;
   }
 
   void serve_read(uint8_t cmd, uint8_t *data, size_t len) {
@@ -425,12 +435,24 @@ void test_large_blocking_and_handle_reads() {
   assert(sd.read_file("BIG.BIN", out, sizeof(out), &got));
   assert(got == sizeof(out));
   assert(memcmp(out, bus.file_data, sizeof(out)) == 0);
+  uint8_t part[100] = {};
+  got = 0;
+  assert(sd.read_file("BIG.BIN", part, sizeof(part), &got));
+  assert(got == sizeof(part));
+  assert(memcmp(part, bus.file_data, sizeof(part)) == 0);
   assert(sd.open_read("BIG.BIN"));
   uint8_t handle_out[300] = {};
   got = 0;
   assert(sd.read(handle_out, sizeof(handle_out), &got));
   assert(got == sizeof(handle_out));
   assert(memcmp(handle_out, bus.file_data, sizeof(handle_out)) == 0);
+  assert(sd.close());
+  assert(sd.open_read("BIG.BIN"));
+  uint8_t handle_part[100] = {};
+  got = 0;
+  assert(sd.read(handle_part, sizeof(handle_part), &got));
+  assert(got == sizeof(handle_part));
+  assert(memcmp(handle_part, bus.file_data, sizeof(handle_part)) == 0);
   assert(sd.close());
 }
 
