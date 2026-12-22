@@ -386,6 +386,47 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(dev.read(6), b"ABCDEF")
         self.assertTrue(dev.close())
 
+    def test_metadata_queries_refused_after_write_then_read(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_file("/RW.TXT", b"S" * 16))
+        self.assertTrue(dev.open_read_write("/RW.TXT"))
+        self.assertEqual(dev.write(b"W" * 100), 100)
+        self.assertTrue(dev.seek(0))
+        self.assertEqual(len(dev.read(8)), 8)
+        before = bus.microSDexp.transactions
+        wrong = qwiic_sd_expansion_py.MicroSDExpError.INVALID
+        self.assertIs(dev.exists("/OTHER.BIN"), False)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size("/OTHER.BIN"), 0)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(dev.file_size64("/OTHER.BIN"), 0)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertIs(dev.is_directory("/OTHER.BIN"), False)
+        self.assertEqual(dev.last_error, wrong)
+        self.assertEqual(bus.microSDexp.transactions, before)
+        self.assertTrue(dev.close())
+
+    def test_sync_waits_after_write_then_read(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_file("/RW.TXT", b"S" * 16))
+        self.assertTrue(dev.open_read_write("/RW.TXT"))
+        self.assertEqual(dev.write(b"W" * 100), 100)
+        self.assertTrue(dev.seek(0))
+        self.assertEqual(len(dev.read(8)), 8)
+        seen = []
+        original = dev.wait_for_committed
+        dev.wait_for_committed = lambda target, timeout_ms=5: (
+            seen.append(target), False
+        )[1]
+        try:
+            self.assertFalse(dev.sync())
+        finally:
+            dev.wait_for_committed = original
+        self.assertEqual(seen, [100])
+        self.assertTrue(dev.close())
+
     def test_metadata_queries_allowed_on_read_and_after_failed_query(self):
         dev, bus = make_device()
         self.assertTrue(dev.begin())

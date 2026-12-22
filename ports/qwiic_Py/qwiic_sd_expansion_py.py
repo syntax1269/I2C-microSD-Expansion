@@ -1527,7 +1527,8 @@ class QwiicSDExpansion(object):
     def _reject_metadata_query_during_write(self):
         """Refuse metadata queries while a writable stream owns the latch."""
         if (self._file_open and not self._append_mode
-                and not self._read_only and not self._read_started):
+                and not self._read_only
+                and not (self._read_started and self._written == 0)):
             self._last_error = MicroSDExpError.INVALID
             return True
         return False
@@ -2822,11 +2823,13 @@ class QwiicSDExpansion(object):
         """
         Wait until every byte written so far is committed to the card.
 
-        Returns `True` when committed without closing. With a writable
-        streaming handle and zero bytes written in this session, a latched
-        error is kept and `True` is returned without polling. While an async
-        operation is pending, returns `False` with `INVALID` and sends no
-        transaction; this call is refused locally.
+        Returns `True` when committed without closing. No polling is done
+        when no file is open or the handle is append, read-only, or a pure
+        read stream with zero bytes written. With a writable streaming handle
+        and zero bytes written in this session, a latched error is kept and
+        `True` is returned without polling. While an async operation is
+        pending, returns `False` with `INVALID` and sends no transaction; this
+        call is refused locally.
 
         :return: `True` when the data is on the card
         :rtype: bool
@@ -2835,7 +2838,7 @@ class QwiicSDExpansion(object):
             self._last_error = MicroSDExpError.INVALID
             return False
         if (not self._file_open or self._append_mode or self._read_only
-                or self._read_started):
+                or (self._read_started and self._written == 0)):
             return True
         if self._written == 0 and self._last_error != MicroSDExpError.OK:
             # Nothing to commit; keep the latched error instead of replacing

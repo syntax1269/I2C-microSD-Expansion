@@ -66,9 +66,11 @@ handle and zero bytes written in the session, it returns `True` without polling
 and keeps a latched error. While an async operation is pending, `sync()`
 returns `False` with `INVALID` and sends no transaction. In revision 2,
 `exists`, `is_directory`, `file_size` and `file_size64` refuse locally with
-`INVALID` and no I²C traffic while a writable streaming handle is open so they
-cannot replace the commit counter in `STATUS.result`. Read-only and append
-handles may query; queries leave the file cursor and read stream intact.
+`INVALID` and no I²C traffic while a writable streaming handle is open
+(including a read/write handle after a read starts) so they cannot replace the
+commit counter in `STATUS.result`. Read-only handles, append handles, and a
+read/write handle with zero bytes written may query; queries leave the file
+cursor and read stream intact.
 
 ### File positioning and 64-bit sizes (firmware v19.12+)
 
