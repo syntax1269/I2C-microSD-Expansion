@@ -24,34 +24,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Plan incomplete port versions
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          set +e
+          python3 scripts/publication_state.py --plan --manifest ports.json > publication-plan.json
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            cat publication-plan.json >&2 || true
+            exit 1
+          fi
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            exit "$code"
+          fi
+          python3 - <<'PY'
+          import json, os
+          plan = json.load(open("publication-plan.json", encoding="utf-8"))
+          print(json.dumps(plan, indent=2))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("plan=" + json.dumps(plan) + "\n")
+          PY
+
       - name: Dispatch Publish port for unpublished port versions
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ steps.plan.outputs.plan }}
         run: |
           python3 - <<'PY'
-          import json, os, subprocess, sys, time, urllib.error, urllib.request
+          import json, os, sys, time, urllib.error, urllib.request
 
           token = os.environ["GH_TOKEN"]
           repository = os.environ["GITHUB_REPOSITORY"]
-          manifest = json.load(open("ports.json", encoding="utf-8"))
-
-          pending = []
-          for port, entry in manifest["ports"].items():
-              version = entry["version"]
-              repo = entry["repository"]
-              probe = subprocess.run(
-                  ["git", "ls-remote", "--tags", f"https://github.com/{repo}.git",
-                   f"refs/tags/v{version}"],
-                  capture_output=True, text=True, timeout=60,
-                  env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-              )
-              if probe.returncode != 0:
-                  sys.exit(f"::error::cannot read tags of {repo}: {probe.stderr.strip()}")
-              if probe.stdout.strip():
-                  print(f"{port} {version}: already published in {repo}")
-              else:
-                  print(f"{port} {version}: not published yet")
-                  pending.append((port, version))
+          plan = json.loads(os.environ["PLAN"])
+          pending = [(item["port"], item["version"]) for item in plan]
 
           headers = {
               "Authorization": f"Bearer {token}",
@@ -96,5 +106,5 @@ jobs:
               print(f"{port} {version}: dispatched Publish port with dry_run=false")
 
           if not pending:
-              print("all ports are published at their ports.json versions; nothing to dispatch")
+              print("all configured publication stages are complete; nothing to dispatch")
           PY

@@ -342,11 +342,74 @@ jobs:
         run: esphome compile examples/quickstart.yaml
         working-directory: dist/${{ needs.export.outputs.name }}
 
+  recovery-plan:
+    name: Publication recovery plan
+    needs: [export, preflight]
+    runs-on: ubuntu-latest
+    outputs:
+      need_branch: ${{ steps.state.outputs.need_branch }}
+      need_tag: ${{ steps.state.outputs.need_tag }}
+      need_release: ${{ steps.state.outputs.need_release }}
+      need_pypi: ${{ steps.state.outputs.need_pypi }}
+      need_registry: ${{ steps.state.outputs.need_registry }}
+      blocked: ${{ steps.state.outputs.blocked }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read per-channel publication state
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--manifest ports.json --port "$PORT" --version "$VERSION" --json)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          set +e
+          python3 scripts/publication_state.py "${args[@]}" > publication-state.json
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            cat publication-state.json >&2 || true
+            exit 1
+          fi
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            exit "$code"
+          fi
+          python3 - <<'PY'
+          import json, os
+          document = json.load(open("publication-state.json", encoding="utf-8"))
+          entry = document["ports"][0]
+          dry = document.get("dry_run", False)
+          stages = entry["stages"]
+          blocked = any(value == "INVALID" for value in stages.values())
+          outputs = {
+              "blocked": str(blocked).lower(),
+          }
+          for name in ("branch", "tag", "release", "pypi", "registry"):
+              need = (not dry) and stages.get(name) == "PENDING"
+              outputs["need_" + name] = str(need).lower()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              for key, value in outputs.items():
+                  out.write(f"{key}={value}\n")
+          print(json.dumps(entry, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publication-state
+          path: publication-state.json
+
   publish:
     name: Publish distribution repository
     needs:
       - export
       - preflight
+      - recovery-plan
       - conformance
       - validate-arduino
       - validate-circuitpython
@@ -355,7 +418,7 @@ jobs:
       - validate-esp-idf
       - validate-zephyr
       - validate-esphome
-    if: always() && !inputs.dry_run && needs.preflight.result == 'success' && needs.conformance.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && !inputs.dry_run && needs.preflight.result == 'success' && needs.conformance.result == 'success' && needs.recovery-plan.result == 'success' && needs.recovery-plan.outputs.blocked != 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -365,6 +428,7 @@ jobs:
           path: dist/${{ needs.export.outputs.name }}
 
       - name: Push exported tree
+        if: needs.recovery-plan.outputs.need_branch == 'true' || needs.recovery-plan.outputs.need_tag == 'true'
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           REPOSITORY: ${{ needs.export.outputs.repository }}
@@ -405,21 +469,28 @@ jobs:
           }
 
           git add -A
+          STAGED_TREE="$(git write-tree)"
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+            TAG_TREE="$(git rev-parse "refs/tags/v${VERSION}^{tree}")"
+            if [ "${TAG_TREE}" != "${STAGED_TREE}" ]; then
+              echo "::error::existing tag points to different content; bump version; never move tag" >&2
+              exit 1
+            fi
+            echo "tag v${VERSION} already present with matching tree"
+          fi
           if git diff --cached --quiet; then
             echo "content already at ${VERSION}; verifying the tag is published"
           else
             git commit -m "Release ${VERSION}" -m "Source: https://github.com/${SOURCE_REPO}/commit/${SOURCE_SHA}"
             push_with_retry "HEAD:${BRANCH}" "branch ${BRANCH}"
           fi
-
-          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
-            echo "tag v${VERSION} already present"
-          else
+          if ! git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
             git tag -a "v${VERSION}" -m "v${VERSION}"
+            push_with_retry "refs/tags/v${VERSION}" "tag v${VERSION}"
           fi
-          push_with_retry "refs/tags/v${VERSION}" "tag v${VERSION}"
 
       - name: Create GitHub release
+        if: needs.recovery-plan.outputs.need_release == 'true'
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           REPOSITORY: ${{ needs.export.outputs.repository }}
@@ -431,7 +502,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, urllib.error, urllib.request
+          import os, sys
+          sys.path.insert(0, "scripts")
+          import publication_state
           repository, version = os.environ["REPOSITORY"], os.environ["VERSION"]
           source_sha = os.environ["SOURCE_SHA"]
           source_repo = os.environ["SOURCE_REPO"]
@@ -446,23 +519,13 @@ jobs:
               f"Source commit: https://github.com/{source_repo}/commit/{source_sha}\n"
               f"Port: {os.environ['PORT_KEY']} ({os.environ['NAME']}) v{version}\n"
           )
-          data = json.dumps({
-              "tag_name": f"v{version}", "name": f"v{version}", "body": body,
-              "draft": False, "prerelease": False,
-          }).encode()
-          req = urllib.request.Request(
-              f"https://api.github.com/repos/{repository}/releases", data=data, method="POST",
-              headers={"Authorization": f"Bearer {os.environ['TOKEN']}",
-                       "Accept": "application/vnd.github+json",
-                       "Content-Type": "application/json"})
           try:
-              with urllib.request.urlopen(req) as resp:
-                  print("release created:", resp.status)
-          except urllib.error.HTTPError as exc:
-              if exc.code == 422:
-                  print("release already exists for this tag")
-              else:
-                  raise
+              state = publication_state.ensure_release(
+                  repository, f"v{version}", body, os.environ["TOKEN"]
+              )
+          except publication_state.PublicationError as exc:
+              sys.exit(f"::error::{exc}")
+          print("release state:", state.value)
           PY
 
   pypi:
@@ -470,6 +533,7 @@ jobs:
     needs:
       - export
       - preflight
+      - recovery-plan
       - conformance
       - validate-arduino
       - validate-circuitpython
@@ -479,7 +543,7 @@ jobs:
       - validate-zephyr
       - validate-esphome
       - publish
-    if: always() && needs.export.outputs.pypi_package != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && needs.export.outputs.pypi_package != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && needs.recovery-plan.result == 'success' && needs.recovery-plan.outputs.blocked != 'true' && (needs.recovery-plan.outputs.need_pypi == 'true' || inputs.dry_run) && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     uses: ./.github/workflows/publish-pypi.yml
     with:
       port: ${{ inputs.port }}
@@ -493,6 +557,7 @@ jobs:
     needs:
       - export
       - preflight
+      - recovery-plan
       - conformance
       - validate-arduino
       - validate-circuitpython
@@ -502,7 +567,7 @@ jobs:
       - validate-zephyr
       - validate-esphome
       - publish
-    if: always() && needs.export.outputs.registry_namespace != '' && needs.export.outputs.registry_component != '' && needs.export.outputs.registry_directory != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && needs.export.outputs.registry_namespace != '' && needs.export.outputs.registry_component != '' && needs.export.outputs.registry_directory != '' && needs.preflight.result == 'success' && needs.conformance.result == 'success' && needs.recovery-plan.result == 'success' && needs.recovery-plan.outputs.blocked != 'true' && (needs.recovery-plan.outputs.need_registry == 'true' || inputs.dry_run) && (needs.publish.result == 'success' || inputs.dry_run) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -525,6 +590,7 @@ jobs:
     needs:
       - export
       - preflight
+      - recovery-plan
       - conformance
       - validate-arduino
       - validate-circuitpython
@@ -539,6 +605,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: publication-state
+          path: publication-state
       - name: Write workflow summary
         env:
           PORT: ${{ inputs.port }}
@@ -546,6 +616,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           R_EXPORT: ${{ needs.export.result }}
           R_PREFLIGHT: ${{ needs.preflight.result }}
+          R_RECOVERY: ${{ needs.recovery-plan.result }}
           R_CONFORMANCE: ${{ needs.conformance.result }}
           R_ARDUINO: ${{ needs.validate-arduino.result }}
           R_CIRCUITPYTHON: ${{ needs.validate-circuitpython.result }}
@@ -576,11 +647,28 @@ jobs:
           registry = os.environ["R_REGISTRY"]
           if os.environ["DRY_RUN"].lower() == "true" and registry in ("skipped", ""):
               registry = "skipped (dry run)"
+          state = "skipped"
+          destination_rows = []
+          dry = os.environ.get("DRY_RUN") == "true"
+          try:
+              import json
+              document = json.load(open("publication-state/publication-state.json", encoding="utf-8"))
+              entry = document["ports"][0]
+              dry = bool(document.get("dry_run"))
+              state = ", ".join(f"{key}={value}" for key, value in entry["stages"].items())
+              for key, value in entry["stages"].items():
+                  status = "dry-run" if dry else value.lower()
+                  detail = entry.get("details", {}).get(key, "")
+                  destination_rows.append(f"| {key} | {status} | {detail} |")
+          except Exception:
+              pass
           lines = [
-              "| Port | Version | Export | Preflight | Conformance | Port validation | Publish | PyPI | Registry |",
-              "|---|---|---|---|---|---|---|---|---|",
-              f"| {port} | {os.environ['VERSION']} | {os.environ['R_EXPORT']} | {os.environ['R_PREFLIGHT']} | {os.environ['R_CONFORMANCE']} | {validation} | {publish} | {pypi} | {registry} |",
+              "| Port | Version | Export | Preflight | Recovery plan | Publication state | Conformance | Port validation | Publish | PyPI | Registry |",
+              "|---|---|---|---|---|---|---|---|---|---|---|",
+              f"| {port} | {os.environ['VERSION']} | {os.environ['R_EXPORT']} | {os.environ['R_PREFLIGHT']} | {os.environ['R_RECOVERY']} | {state} | {os.environ['R_CONFORMANCE']} | {validation} | {publish} | {pypi} | {registry} |",
           ]
+          if destination_rows:
+              lines += ["", "| Destination | Status | Detail |", "|---|---|---|", *destination_rows]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write("\n".join(lines) + "\n")
           PY

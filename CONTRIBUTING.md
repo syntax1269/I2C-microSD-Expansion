@@ -122,6 +122,48 @@ changelog. Update the
 [compatibility matrix](docs/compatibility.md) and feature table when a port's
 public surface changes.
 
+### Recovering a partial release
+
+A publish can stop between destinations: for example the distribution branch and
+release exist but PyPI or the ESP Component Registry upload did not finish.
+Re-run the same port and version instead of creating a new version. The
+recovery plan inspects every configured destination independently and only
+runs the stages that are still missing.
+
+1. Dispatch `publish-port.yml` manually with the same `port` and `version` and
+   `dry_run=true`. Read the workflow summary plan table: every configured
+   destination shows its state (complete, pending or invalid), and no need flag
+   is set for a dry run.
+2. Resolve an `INVALID` state before continuing. If an existing tag points to
+   different content, or a published version exists with different metadata,
+   do not delete or move the tag or version: bump to a new patch version and
+   release that instead. Never force-push and never retag.
+3. Dispatch the same port and version with `dry_run=false`. The summary lists
+   each destination with its result. The workflow pushes the branch and tag
+   only when they are missing, verifies an existing tag tree matches before it
+   reuses the tag, creates the release only when missing (a 422 response is
+   verified with a GET before it is accepted), and uploads to PyPI or the
+   registry only when that version is missing.
+4. If the registry upload failed after the tag and release were created,
+   re-dispatch the same port and version. The already completed stages are
+   skipped and only the registry stage runs.
+5. Confirm every configured destination in the summary is complete before
+   announcing the release.
+
+Example summary for a partial recovery (ESP-IDF version with only the registry
+upload missing):
+
+| Port | Version | Export | Preflight | Recovery plan | Publication state | Conformance | Port validation | Publish | PyPI | Registry |
+|---|---|---|---|---|---|---|---|---|---|---|
+| esp_idf | 0.1.18 | success | success | success | branch=COMPLETE, tag=COMPLETE, release=COMPLETE, registry=PENDING | success | success | success | skipped | success |
+
+| Destination | Status | Detail |
+|---|---|---|
+| branch | complete | branch main at abc1234 |
+| tag | complete | v0.1.18 resolves to abc1234 |
+| release | complete | release v0.1.18 exists |
+| registry | pending | syntax1269/i2c_microsd_expansion 0.1.18 not found |
+
 ## 8. License
 
 Contributions are accepted under the MIT License. See [`LICENSE`](LICENSE).
