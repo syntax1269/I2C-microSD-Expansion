@@ -1512,6 +1512,37 @@ def test_legacy_op_result_failure_is_not_success():
     print("test_legacy_op_result_failure_is_not_success PASS")
 
 
+def test_vfs_stat_refused_during_write_session():
+    """stat() raises EIO while a writable facade handle owns the latch."""
+    dev = MockI2CDevice()
+    dev._seed_file("OTHER.TXT", b"x")
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    vfs = I2CmicroSDVfs(b)
+    vfs.mount()
+    handle = vfs.open("/W.TXT", "w")
+    assert handle.write(b"AB") == 2
+    try:
+        vfs.stat("/OTHER.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 5, exc.args
+    else:
+        raise AssertionError("stat did not raise EIO during write session")
+    handle.close()
+    assert b.open_read_write("/W.TXT")
+    assert b.write(b"CD") == 2
+    assert b.seek(0)
+    assert len(b.read(2)) == 2
+    try:
+        vfs.stat("/OTHER.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 5, exc.args
+    else:
+        raise AssertionError("stat did not raise EIO after write-then-read")
+    assert b.close()
+    assert vfs.stat("/OTHER.TXT")[0] == 0x8000
+
+
 def test_vfs_facade():
     """VFS facade: open r/w/a, single-file guard, stat/statvfs, dirs."""
     b = make_microSDexp()
@@ -2688,6 +2719,7 @@ if __name__ == "__main__":
     test_no_retired_pin_names_or_scheme_tables()
     test_legacy_op_result_failure_is_not_success()
     test_vfs_facade()
+    test_vfs_stat_refused_during_write_session()
     test_vfs_support_table()
     test_seek_tell_open_read_write()
     test_file_size64_and_capability_gate()

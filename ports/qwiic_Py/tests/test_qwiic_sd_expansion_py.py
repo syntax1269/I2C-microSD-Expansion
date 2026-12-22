@@ -1222,6 +1222,27 @@ class TestFileApi(unittest.TestCase):
         self.assertFalse(dev._file_open)
 
 
+    def test_vfs_stat_refused_during_write_session(self):
+        dev, bus = make_device()
+        self.assertTrue(dev.begin())
+        self.assertTrue(dev.write_file("/OTHER.TXT", b"x"))
+        vfs = qwiic_sd_expansion_py.I2CmicroSDVfs(dev)
+        handle = vfs.open("/W.TXT", "w")
+        self.assertEqual(handle.write(b"AB"), 2)
+        with self.assertRaises(OSError) as caught:
+            vfs.stat("/OTHER.TXT")
+        self.assertEqual(caught.exception.args[0], 5)
+        self.assertIsNone(handle.close())
+        self.assertTrue(dev.open_read_write("/W.TXT"))
+        self.assertEqual(dev.write(b"CD"), 2)
+        self.assertTrue(dev.seek(0))
+        self.assertEqual(len(dev.read(2)), 2)
+        with self.assertRaises(OSError) as caught:
+            vfs.stat("/OTHER.TXT")
+        self.assertEqual(caught.exception.args[0], 5)
+        self.assertTrue(dev.close())
+        self.assertEqual(vfs.stat("/OTHER.TXT")[0], 0x8000)
+
     def test_vfs_facade(self):
         """VFS facade: open r/w/a, single-file guard, stat/statvfs, dirs."""
         dev, _bus = make_device()

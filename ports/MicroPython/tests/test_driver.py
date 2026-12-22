@@ -1418,6 +1418,34 @@ def test_vfs_read_open_query_failure_leaves_no_session():
         vfs.umount()
 
 
+def test_vfs_stat_refused_during_write_session():
+    bus = _VfsBus(files={"/OTHER.TXT": b"x"})
+    sd = I2CmicroSD(bus)
+    vfs = I2CmicroSDVfs(sd)
+    vfs.mount()
+    handle = vfs.open("/W.TXT", "w")
+    assert handle.write(b"AB") == 2
+    try:
+        vfs.stat("/OTHER.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 5, exc.args
+    else:
+        raise AssertionError("stat did not raise EIO during write session")
+    handle.close()
+    assert sd.open_read_write("/W.TXT")
+    assert sd.write(b"CD") == 2
+    assert sd.seek(0)
+    assert len(sd.read(2)) == 2
+    try:
+        vfs.stat("/OTHER.TXT")
+    except OSError as exc:
+        assert exc.args[0] == 5, exc.args
+    else:
+        raise AssertionError("stat did not raise EIO after write-then-read")
+    assert sd.close()
+    assert vfs.stat("/OTHER.TXT")[0] == 0x8000
+
+
 def test_vfs_raw_mode_guard():
     """The VFS facade refuses mount/open while the module is in raw mode."""
     bus = _FakeBus(status_seq=[_status_frame()])

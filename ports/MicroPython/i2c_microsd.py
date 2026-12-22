@@ -2836,17 +2836,17 @@ class I2CmicroSDVfs:
             return (_VFS_S_IFDIR, 0, 0, 1, 0, 0, 0, 0, 0, 0)
         ok, exists = self.dev.exists_checked(p)
         if not ok:
-            self._raise_io_error()
+            raise OSError(_VFS_EIO, "exists query failed")
         if not exists:
             raise OSError(_VFS_ENOENT)
         ok, is_dir = self.dev.is_directory_checked(p)
         if not ok:
-            self._raise_io_error()
+            raise OSError(_VFS_EIO, "directory query failed")
         size = 0
         if not is_dir:
             ok, size = self.dev.file_size_checked(p)
             if not ok:
-                self._raise_io_error()
+                raise OSError(_VFS_EIO, "size query failed")
         mode = _VFS_S_IFDIR if is_dir else _VFS_S_IFREG
         return (mode, 0, 0, 1, 0, 0, size, 0, 0, 0)
 

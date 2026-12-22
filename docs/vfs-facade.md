@@ -13,7 +13,7 @@ its runtime notes.
 | `umount()` | Closes any open facade handle, releases the host guard, and returns `None`. |
 | `open(path, mode="r")` | Modes `r`, `rb`, `w`, `wb`, `a`, `ab` only. Other modes raise `EINVAL`; a write mode on a read-only mount raises `EROFS`; a second open or busy session raises `EMFILE`; a missing read path raises `ENOENT`; raw mode raises `EINVAL`. Returns a context-managed file handle. |
 | `ilistdir(path="/")`, `listdir(path="/")` | Return tuples `(name, type, inode, size)` and names; raw mode raises `EINVAL`. |
-| `stat(path="/")` | Returns a 10-tuple; root is a directory; missing paths raise `ENOENT`; raw mode raises `EINVAL`. |
+| `stat(path="/")` | Returns a 10-tuple; root is a directory; missing paths raise `ENOENT`; raw mode raises `EINVAL`. While a writable streaming handle is open (including a read/write handle that wrote bytes and then started reading), `stat` on a path other than `/` raises `EIO` without bus traffic (the driver's write-session query guard); `ilistdir()`/`listdir()` remain available in that state. |
 | `statvfs(path="/")` | Returns a 10-tuple from `CARD_INFO`; an unmounted card raises `EIO`; raw mode raises `EINVAL`. |
 | `mkdir(path)`, `remove(path)`, `rmdir(path)` | Return `None` on success; driver failures map as in the exception table; raw mode raises `EINVAL`. |
 | `rename(old, new)` | Always raises `ENOTSUP` until firmware rename exists. |
@@ -31,7 +31,7 @@ filesystem owns the card.
 | Errno | Name | Cause |
 |---|---|---|
 | 2 | `ENOENT` | Missing file, missing path or no card. |
-| 5 | `EIO` | Driver, bus, query, sync, flush or close failure; unmounted card for `statvfs`. |
+| 5 | `EIO` | Driver, bus, query (including a write-session metadata query refusal), sync, flush or close failure; unmounted card for `statvfs`. |
 | 22 | `EINVAL` | Raw mode, invalid mode/path, or a closed handle operation. |
 | 24 | `EMFILE` | Second open or busy host session. |
 | 30 | `EROFS` | Write open on a read-only mount. |
