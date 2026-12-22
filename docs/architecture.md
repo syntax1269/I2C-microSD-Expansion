@@ -55,7 +55,8 @@ layers:
 - **VFS-style facade** — `I2CmicroSDVfs` presents VFS-style methods and
   context-manager file handles over the same driver. On MicroPython it can be
   mounted with `vfs.mount()`; on CircuitPython and Qwiic Python the methods are
-  called directly.
+  called directly. See the [VFS facade contract](vfs-facade.md) for the shared
+  support table, exception mapping and per-port differences.
 - **Raw block device** — after switching the module to raw block mode with
   `BLOCK_MODE` (`0x53`), `I2CSDBlockDev` exposes fixed 512-byte sectors through
   `readblocks()` / `writeblocks()` for `VfsFat`, `VfsLfs2` or direct sector I/O.

@@ -1252,6 +1252,103 @@ class TestFileApi(unittest.TestCase):
         self.assertEqual(cm.exception.args[0], 22)
         vfs.umount()
 
+    def test_vfs_support_table(self):
+        """Pin every supported VFS operation and documented OSError mapping."""
+        dev, _bus = make_device()
+        self.assertTrue(dev.begin())
+        vfs = qwiic_sd_expansion_py.I2CmicroSDVfs(dev)
+
+        def expect(errno, fn):
+            with self.assertRaises(OSError) as cm:
+                fn()
+            self.assertEqual(cm.exception.args[0], errno)
+
+        expect(95, lambda: vfs.mount(mkfs=True))
+        expect(95, lambda: vfs.rename("/A.TXT", "/B.TXT"))
+        expect(95, lambda: vfs.ioctl(99))
+        vfs.mount()
+        for bad_mode in ("x", "r+", "w+", "a+"):
+            expect(22, lambda m=bad_mode: vfs.open("/A.TXT", m))
+        vfs.mount(readonly=True)
+        expect(30, lambda: vfs.open("/A.TXT", "w"))
+        vfs.mount()
+
+        with vfs.open("/S.TXT", "w") as handle:
+            self.assertEqual(handle.write(b"hi"), 2)
+            handle.flush()
+            self.assertTrue(handle.writable())
+            self.assertFalse(handle.readable())
+        with vfs.open("/S.TXT", "a") as handle:
+            self.assertEqual(handle.write(b"!"), 1)
+        with vfs.open("/S.TXT", "rb") as handle:
+            buf = bytearray(1)
+            self.assertEqual(handle.readinto(buf), 1)
+            self.assertEqual(bytes(buf), b"h")
+            self.assertEqual(handle.read(), b"i!")
+        holder = vfs.open("/S.TXT", "r")
+        expect(24, lambda: vfs.open("/S.TXT", "r"))
+        holder.close()
+        self.assertEqual(vfs.listdir("/"), ["S.TXT"])
+        self.assertEqual(list(vfs.ilistdir("/"))[0][0], "S.TXT")
+        self.assertEqual(vfs.stat("/S.TXT")[0], 0x8000)
+        self.assertEqual(vfs.statvfs("/")[0], 512)
+        vfs.mkdir("/D")
+        vfs.rmdir("/D")
+        vfs.remove("/S.TXT")
+        vfs.sync()
+        self.assertEqual(vfs.ioctl(1), 0)
+        self.assertEqual(vfs.ioctl(3), 0)
+
+        handle = vfs.open("/F.TXT", "w")
+        handle.write(b"a")
+        original_sync = handle._inner.sync
+        handle._inner.sync = lambda: False
+        expect(5, handle.flush)
+        handle._inner.sync = original_sync
+        self.assertTrue(handle.closed)
+        self.assertFalse(vfs._file_in_use)
+        with vfs.open("/F.TXT", "r") as reopened:
+            self.assertEqual(reopened.read(), b"a")
+
+        handle = vfs.open("/C.TXT", "w")
+        handle.write(b"c")
+        original_close = handle._inner.close
+
+        def bad_close():
+            original_close()
+            return False
+
+        handle._inner.close = bad_close
+        expect(5, handle.close)
+        self.assertTrue(handle.closed)
+        self.assertFalse(vfs._file_in_use)
+        with vfs.open("/C.TXT", "r") as reopened:
+            self.assertEqual(reopened.read(), b"c")
+        vfs.remove("/F.TXT")
+        vfs.remove("/C.TXT")
+
+        saved_caps = dev._caps
+
+        class _Caps(object):
+            current_storage_mode = 1
+            max_file_name = 255
+
+        dev._caps = _Caps()
+        for action in (
+            lambda: vfs.mount(),
+            lambda: vfs.open("/X.TXT", "r"),
+            lambda: vfs.listdir("/"),
+            lambda: list(vfs.ilistdir("/")),
+            lambda: vfs.stat("/"),
+            lambda: vfs.statvfs("/"),
+            lambda: vfs.mkdir("/X"),
+            lambda: vfs.remove("/X.TXT"),
+            lambda: vfs.rmdir("/X"),
+            lambda: vfs.sync(),
+        ):
+            expect(22, action)
+        dev._caps = saved_caps
+        self.assertEqual(vfs.ioctl(2), 0)
 
     def test_raw_mode_guard(self):
         """Cached raw-mode frame rejects file-tier calls with WRONG_MODE."""

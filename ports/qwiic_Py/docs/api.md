@@ -136,6 +136,27 @@ of at least 512 MiB.
 
 ### VFS facade and raw block mode
 
+#### VFS support table
+
+| Operation | Contract |
+|---|---|
+| `mount(readonly=False, mkfs=False)` | `mkfs=True` raises `ENOTSUP`; open file raises `EMFILE`; raw mode raises `EINVAL`. |
+| `umount()` | Closes an open facade handle and releases the guard. |
+| `open(path, mode)` | Modes `r/rb/w/wb/a/ab`; other modes `EINVAL`; read-only write `EROFS`; second open `EMFILE`; raw mode `EINVAL`. |
+| `ilistdir`, `listdir`, `stat`, `statvfs` | Supported; raw mode raises `EINVAL`; missing path raises `ENOENT`; unmounted card `EIO`. |
+| `mkdir`, `remove`, `rmdir` | Supported; raw mode raises `EINVAL`. |
+| `rename` | Raises `ENOTSUP`. |
+| `sync` | Supported; failed driver sync raises `EIO`; raw mode `EINVAL`. |
+| `ioctl(1/2/3)` | Mode check/unmount/sync; all other ops raise `ENOTSUP`. |
+| File handle | `read`, `readinto`, `write`, `flush`, `close`, context manager; one open file at a time. |
+
+Exception mapping: `ENOENT` missing file/no card, `EROFS` read-only mount,
+`EMFILE` second open/busy, `ENOTSUP` rename/mkfs/ioctl, `EIO` driver/bus/sync/
+flush/close failure, `EINVAL` raw mode/invalid mode or path. A failed `flush` or
+`close` raises `EIO`, marks the handle closed and releases the host guard; data
+beyond the committed prefix is not guaranteed, so reopen and verify before
+retrying. See the [shared VFS facade contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/vfs-facade.md).
+
 See the [raw block mode guide](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/raw-block-mode.md) for the mode-switch contract, destructive-write warnings and recovery.
 
 `I2CmicroSDVfs(microSDexp)` exposes `mount()`, `umount()`, `open()`, `ilistdir()`,

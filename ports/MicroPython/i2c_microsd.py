@@ -2669,6 +2669,14 @@ class _VfsFile(_IOBase):
         self._check_open()
         if self._writable and self._mode[0] != "a":
             if not self._inner.sync():
+                self._closed = True
+                try:
+                    self._inner.close()
+                except Exception:
+                    pass
+                finally:
+                    self._vfs._file_in_use = False
+                    self._vfs._open_kind = None
                 raise OSError(_VFS_EIO)
 
     def ioctl(self, op, arg=0):
@@ -2891,6 +2899,7 @@ class I2CmicroSDVfs:
         raise OSError(_VFS_ENOTSUP)
 
     def sync(self):
+        self._check_file_mode()
         if self._open_kind == "w" and getattr(self.dev, "file_open", False):
             if not self.dev.sync():
                 self._raise_io_error()

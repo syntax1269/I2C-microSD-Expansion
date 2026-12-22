@@ -1418,6 +1418,106 @@ def test_vfs_raw_mode_guard():
             raise AssertionError("raw mode did not raise EINVAL")
 
 
+def test_vfs_support_table():
+    """Pin every supported VFS operation and documented OSError mapping."""
+    bus = _VfsBus()
+    sd = I2CmicroSD(bus)
+    vfs = I2CmicroSDVfs(sd)
+
+    def expect(errno, fn):
+        try:
+            fn()
+        except OSError as exc:
+            assert exc.args[0] == errno, (exc.args, errno)
+            return
+        raise AssertionError("expected OSError(%d)" % errno)
+
+    expect(95, lambda: vfs.mount(mkfs=True))
+    expect(95, lambda: vfs.rename("/A.TXT", "/B.TXT"))
+    expect(95, lambda: vfs.ioctl(99))
+    vfs.mount()
+    for bad_mode in ("x", "r+", "w+", "a+"):
+        expect(22, lambda m=bad_mode: vfs.open("/A.TXT", m))
+    vfs.mount(readonly=True)
+    expect(30, lambda: vfs.open("/A.TXT", "w"))
+    vfs.mount()
+
+    with vfs.open("/S.TXT", "w") as handle:
+        assert handle.write(b"hi") == 2
+        handle.flush()
+        assert handle.writable() and not handle.readable()
+    with vfs.open("/S.TXT", "a") as handle:
+        assert handle.write(b"!") == 1
+    with vfs.open("/S.TXT", "rb") as handle:
+        buf = bytearray(1)
+        assert handle.readinto(buf) == 1 and bytes(buf) == b"h"
+        assert handle.read() == b"i!"
+    holder = vfs.open("/S.TXT", "r")
+    expect(24, lambda: vfs.open("/S.TXT", "r"))
+    holder.close()
+    assert vfs.listdir("/") == ["S.TXT"]
+    assert list(vfs.ilistdir("/"))[0][0] == "S.TXT"
+    assert vfs.stat("/S.TXT")[0] == 0x8000
+    assert vfs.statvfs("/")[0] == 512
+    vfs.mkdir("/D")
+    vfs.rmdir("/D")
+    vfs.remove("/S.TXT")
+    vfs.sync()
+    assert vfs.ioctl(1) == 0
+    assert vfs.ioctl(3) == 0
+
+    handle = vfs.open("/F.TXT", "w")
+    handle.write(b"a")
+    original_sync = sd.sync
+    sd.sync = lambda: False
+    expect(5, handle.flush)
+    sd.sync = original_sync
+    assert handle.closed and not vfs._file_in_use
+    with vfs.open("/F.TXT", "r") as reopened:
+        assert reopened.read() == b"a"
+
+    handle = vfs.open("/C.TXT", "w")
+    handle.write(b"c")
+    original_close = sd.close
+
+    def bad_close():
+        original_close()
+        return False
+
+    sd.close = bad_close
+    expect(5, handle.close)
+    sd.close = original_close
+    assert handle.closed and not vfs._file_in_use
+    with vfs.open("/C.TXT", "r") as reopened:
+        assert reopened.read() == b"c"
+    vfs.remove("/F.TXT")
+    vfs.remove("/C.TXT")
+
+    saved_caps = sd._caps
+    sd._caps_ok = True
+
+    class _Caps:
+        current_storage_mode = 1
+        max_file_name = 255
+
+    sd._caps = _Caps()
+    for action in (
+        lambda: vfs.mount(),
+        lambda: vfs.open("/X.TXT", "r"),
+        lambda: vfs.listdir("/"),
+        lambda: list(vfs.ilistdir("/")),
+        lambda: vfs.stat("/"),
+        lambda: vfs.statvfs("/"),
+        lambda: vfs.mkdir("/X"),
+        lambda: vfs.remove("/X.TXT"),
+        lambda: vfs.rmdir("/X"),
+        lambda: vfs.sync(),
+    ):
+        expect(22, action)
+    sd._caps = saved_caps
+    assert vfs.ioctl(2) == 0
+
+
 class _SeekBus:
     """Stateful fake module for SEEK/TELL/OPEN_RDWR/FILE_SIZE64.
 

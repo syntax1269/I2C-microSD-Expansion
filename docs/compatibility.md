@@ -38,8 +38,10 @@ The raw block access row above records the feature surface. The raw-mode guard
 (refusal of file commands while raw mode is active) is **Hardware tested** in
 the file-position bench; the raw-sector data path and recovery are
 **Procedure pending** until the [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
-has dated results. ESPHome exposes file and query helpers but no directory
-listing; use `file_exists()` per path instead of listing.
+has dated results. The [VFS facade contract](vfs-facade.md) documents the shared support table and
+exception mapping for CircuitPython, Qwiic Python and MicroPython. ESPHome
+exposes file and query helpers but no directory listing; use `file_exists()`
+per path instead of listing.
 
 ## Call semantics and data integrity
 

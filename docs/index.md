@@ -51,6 +51,7 @@ without a logic analyzer.
 architecture
 compatibility
 raw-block-mode
+vfs-facade
 bench
 validation-evidence
 ```

@@ -1593,6 +1593,108 @@ def test_vfs_facade():
     print("test_vfs_facade PASS")
 
 
+def test_vfs_support_table():
+    """Pin every supported VFS operation and documented OSError mapping."""
+    dev = make_microSDexp()
+    assert dev.begin()
+    vfs = I2CmicroSDVfs(dev)
+
+    def expect(errno, fn):
+        try:
+            fn()
+        except OSError as exc:
+            assert exc.args[0] == errno, (exc.args, errno)
+            return
+        raise AssertionError("expected OSError(%d)" % errno)
+
+    expect(95, lambda: vfs.mount(mkfs=True))
+    expect(95, lambda: vfs.rename("/A.TXT", "/B.TXT"))
+    expect(95, lambda: vfs.ioctl(99))
+    vfs.mount()
+    for bad_mode in ("x", "r+", "w+", "a+"):
+        expect(22, lambda m=bad_mode: vfs.open("/A.TXT", m))
+    vfs.mount(readonly=True)
+    expect(30, lambda: vfs.open("/A.TXT", "w"))
+    vfs.mount()
+
+    with vfs.open("/S.TXT", "w") as handle:
+        assert handle.write(b"hi") == 2
+        handle.flush()
+        assert handle.writable() and not handle.readable()
+    with vfs.open("/S.TXT", "a") as handle:
+        assert handle.write(b"!") == 1
+    with vfs.open("/S.TXT", "rb") as handle:
+        buf = bytearray(1)
+        assert handle.readinto(buf) == 1 and bytes(buf) == b"h"
+        assert handle.read() == b"i!"
+    holder = vfs.open("/S.TXT", "r")
+    expect(24, lambda: vfs.open("/S.TXT", "r"))
+    holder.close()
+    assert vfs.listdir("/") == ["S.TXT"]
+    assert list(vfs.ilistdir("/"))[0][0] == "S.TXT"
+    assert vfs.stat("/S.TXT")[0] == 0x8000
+    assert vfs.statvfs("/")[0] == 512
+    vfs.mkdir("/D")
+    vfs.rmdir("/D")
+    vfs.remove("/S.TXT")
+    vfs.sync()
+    assert vfs.ioctl(1) == 0
+    assert vfs.ioctl(3) == 0
+
+    # Failed flush maps to EIO, closes the handle and releases the host guard.
+    handle = vfs.open("/F.TXT", "w")
+    handle.write(b"a")
+    original_sync = handle._inner.sync
+    handle._inner.sync = lambda: False
+    expect(5, handle.flush)
+    handle._inner.sync = original_sync
+    assert handle.closed and not vfs._file_in_use
+    with vfs.open("/F.TXT", "r") as reopened:
+        assert reopened.read() == b"a"
+
+    # Failed close maps to EIO and releases the guard so a reopen succeeds.
+    handle = vfs.open("/C.TXT", "w")
+    handle.write(b"c")
+    original_close = handle._inner.close
+
+    def bad_close():
+        original_close()
+        return False
+
+    handle._inner.close = bad_close
+    expect(5, handle.close)
+    assert handle.closed and not vfs._file_in_use
+    with vfs.open("/C.TXT", "r") as reopened:
+        assert reopened.read() == b"c"
+    vfs.remove("/F.TXT")
+    vfs.remove("/C.TXT")
+
+    # Raw mode refuses every file VFS call with EINVAL before bus traffic.
+    saved_caps = dev._caps
+
+    class _Caps:
+        current_storage_mode = 1
+        max_file_name = 255
+
+    dev._caps = _Caps()
+    for action in (
+        lambda: vfs.mount(),
+        lambda: vfs.open("/X.TXT", "r"),
+        lambda: vfs.listdir("/"),
+        lambda: list(vfs.ilistdir("/")),
+        lambda: vfs.stat("/"),
+        lambda: vfs.statvfs("/"),
+        lambda: vfs.mkdir("/X"),
+        lambda: vfs.remove("/X.TXT"),
+        lambda: vfs.rmdir("/X"),
+        lambda: vfs.sync(),
+    ):
+        expect(22, action)
+    dev._caps = saved_caps
+    assert vfs.ioctl(2) == 0
+    print("test_vfs_support_table PASS")
+
+
 def test_raw_mode_guard():
     """Cached raw-mode capability frame rejects file-tier calls without bus I/O."""
     assert protocol.MICROSDEXP_CMD_RAW_READ_SECTOR == 0x50
@@ -2533,6 +2635,7 @@ if __name__ == "__main__":
     test_no_retired_pin_names_or_scheme_tables()
     test_legacy_op_result_failure_is_not_success()
     test_vfs_facade()
+    test_vfs_support_table()
     test_seek_tell_open_read_write()
     test_file_size64_and_capability_gate()
     test_supports_b_uses_wire_bits()
