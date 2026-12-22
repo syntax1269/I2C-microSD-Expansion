@@ -1634,7 +1634,8 @@ class I2CmicroSD:
     def _reject_metadata_query_during_write(self):
         """Refuse metadata queries while a writable stream owns the latch."""
         if (self._file_open and not self._append_mode
-                and not self._read_only and not self._read_started):
+                and not self._read_only
+                and not (self._read_started and self._written == 0)):
             self.last_error = MicroSDExpError.INVALID
             return True
         return False

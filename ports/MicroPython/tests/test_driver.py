@@ -882,6 +882,28 @@ def test_metadata_queries_refused_during_write_session():
     assert sd.close() is True
 
 
+def test_metadata_queries_refused_after_write_then_read():
+    """Write-then-read is still a writable session for the query guard."""
+    bus = _VfsBus(files={"/RW.TXT": b"S" * 16})
+    sd = I2CmicroSD(bus)
+    assert sd.open_read_write("/RW.TXT") is True
+    assert sd.write(b"W" * 100) == 100
+    assert sd.seek(0) is True
+    assert len(sd.read(8)) == 8
+    before = len(bus.writes)
+    assert sd.exists_checked("/OTHER.BIN") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size_checked("/OTHER.BIN") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.file_size64_checked("/OTHER.BIN") == (False, 0)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.is_directory_checked("/OTHER.BIN") == (False, False)
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert len(bus.writes) == before
+    assert sd.sync() is True
+    assert sd.close() is True
+
+
 def test_metadata_queries_allowed_on_read_and_after_failed_query():
     bus = _VfsBus(files={"/READ.TXT": b"READ"})
     sd = I2CmicroSD(bus)
