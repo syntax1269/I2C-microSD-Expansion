@@ -123,6 +123,16 @@ def _false_stage_error(status: int) -> Stage:
     return Stage.PENDING if status == 404 else Stage.INVALID
 
 
+def _parse_version(value: str | None) -> tuple[int, ...] | None:
+    if not value:
+        return None
+    cleaned = value.strip().lstrip("vV")
+    parts = cleaned.split(".")
+    if not parts or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
 def check_publication(
     manifest: dict,
     port_key: str,
@@ -146,7 +156,6 @@ def check_publication(
     repo_url = f"{GITHUB_API}/repos/{repository}"
 
     branch_tree: str | None = None
-    branch_ok = False
     status, ref = _get_json(f"{repo_url}/git/ref/heads/{branch}", api_headers, http_get)
     if status != 200 or ref is None:
         stages["branch"] = _false_stage_error(status)
@@ -166,12 +175,19 @@ def check_publication(
                 stages["branch"] = Stage.INVALID if c_status != 404 else Stage.PENDING
                 details["branch"] = f"CHANGELOG.md lookup returned {c_status}"
             elif top != version:
-                stages["branch"] = Stage.INVALID
-                details["branch"] = f"CHANGELOG.md top heading is {top!r}, expected {version!r}"
+                top_version = _parse_version(top)
+                target_version = _parse_version(version)
+                if top_version is not None and target_version is not None and top_version < target_version:
+                    stages["branch"] = Stage.PENDING
+                    details["branch"] = (
+                        f"CHANGELOG.md top heading is {top!r}; branch is behind {version!r}"
+                    )
+                else:
+                    stages["branch"] = Stage.INVALID
+                    details["branch"] = f"CHANGELOG.md top heading is {top!r}, expected {version!r}"
             else:
                 stages["branch"] = Stage.COMPLETE
                 details["branch"] = f"{branch} at {branch_sha}"
-                branch_ok = True
 
     tag = f"v{version}"
     tag_stage = Stage.PENDING
@@ -218,7 +234,7 @@ def check_publication(
     elif status != 404:
         tag_detail = f"tag lookup returned {status}"
         tag_stage = Stage.INVALID
-    if stages.get("branch") is Stage.INVALID and tag_stage is Stage.COMPLETE:
+    if stages.get("branch") is not Stage.COMPLETE and tag_stage is Stage.COMPLETE:
         tag_stage = Stage.INVALID
         tag_detail = "branch validation failed"
     stages["tag"] = tag_stage
@@ -277,8 +293,6 @@ def check_publication(
     # Keep only configured channels in the public stage mapping.
     stages = {name: stages[name] for name in configured}
     details = {name: details.get(name, "") for name in configured}
-    if not branch_ok and stages.get("branch") is Stage.PENDING:
-        pass
     return PortPublication(port_key, version, stages, details)
 
 

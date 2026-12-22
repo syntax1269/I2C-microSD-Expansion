@@ -170,13 +170,30 @@ class PublicationStateTests(unittest.TestCase):
             pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
             self.assertIs(pub.stages["tag"], ps.Stage.INVALID, message)
 
-    def test_branch_changelog_version_mismatch_is_not_complete(self):
+    def test_branch_newer_changelog_is_invalid(self):
         fake = FakeGitHub()
         fake.changelog = "# Changelog\n\n## [9.9.9]\n"
         pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
         self.assertIs(pub.stages["branch"], ps.Stage.INVALID)
         self.assertIs(pub.stages["tag"], ps.Stage.INVALID)
         self.assertFalse(pub.complete)
+
+    def test_branch_behind_target_is_pending_for_new_version(self):
+        fake = FakeGitHub()
+        fake.changelog = "# Changelog\n\n## [1.2.2] - 2026-01-01\n"
+        fake.tag = 404
+        fake.release = 404
+        fake.pypi = 404
+        fake.registry = 404
+        pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
+        self.assertIs(pub.stages["branch"], ps.Stage.PENDING)
+        self.assertIs(pub.stages["tag"], ps.Stage.PENDING)
+        plan = ps.dispatch_plan({"demo": pub})
+        self.assertEqual(
+            plan,
+            [{"port": "demo", "version": VERSION,
+              "missing": ["branch", "tag", "release", "pypi", "registry"]}],
+        )
 
     def test_configured_stages_omit_absent_channels(self):
         self.assertEqual(
