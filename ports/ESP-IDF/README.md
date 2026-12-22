@@ -17,8 +17,10 @@ ESP-IDF 5.4.5), and has no Arduino framework dependency. The same API family is 
 [MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) and
 [Qwiic Python](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py), so a
 product can move between hosts without relearning the storage layer. The
-[Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) port exposes
+[Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) and
+[ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) ports expose
 the same wire protocol in C.
+Source and issue tracker: [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF).
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 

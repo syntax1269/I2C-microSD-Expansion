@@ -18,6 +18,7 @@ module. The same wire protocol, revision 2, is implemented by the
 [Qwiic Python](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py),
 [ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) and
 [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports.
+Source and issue tracker: [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome).
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.
 

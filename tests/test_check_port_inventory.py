@@ -14,27 +14,58 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_port_inventory as cpi  # noqa: E402
 
 
+def default_features() -> dict[str, str]:
+    return {
+        "async": "yes",
+        "vfs": "no",
+        "raw_block": "not_exposed",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes",
+    }
+
+
 class InventoryCheck(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="inventory-")
         self.root = Path(self.tmp.name)
         manifest = {
             "ports": {
-                "arduino": {"directory": "Arduino", "repository": "syntax1269/A", "version": "1.0.0"},
-                "circuitpython": {"directory": "CircuitPython", "repository": "syntax1269/B", "version": "1.0.0"},
-                "qwiic_py": {"directory": "qwiic_Py", "repository": "syntax1269/C", "version": "1.0.0"},
-                "micropython": {"directory": "MicroPython", "repository": "syntax1269/D", "version": "1.0.0"},
-                "esp_idf": {"directory": "ESP-IDF", "repository": "syntax1269/E", "version": "1.0.0"},
-                "zephyr": {"directory": "Zephyr", "repository": "syntax1269/F", "version": "1.0.0"},
-                "esphome": {"directory": "ESPHome", "repository": "syntax1269/G", "version": "1.0.0"},
+                "arduino": {"directory": "Arduino", "repository": "syntax1269/A", "version": "1.0.0", "features": default_features()},
+                "circuitpython": {"directory": "CircuitPython", "repository": "syntax1269/B", "version": "1.0.0", "features": default_features()},
+                "qwiic_py": {"directory": "qwiic_Py", "repository": "syntax1269/C", "version": "1.0.0", "features": default_features()},
+                "micropython": {"directory": "MicroPython", "repository": "syntax1269/D", "version": "1.0.0", "features": default_features()},
+                "esp_idf": {"directory": "ESP-IDF", "repository": "syntax1269/E", "version": "1.0.0", "features": default_features()},
+                "zephyr": {"directory": "Zephyr", "repository": "syntax1269/F", "version": "1.0.0", "features": default_features()},
+                "esphome": {"directory": "ESPHome", "repository": "syntax1269/G", "version": "1.0.0", "features": default_features()},
             }
         }
         (self.root / "ports.json").write_text(json.dumps(manifest), encoding="utf-8")
         names = "Arduino CircuitPython Qwiic Python MicroPython ESP-IDF Zephyr ESPHome\n"
-        for name in ("README.md", "docs/index.md", "docs/compatibility.md", "protocol/conformance.md"):
+        for name in ("README.md", "docs/index.md", "docs/compatibility.md",
+                     "protocol/conformance.md", "docs/validation-evidence.md"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(names, encoding="utf-8")
+        compat = [
+            "| Feature | Arduino | CircuitPython | Qwiic Python | MicroPython | ESP-IDF | Zephyr | ESPHome |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        for feature, (label, *_rest) in cpi.FEATURES.items():
+            value = manifest["ports"]["arduino"]["features"][feature]
+            mapped = cpi.ALLOWED_VALUES[value]
+            compat.append("| " + label + " | " + " | ".join([mapped] * 7) + " |")
+        (self.root / "docs" / "compatibility.md").write_text(
+            "\n".join(compat) + "\n", encoding="utf-8")
+        for key, info in manifest["ports"].items():
+            readme = self.root / "ports" / info["directory"] / "README.md"
+            readme.parent.mkdir(parents=True, exist_ok=True)
+            links = "\n".join(
+                f"https://github.com/{other['repository']}"
+                for other in manifest["ports"].values()
+            )
+            readme.write_text(f"# {info['directory']}\n\n{links}\n", encoding="utf-8")
         workflow = self.root / ".github" / "workflows" / "publish-port.yml"
         workflow.parent.mkdir(parents=True, exist_ok=True)
         jobs = "\n".join(
@@ -61,6 +92,50 @@ class InventoryCheck(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8").replace("  validate-esphome:\n", ""), encoding="utf-8")
         findings = cpi.check_inventory(self.root)
         self.assertTrue(any("validate-esphome" in f for f in findings), findings)
+
+    def test_missing_peer_link_in_port_readme_fails(self):
+        path = self.root / "ports" / "Arduino" / "README.md"
+        text = path.read_text(encoding="utf-8").replace("https://github.com/syntax1269/G", "")
+        path.write_text(text, encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("missing peer link" in f and "esphome" in f for f in findings), findings)
+
+    def test_wrong_peer_url_fails(self):
+        path = self.root / "ports" / "CircuitPython" / "README.md"
+        text = path.read_text(encoding="utf-8").replace("https://github.com/syntax1269/A", "https://github.com/syntax1269/WRONG")
+        path.write_text(text, encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("missing peer link" in f and "syntax1269/A" in f for f in findings), findings)
+
+    def test_deleted_feature_cell_fails(self):
+        path = self.root / "docs" / "compatibility.md"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = [
+            "| Feature | Arduino | CircuitPython | Qwiic Python | MicroPython | ESP-IDF | Zephyr | ESPHome |"
+            if line.startswith("| Async submit/poll") is False and False else
+            ("| Async submit/poll | Yes | Yes | Yes | Yes | Yes | Yes |" if line.startswith("| Async submit/poll") else line)
+            for line in lines
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("Async submit/poll" in f for f in findings), findings)
+
+    def test_stale_feature_value_fails(self):
+        path = self.root / "docs" / "compatibility.md"
+        text = path.read_text(encoding="utf-8").replace(
+            "| VFS facade | No | No | No | No | No | No | No |",
+            "| VFS facade | No | No | No | No | No | No | Yes |")
+        path.write_text(text, encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("VFS facade" in f and "esphome" in f for f in findings), findings)
+
+    def test_removed_manifest_feature_fails(self):
+        path = self.root / "ports.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        del manifest["ports"]["arduino"]["features"]["async"]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("missing feature async" in f for f in findings), findings)
 
 
 if __name__ == "__main__":

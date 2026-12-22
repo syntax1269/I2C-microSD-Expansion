@@ -21,6 +21,7 @@ authority for firmware-dependent features.
 | Async submit/poll | Yes | Yes | Yes | Yes | Yes | Yes | No |
 | VFS facade | No | Yes | Yes | Yes | No | No | No |
 | Raw block access | Not exposed | Yes | Yes | Yes | Not exposed | Not exposed | Not exposed |
+| Directory listing | Yes | Yes | Yes | Yes | Yes | Yes | No |
 | Bit-bang/NeoPixel | Yes | Yes | Yes | Yes | Yes | Yes | No |
 | Capability discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Hardware-tested | [Arduino](validation-evidence.md#arduino) | [CircuitPython](validation-evidence.md#circuitpython) | [Qwiic Python](validation-evidence.md#qwiic-python) | [MicroPython](validation-evidence.md#micropython) | [ESP-IDF](validation-evidence.md#esp-idf) | [Zephyr](validation-evidence.md#zephyr) | [ESPHome](validation-evidence.md#esphome) |

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check that every manifest port is listed in the port inventories."""
+"""Check port manifest features, documentation inventories and peer links."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +19,15 @@ DISPLAY = {
     "zephyr": "Zephyr",
     "esphome": "ESPHome",
 }
+COMPAT_COLUMNS = {
+    "arduino": "Arduino",
+    "circuitpython": "CircuitPython",
+    "qwiic_py": "Qwiic Python",
+    "micropython": "MicroPython",
+    "esp_idf": "ESP-IDF",
+    "zephyr": "Zephyr",
+    "esphome": "ESPHome",
+}
 VALIDATORS = {
     "arduino": "validate-arduino",
     "circuitpython": "validate-circuitpython",
@@ -27,12 +37,102 @@ VALIDATORS = {
     "zephyr": "validate-zephyr",
     "esphome": "validate-esphome",
 }
-DOCUMENTS = ("README.md", "docs/index.md", "docs/compatibility.md", "protocol/conformance.md")
+FEATURES = {
+    "async": ("Async submit/poll", "Yes", "No", "Not exposed"),
+    "vfs": ("VFS facade", "Yes", "No", "Not exposed"),
+    "raw_block": ("Raw block access", "Yes", "No", "Not exposed"),
+    "bitbang": ("Bit-bang/NeoPixel", "Yes", "No", "Not exposed"),
+    "directory_listing": ("Directory listing", "Yes", "No", "Not exposed"),
+    "positioning": ("Positioning (SEEK/TELL/OPEN_RDWR/FILE_SIZE64)", "Yes", "No", "Not exposed"),
+    "capability_discovery": ("Capability discovery", "Yes", "No", "Not exposed"),
+}
+ALLOWED_VALUES = {"yes": "Yes", "no": "No", "not_exposed": "Not exposed"}
+DOCUMENTS = (
+    "README.md",
+    "docs/index.md",
+    "docs/compatibility.md",
+    "protocol/conformance.md",
+    "docs/validation-evidence.md",
+)
+
+
+def _check_features(ports: dict) -> list[str]:
+    errors: list[str] = []
+    for key, info in ports.items():
+        features = info.get("features")
+        if not isinstance(features, dict):
+            errors.append(f"ports.json: port {key} has no features object")
+            continue
+        for feature in FEATURES:
+            if feature not in features:
+                errors.append(f"ports.json: port {key} is missing feature {feature}")
+        for feature, value in features.items():
+            if feature not in FEATURES:
+                errors.append(f"ports.json: port {key} has unknown feature {feature}")
+            elif value not in ALLOWED_VALUES:
+                errors.append(
+                    f"ports.json: port {key} feature {feature} has invalid value {value!r}"
+                )
+    return errors
+
+
+def _check_compatibility(root: Path, ports: dict) -> list[str]:
+    path = root / "docs" / "compatibility.md"
+    if not path.is_file():
+        return ["docs/compatibility.md: file missing"]
+    text = path.read_text(encoding="utf-8")
+    rows: dict[str, list[str]] = {}
+    header: list[str] | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or not stripped.endswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and cells[0] == "Feature":
+            header = cells
+            continue
+        if header is None or cells[0].startswith("---") or not cells:
+            continue
+        if len(cells) == len(header):
+            rows[cells[0]] = cells
+    errors: list[str] = []
+    if header is None:
+        return ["docs/compatibility.md: feature matrix header missing"]
+    column_index = {name: index for index, name in enumerate(header)}
+    for key, info in ports.items():
+        column = COMPAT_COLUMNS.get(key)
+        if column is None or column not in column_index:
+            errors.append(f"docs/compatibility.md: column for {key} is missing")
+    for feature, (label, *_rest) in FEATURES.items():
+        row = rows.get(label)
+        if row is None:
+            errors.append(f"docs/compatibility.md: feature row {label!r} is missing")
+            continue
+        for key, info in ports.items():
+            column = COMPAT_COLUMNS.get(key)
+            if column is None or column not in column_index:
+                continue
+            index = column_index[column]
+            if index >= len(row):
+                errors.append(
+                    f"docs/compatibility.md: row {label!r} has no cell for {key}"
+                )
+                continue
+            expected_value = info.get("features", {}).get(feature)
+            expected = ALLOWED_VALUES.get(expected_value)
+            if expected is None:
+                errors.append(
+                    f"ports.json: port {key} feature {feature} cannot be compared"
+                )
+            elif row[index] != expected:
+                errors.append(
+                    f"docs/compatibility.md: {label!r} for {key} is {row[index]!r}; "
+                    f"manifest requires {expected!r}"
+                )
+    return errors
 
 
 def check_inventory(root: Path) -> list[str]:
-    import json
-
     try:
         manifest = json.loads((root / "ports.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -40,7 +140,8 @@ def check_inventory(root: Path) -> list[str]:
     ports = manifest.get("ports")
     if not isinstance(ports, dict) or not ports:
         return ["ports.json: no ports object"]
-    errors: list[str] = []
+    errors: list[str] = _check_features(ports)
+    errors.extend(_check_compatibility(root, ports))
     doc_texts = {}
     for name in DOCUMENTS:
         path = root / name
@@ -57,6 +158,28 @@ def check_inventory(root: Path) -> list[str]:
             if re.search(rf"\b{re.escape(display)}\b", text):
                 continue
             errors.append(f"{name}: port {key} ({display}/{directory}) is not listed")
+        readme = root / "ports" / directory / "README.md"
+        if not readme.is_file():
+            errors.append(f"ports/{directory}/README.md: file missing")
+            continue
+        readme_text = readme.read_text(encoding="utf-8")
+        for peer_key, peer_info in ports.items():
+            if peer_key == key:
+                continue
+            repository = str(peer_info.get("repository", "")).strip()
+            url = f"https://github.com/{repository}"
+            if repository and url not in readme_text:
+                errors.append(
+                    f"ports/{directory}/README.md: missing peer link {url} "
+                    f"for {peer_key}"
+                )
+        own_repository = str(info.get("repository", "")).strip()
+        if own_repository:
+            own_url = f"https://github.com/{own_repository}"
+            if own_url not in readme_text:
+                errors.append(
+                    f"ports/{directory}/README.md: missing own docs link {own_url}"
+                )
     workflow = root / ".github" / "workflows" / "publish-port.yml"
     if not workflow.is_file():
         errors.append(".github/workflows/publish-port.yml: file missing")

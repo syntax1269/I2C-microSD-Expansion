@@ -17,7 +17,8 @@ code you write here maps directly to the
 [CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython)
 and [Qwiic Python](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py)
 ports. The [ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF)
-and [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) ports
+and [Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) and
+[ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) ports
 use the same protocol.
 
 **Where to buy:** the assembled [I²C microSD Expansion Module](https://www.tindie.com/products/uniquediscoveries/i2c-microsd-expansion-module/) is available from Unique Discoveries on Tindie.

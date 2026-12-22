@@ -9,7 +9,16 @@
       "version": "0.1.75",
       "language": "C++",
       "channel": "Arduino Library Manager",
-      "tag_prefix": "ports/Arduino/v"
+      "tag_prefix": "ports/Arduino/v",
+      "features": {
+        "async": "yes",
+        "vfs": "no",
+        "raw_block": "not_exposed",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "circuitpython": {
       "directory": "CircuitPython",
@@ -18,7 +27,16 @@
       "pypi": "i2c-microsd-expansion-circuitpython",
       "language": "Python",
       "channel": "Python package",
-      "tag_prefix": "ports/CircuitPython/v"
+      "tag_prefix": "ports/CircuitPython/v",
+      "features": {
+        "async": "yes",
+        "vfs": "yes",
+        "raw_block": "yes",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "qwiic_py": {
       "directory": "qwiic_Py",
@@ -27,7 +45,16 @@
       "language": "Python",
       "channel": "Python package",
       "pypi": "qwiic_sd_expansion_py",
-      "tag_prefix": "ports/qwiic_Py/v"
+      "tag_prefix": "ports/qwiic_Py/v",
+      "features": {
+        "async": "yes",
+        "vfs": "yes",
+        "raw_block": "yes",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "micropython": {
       "directory": "MicroPython",
@@ -35,7 +62,16 @@
       "version": "1.0.22",
       "language": "Python",
       "channel": "Python package",
-      "tag_prefix": "ports/MicroPython/v"
+      "tag_prefix": "ports/MicroPython/v",
+      "features": {
+        "async": "yes",
+        "vfs": "yes",
+        "raw_block": "yes",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "esp_idf": {
       "directory": "ESP-IDF",
@@ -48,7 +84,16 @@
         "component": "i2c_microsd_expansion",
         "directory": "i2c_microsd_expansion"
       },
-      "tag_prefix": "ports/ESP-IDF/v"
+      "tag_prefix": "ports/ESP-IDF/v",
+      "features": {
+        "async": "yes",
+        "vfs": "no",
+        "raw_block": "not_exposed",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "zephyr": {
       "directory": "Zephyr",
@@ -56,7 +101,16 @@
       "version": "1.0.16",
       "language": "C",
       "channel": "Zephyr module",
-      "tag_prefix": "ports/Zephyr/v"
+      "tag_prefix": "ports/Zephyr/v",
+      "features": {
+        "async": "yes",
+        "vfs": "no",
+        "raw_block": "not_exposed",
+        "bitbang": "yes",
+        "directory_listing": "yes",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     },
     "esphome": {
       "directory": "ESPHome",
@@ -64,7 +118,16 @@
       "version": "0.1.9",
       "language": "C++",
       "channel": "ESPHome external component",
-      "tag_prefix": "ports/ESPHome/v"
+      "tag_prefix": "ports/ESPHome/v",
+      "features": {
+        "async": "no",
+        "vfs": "no",
+        "raw_block": "not_exposed",
+        "bitbang": "no",
+        "directory_listing": "no",
+        "positioning": "yes",
+        "capability_discovery": "yes"
+      }
     }
   }
 }

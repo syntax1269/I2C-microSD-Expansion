@@ -18,7 +18,8 @@ The same command protocol is used by the
 [CircuitPython](https://github.com/syntax1269/I2C_microSD_Expansion_CircuitPython),
 [Qwiic Python](https://github.com/syntax1269/I2C_microSD_Expansion_Qwiic_Py),
 [MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) and
-[ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) ports, so
+[ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) and
+[ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) ports, so
 behaviour and examples carry across.
 Source and issue tracker: [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr).
 
