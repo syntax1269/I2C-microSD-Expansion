@@ -170,6 +170,17 @@ class VersionValidation(unittest.TestCase):
         )
         manifest_path.write_text(original, encoding="utf-8")
 
+    def test_malformed_idf_version_is_rejected(self):
+        manifest_path = self.root / "ports.json"
+        original = manifest_path.read_text(encoding="utf-8")
+        manifest = json.loads(original)
+        for bad in ("   ", 5.4, "5.4.x", None, ""):
+            manifest["ports"]["esp_idf"]["idf_version"] = bad
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            findings = vv.validate_versions(self.root)
+            self.assertTrue(any("idf_version" in f for f in findings), (bad, findings))
+        manifest_path.write_text(original, encoding="utf-8")
+
     def test_every_version_location_is_checked(self):
         cases = [
             ("ports/Arduino/library.properties", "version=0.1.72", "version=9.9.9"),

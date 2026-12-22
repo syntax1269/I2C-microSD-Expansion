@@ -55,6 +55,7 @@ DOC_LABELS = {
 REQUIRED_MANIFEST_FIELDS = ("directory", "repository", "version", "tag_prefix")
 CHANGELOG_HEADING = re.compile(r"(?m)^##\s*\[?v?(\d+\.\d+\.\d+)")
 IDF_WORKFLOW_TAG = re.compile(r"espressif/idf:v([0-9]+(?:\.[0-9]+)*)")
+IDF_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 IDF_TESTED_MARKER = re.compile(
     r"(?:tested on|Tested version:)\s+ESP-IDF\s+([0-9]+(?:\.[0-9]+)*)", re.I
 )
@@ -179,8 +180,14 @@ def _validate_manifest_shape(manifest: dict) -> list[str]:
         for field in REQUIRED_MANIFEST_FIELDS:
             if not port.get(field):
                 errors.append(f"ports.json: {key} is missing {field}")
-        if key == "esp_idf" and not port.get("idf_version"):
-            errors.append("ports.json: esp_idf is missing idf_version")
+        if key == "esp_idf":
+            idf_version = port.get("idf_version")
+            if idf_version is None or idf_version == "":
+                errors.append("ports.json: esp_idf is missing idf_version")
+            elif not isinstance(idf_version, str) or not IDF_VERSION.fullmatch(idf_version):
+                errors.append(
+                    "ports.json: esp_idf idf_version must be a dotted numeric string"
+                )
         directory = port.get("directory")
         repository = port.get("repository")
         if directory:
@@ -254,7 +261,7 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
         info = ports[key]
         if key == "esp_idf":
             idf_version = info.get("idf_version")
-            if isinstance(idf_version, str) and idf_version.strip():
+            if isinstance(idf_version, str) and IDF_VERSION.fullmatch(idf_version):
                 errors.extend(_esp_idf_version_errors(root, idf_version))
         expected = info.get("version")
         directory = info.get("directory")
