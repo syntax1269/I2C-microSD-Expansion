@@ -62,10 +62,12 @@ only to override hosts whose bus cannot report its frequency.
 deprecated 32-bit query.
 
 While a writable streaming handle is open (`open_write` or `open_read_write`,
-before any read takes over the handle), `exists`, `is_directory`, `file_size`
-and `file_size64` refuse locally with `INVALID` and no I²C traffic so they
-cannot replace the commit counter in `STATUS.result`. Read-only and append
-handles may query; queries leave the file cursor and read stream intact.
+including a read/write handle that has written bytes and then started reading),
+`exists`, `is_directory`, `file_size` and `file_size64` refuse locally with
+`INVALID` and no I²C traffic so they cannot replace the commit counter in
+`STATUS.result`. Read-only handles, append handles, and a read/write handle
+with zero bytes written may query; queries leave the file cursor and read
+stream intact.
 While an async operation is pending, `sync()` returns `False` with `INVALID`
 and sends no transaction. `close()` always performs the close barrier.
 

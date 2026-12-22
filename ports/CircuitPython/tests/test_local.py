@@ -2132,6 +2132,53 @@ def test_metadata_queries_refused_during_write_session():
     print("test_metadata_queries_refused_during_write_session PASS")
 
 
+def test_metadata_queries_refused_after_write_then_read():
+    """Write-then-read is still a writable session for the query guard."""
+    dev = MockI2CDevice()
+    dev._seed_file("RW.TXT", b"S" * 16)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_read_write("RW.TXT")
+    assert b.write(b"W" * 100) == 100
+    assert b.seek(0)
+    assert len(b.read(8)) == 8
+    before = dev.transactions
+    assert b.exists("/OTHER.BIN") is False
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size("/OTHER.BIN") == 0
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.file_size64("/OTHER.BIN") == 0
+    assert b.last_error == MicroSDExpError.INVALID
+    assert b.is_directory("/OTHER.BIN") is False
+    assert b.last_error == MicroSDExpError.INVALID
+    assert dev.transactions == before
+    assert b.close() is True
+
+
+def test_sync_waits_after_write_then_read():
+    """sync() targets the bytes written before a read starts on a read/write handle."""
+    dev = MockI2CDevice()
+    dev._seed_file("RW.TXT", b"S" * 16)
+    b = I2CmicroSD(dev, scl_hz=400000)
+    assert b.begin()
+    assert b.open_read_write("RW.TXT")
+    assert b.write(b"W" * 100) == 100
+    assert b.seek(0)
+    assert len(b.read(8)) == 8
+    seen = []
+    original = b.wait_for_committed
+    b.wait_for_committed = lambda target, timeout_ms=5: (
+        seen.append(target), False
+    )[1]
+    try:
+        assert b.sync() is False
+    finally:
+        b.wait_for_committed = original
+    assert seen == [100]
+    assert b._written == 100
+    assert b.close() is True
+
+
 def test_metadata_queries_allowed_on_read_and_after_failed_query():
     dev = MockI2CDevice()
     dev._seed_file("READ.TXT", b"READ")
@@ -2647,6 +2694,8 @@ if __name__ == "__main__":
     test_capability_missing_frame_baseline()
     test_sync_preserves_card_error()
     test_metadata_queries_refused_during_write_session()
+    test_metadata_queries_refused_after_write_then_read()
+    test_sync_waits_after_write_then_read()
     test_metadata_queries_allowed_on_read_and_after_failed_query()
     test_zero_write_sync_preserves_failed_seek_error()
     test_wait_helpers_ignore_reboot()
