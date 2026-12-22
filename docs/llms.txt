@@ -46,7 +46,7 @@
 ### ESP-IDF
 
 - [ESP-IDF guide and API](https://i2c-microsd-expansion-esp-idf.readthedocs.io/): C++ `I2CmicroSD` over `driver/i2c_master.h`, ESP-IDF 5.2 or newer (tested on 5.4.5); `idf.py add-dependency "syntax1269/i2c_microsd_expansion^0.1.0"` or copy `i2c_microsd_expansion/` to `components/`; `begin(sda, scl, 0x6E, 400000)`, `writeText()`, `openRead()`, `listDir()`, `setPinMode()`, `showNeoPixels()`, `diagnostics()`. Release version comes from `ports.json`; `idf_component.yml` is the synchronized package manifest.
-- [ESP-IDF source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF): Component `i2c_microsd_expansion/`, examples including `QuickStart`, `FilePosition` and `WebSDModule`, and 15 host stub tests under `tests/host/`; published as the [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) distribution repository.
+- [ESP-IDF source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESP-IDF): Component `i2c_microsd_expansion/`, examples including `QuickStart`, `FilePosition` and `WebSDModule`, and 37 host stub tests (all 22 shared conformance scenarios) under `tests/host/`; published as the [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) distribution repository.
 
 ### Zephyr
 

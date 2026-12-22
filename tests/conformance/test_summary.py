@@ -174,11 +174,16 @@ class SummaryContract(unittest.TestCase):
         port, sid = "Arduino", run.SCENARIO_IDS[0]
         symbol = run._expected_symbol(sid)
         cov[port][sid] = {"status": "host-pass", "test": symbol}
-        self.assertEqual(
-            run.coverage_findings(cov, harness_texts={"Arduino": "static void %s(void) {}" % symbol}),
-            [],
-        )
-        missing = run.coverage_findings(cov, harness_texts={"Arduino": "static void other(void) {}"})
+        other_sources = {
+            name: run.HARNESS_SOURCES[name].read_text(encoding="utf-8")
+            for name in run.HOST_PORTS if name != port
+        }
+        found = dict(other_sources)
+        found[port] = "static void %s(void) {}" % symbol
+        self.assertEqual(run.coverage_findings(cov, harness_texts=found), [])
+        missing_sources = dict(other_sources)
+        missing_sources[port] = "static void other(void) {}"
+        missing = run.coverage_findings(cov, harness_texts=missing_sources)
         self.assertTrue(missing)
         self.assertIn(symbol, missing[0])
         self.assertIn("test_file_api.cpp", missing[0])

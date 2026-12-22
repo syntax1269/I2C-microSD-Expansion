@@ -54,6 +54,11 @@ struct i2c_master_bus_impl {
   int commit_delay_polls;
   int commit_final_result;
   int commit_poll_count;
+  // Additional scripting for conformance scenarios.
+  int status_rev;
+  int reject_address;
+  int rw_mode;
+  int write_committed;
 };
 
 struct i2c_master_dev_impl {

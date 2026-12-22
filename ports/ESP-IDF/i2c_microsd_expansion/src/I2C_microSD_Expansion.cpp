@@ -499,6 +499,7 @@ bool I2CmicroSD::capabilities(Capabilities *out) {
   if (!_capsOk) {
     _capsAttempted = true;
     if (!readCapabilitiesRaw(&_caps)) return false;
+    _capsOk = true;
   }
   if (out) *out = _caps;
   return true;
@@ -2326,8 +2327,11 @@ void I2CmicroSD::resetAsyncState() {
 bool I2CmicroSD::submitOpenCmd(uint8_t cmd, const char *path,
                                MicroSDExpOp &op, uint8_t kind) {
   if (!fileModeAllowed()) return false;
+  if (_asyncPending) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   if (!validPath(path)) return false;
-  if (_asyncPending) return false;
   uint8_t db = 0;
   if (!readOpDone(db)) return false;     // bounded (~4 STATUS reads), no long wait
 
@@ -2362,7 +2366,10 @@ bool I2CmicroSD::beginOpenRead(const char *path, MicroSDExpOp &op) {
 }
 
 bool I2CmicroSD::beginClose(MicroSDExpOp &op) {
-  if (_asyncPending) return false;
+  if (_asyncPending) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   if (_appendMode) {  // append chunks are atomic; no module op to wait for
     _fileOpen = false;
     _appendMode = false;
@@ -2406,7 +2413,10 @@ bool I2CmicroSD::beginFormat(uint8_t mode, MicroSDExpOp &op) {
 
 bool I2CmicroSD::beginQuery(uint8_t cmd, const char *path, MicroSDExpOp &op) {
   if (!fileModeAllowed()) return false;
-  if (_asyncPending) return false;
+  if (_asyncPending) {
+    _lastError = MICROSDEXP_INVALID;
+    return false;
+  }
   uint8_t db = 0;
   if (!readOpDone(db)) return false;
   if (path && path[0] != '\0' && !submitFilename(path)) return false;
