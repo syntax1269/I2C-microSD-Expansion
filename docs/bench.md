@@ -192,8 +192,8 @@ the public repository.
 | ESPHome | 0.1.11 | ESP32-D0WD-V3 (ESP-IDF 6.1.1) and ESP8266EX ESP-01S, ESPHome 2026.12.1, 100 kHz | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B | Runtime monitor PASS on both: queued write/append/read, 8-append load, busy reject, module restart unavailable/restored, raw-reboot NACK error, missing-module build, shortened-deadline timeout build; ESP8266 slow queued format 6.09 s. Details below |
 | Arduino | 0.1.76 | ESP32-S3 Super Mini (`Wire.begin(2,1)`), USB CDC | not reached | Build/upload attempted; application run not captured because host resets landed in ROM download `boot:0x23`. Not counted as a hardware run |
 
-Raw-mode safety procedure results are in
-[validation/RAW-MODE-SAFETY.md](../validation/RAW-MODE-SAFETY.md): executed
+Raw-mode safety procedure results are in the
+[raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md): executed
 rows pass except `raw-boundary`, which is partial because of the MicroPython
 1 GB last-sector failure above; `raw-power-mode-switch` and
 `raw-power-block-write` remain `<pending>` because a manual power cut was not
