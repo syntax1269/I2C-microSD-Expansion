@@ -33,10 +33,14 @@ the entry.
 ## File handles and seeking
 
 Firmware v19.12+ adds offset-based file access (`SEEK 0x3C`, `TELL 0x3D`,
-`OPEN_RDWR 0x3E`, `FILE_SIZE64 0x3F`; capability bitmap A bits 2 and 3). One
-file is open at a time; opening or closing through these calls closes any
-handle that is already open, and a one-shot call (`write_file`, `append_file`,
-`read_file`) closes an open handle first.
+`OPEN_RDWR 0x3E`, `FILE_SIZE64 0x3F`; capability bitmap A bits 2 and 3). When a
+valid capability frame clears those bits, the gated calls refuse locally with
+`ERR_UNSUPPORTED` (10) and send no bus traffic. One file is open at a time;
+opening or closing through these calls closes any handle that is already open,
+and a one-shot call (`write_file`, `append_file`, `read_file`) closes an open
+handle first. Directory, remove and format calls refuse locally with
+`ERR_INVALID` while a file handle is open. While a queued operation is running,
+the blocking helpers refuse locally with `ERR_INVALID` and send no transaction.
 
 | Call | Returns | Notes |
 |---|---|---|
@@ -48,7 +52,7 @@ handle that is already open, and a one-shot call (`write_file`, `append_file`,
 | `seek(offset, origin)` | `bool` | Origin `0` only. A closed handle gives `ERR_NO_FILE`; a non-zero origin fails locally with `ERR_INVALID`; refused seeks carry the module's error (`ERR_INVALID` for an append handle, a write past EOF or an active read stream). A read handle may seek past EOF and then reads 0 bytes |
 | `tell(&cursor)` | `bool` | Always queries the module: 64-bit cursor, including bytes prefetched for a read |
 | `position()` | `uint64_t` | Cached cursor; refreshed with `TELL` when invalid or after 5 s idle |
-| `close()` | `bool` | Flush and close; the cursor stays for a same-path `open_read_write()` |
+| `close()` | `bool` | Flush and close; the cursor stays for a same-path `open_read_write()`. Repeated calls on a closed handle return `true` without traffic |
 
 Example:
 
@@ -89,8 +93,9 @@ read request is refused with `ERR_OVERFLOW` (6).
 | `operation_data()` · `operation_data_size()` | `const uint8_t *` · `size_t` | Captured read bytes (or the copied job payload) and byte count |
 | `cancel_operation()` | `void` | Drop the running job, reset to `IDLE` and release file state |
 
-The job copies at most 1024 bytes, so a longer write never partially queues.
-`operation_state()` becomes `DONE` when the module reports the committed bytes
+`append_file()` sets the filename before every appended chunk, so a failed
+call cannot reuse another path. The job copies at most 1024 bytes, so a longer
+write never partially queues. `operation_state()` becomes `DONE` when the module reports the committed bytes
 (or the read closes cleanly) and `ERROR` on a bus NACK, timeout, card error or
 format timeout. Protocol STATUS errors are passed through in `last_error()`
 (`ERR_QUEUE`, `ERR_OVERFLOW`, and so on); bus NACKs, operation/format timeouts

@@ -96,6 +96,8 @@ enum Error : uint8_t {
   ERR_QUEUE = 4,
   ERR_INVALID = 5,
   ERR_OVERFLOW = 6,
+  // Local-only classification for an optional capability that is clear.
+  ERR_UNSUPPORTED = 10,
   // Local-only refusal (no STATUS error value): the cached CAPABILITIES frame
   // reports raw block mode, so file-tier calls fail before any bus traffic.
   ERR_WRONG_MODE = 11,
@@ -357,6 +359,8 @@ class I2CMicroSDExpansion : public PollingComponent {
   /// False when the cached capability frame reports raw block mode; sets
   /// last_error() to ERR_WRONG_MODE. Older modules without the frame pass.
   bool file_mode_allowed_();
+  bool pending_op_blocked_();
+  bool optional_a_allowed_(uint32_t mask);
   bool ready_() const;
   void publish_card_();
   void publish_banner_();

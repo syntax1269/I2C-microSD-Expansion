@@ -59,6 +59,7 @@ enum JobStep : uint8_t {
   JS_WRITE_STATUS,
   JS_WRITE_CLOSE_CMD,
   JS_WRITE_CLOSE_WAIT,
+  JS_APPEND_NAME,
   JS_APPEND_SEND,
   JS_APPEND_WAIT,
   JS_READ_OPEN_CMD,
@@ -561,6 +562,7 @@ bool I2CMicroSDExpansion::submit_(const uint8_t *buffer, size_t len, uint32_t ti
   // then report the next operation's completion as this one's.
   if (!this->read_status_(&frame)) {
     ESP_LOGW(TAG, "Cannot read STATUS before submitting a command");
+    this->last_error_ = ERR_INVALID;
     return false;
   }
   const uint8_t baseline = frame.op_done;
@@ -645,6 +647,22 @@ bool I2CMicroSDExpansion::file_mode_allowed_() {
   return true;
 }
 
+bool I2CMicroSDExpansion::pending_op_blocked_() {
+  if (this->job_.state == OperationState::RUNNING) {
+    this->last_error_ = ERR_INVALID;
+    return true;
+  }
+  return false;
+}
+
+bool I2CMicroSDExpansion::optional_a_allowed_(uint32_t mask) {
+  if (this->caps_.valid && (this->caps_.features_a & mask) == 0) {
+    this->last_error_ = ERR_UNSUPPORTED;
+    return false;
+  }
+  return true;
+}
+
 bool I2CMicroSDExpansion::ready_() const {
   if (this->bus_ == nullptr || !this->found_) {
     ESP_LOGW(TAG, "No module available");
@@ -682,6 +700,9 @@ bool I2CMicroSDExpansion::write_block_(const uint8_t *data, size_t len) {
 }
 
 bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size_t len) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -734,7 +755,9 @@ bool I2CMicroSDExpansion::write_file(const char *path, const uint8_t *data, size
 }
 
 bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, size_t len) {
-  (void)path;
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -751,8 +774,13 @@ bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, siz
     if (block > chunk) {
       block = chunk;
     }
-    // APPEND_FILE carries the payload alone and appends, writes and closes in
-    // one operation, so each chunk is durable when the operation completes.
+    // APPEND_FILE carries the payload alone and uses the stored filename; set
+    // the filename before every chunk so a failed call cannot inherit another.
+    size_t path_len = 0;
+    if (!this->path_frame_(CMD_FILENAME, path, &path_len) ||
+        !this->send_ack_(this->tx_, path_len)) {
+      return false;
+    }
     if (block + 1 > sizeof(this->tx_)) {
       ESP_LOGW(TAG, "Append block does not fit the transaction buffer");
       return false;
@@ -768,6 +796,12 @@ bool I2CMicroSDExpansion::append_file(const char *path, const uint8_t *data, siz
 }
 
 bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t capacity, size_t *read_len) {
+  if (read_len != nullptr) {
+    *read_len = 0;
+  }
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -857,6 +891,10 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
 }
 
 bool I2CMicroSDExpansion::remove_file(const char *path) {
+  if (this->pending_op_blocked_() || this->file_open_) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -870,6 +908,10 @@ bool I2CMicroSDExpansion::remove_file(const char *path) {
 }
 
 bool I2CMicroSDExpansion::make_dir(const char *path) {
+  if (this->pending_op_blocked_() || this->file_open_) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -883,6 +925,10 @@ bool I2CMicroSDExpansion::make_dir(const char *path) {
 }
 
 bool I2CMicroSDExpansion::remove_dir(const char *path) {
+  if (this->pending_op_blocked_() || this->file_open_) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -896,7 +942,10 @@ bool I2CMicroSDExpansion::remove_dir(const char *path) {
 }
 
 bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
-  if (this->metadata_query_blocked_()) {
+  if (exists != nullptr) {
+    *exists = false;
+  }
+  if (this->pending_op_blocked_() || this->metadata_query_blocked_()) {
     this->last_error_ = ERR_INVALID;
     return false;
   }
@@ -915,7 +964,10 @@ bool I2CMicroSDExpansion::file_exists(const char *path, bool *exists) {
 }
 
 bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
-  if (this->metadata_query_blocked_()) {
+  if (size != nullptr) {
+    *size = 0;
+  }
+  if (this->pending_op_blocked_() || this->metadata_query_blocked_()) {
     this->last_error_ = ERR_INVALID;
     return false;
   }
@@ -929,11 +981,17 @@ bool I2CMicroSDExpansion::file_size(const char *path, uint32_t *size) {
 }
 
 bool I2CMicroSDExpansion::file_size64(const char *path, uint64_t *size) {
-  if (this->metadata_query_blocked_()) {
+  if (size != nullptr) {
+    *size = 0;
+  }
+  if (this->pending_op_blocked_() || this->metadata_query_blocked_()) {
     this->last_error_ = ERR_INVALID;
     return false;
   }
   if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->optional_a_allowed_(1UL << 2)) {
     return false;
   }
   if (size == nullptr || !this->ready_()) {
@@ -969,6 +1027,9 @@ bool I2CMicroSDExpansion::close_open_handle_() {
 }
 
 bool I2CMicroSDExpansion::open_write(const char *path) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -988,6 +1049,9 @@ bool I2CMicroSDExpansion::open_write(const char *path) {
 }
 
 bool I2CMicroSDExpansion::open_read(const char *path) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -1007,7 +1071,13 @@ bool I2CMicroSDExpansion::open_read(const char *path) {
 }
 
 bool I2CMicroSDExpansion::open_read_write(const char *path) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->optional_a_allowed_(1UL << 2)) {
     return false;
   }
   if (!this->ready_() || !this->close_open_handle_()) {
@@ -1028,6 +1098,12 @@ bool I2CMicroSDExpansion::open_read_write(const char *path) {
 }
 
 bool I2CMicroSDExpansion::read(uint8_t *buffer, size_t capacity, size_t *read_len) {
+  if (read_len != nullptr) {
+    *read_len = 0;
+  }
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->ready_() || read_len == nullptr || (buffer == nullptr && capacity > 0)) {
     return false;
   }
@@ -1113,6 +1189,9 @@ bool I2CMicroSDExpansion::read(uint8_t *buffer, size_t capacity, size_t *read_le
 }
 
 bool I2CMicroSDExpansion::write(const uint8_t *data, size_t len) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -1156,7 +1235,13 @@ bool I2CMicroSDExpansion::write(const uint8_t *data, size_t len) {
 }
 
 bool I2CMicroSDExpansion::seek(uint64_t offset, uint8_t origin) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->optional_a_allowed_(1UL << 2)) {
     return false;
   }
   if (origin != SEEK_ORIGIN_START) {
@@ -1185,7 +1270,13 @@ bool I2CMicroSDExpansion::seek(uint64_t offset, uint8_t origin) {
 }
 
 bool I2CMicroSDExpansion::tell(uint64_t *cursor) {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
+    return false;
+  }
+  if (!this->optional_a_allowed_(1UL << 3)) {
     return false;
   }
   if (cursor == nullptr || !this->ready_()) {
@@ -1221,6 +1312,9 @@ uint64_t I2CMicroSDExpansion::position() {
 }
 
 bool I2CMicroSDExpansion::close() {
+  if (this->pending_op_blocked_()) {
+    return false;
+  }
   if (!this->ready_()) {
     return false;
   }
@@ -1320,9 +1414,20 @@ bool I2CMicroSDExpansion::reboot() {
   if (!this->write_raw_(this->tx_, 1)) {
     return false;
   }
+  // Reboot abandons queued work and drops every cached capability frame.
+  this->clear_file_state_();
+  if (this->job_.state == OperationState::RUNNING) {
+    this->job_.state = OperationState::IDLE;
+    this->job_.error = ERR_NONE;
+    this->job_.bytes = 0;
+    this->job_step_ = JS_IDLE;
+  }
+  this->caps_ = Capabilities{};
+  this->banner_[0] = '\0';
   // The module is gone for a moment; discovery finds it again on a later poll.
   this->found_ = false;
   this->failures_ = 0;
+  this->clock_synced_ = false;
   return true;
 }
 
@@ -1379,6 +1484,10 @@ bool I2CMicroSDExpansion::change_address(uint8_t new_address) {
 }
 
 bool I2CMicroSDExpansion::format_card(uint8_t mode) {
+  if (this->pending_op_blocked_() || this->file_open_) {
+    this->last_error_ = ERR_INVALID;
+    return false;
+  }
   if (!this->file_mode_allowed_()) {
     return false;
   }
@@ -1516,10 +1625,16 @@ bool I2CMicroSDExpansion::read_temperature_k(uint16_t *kelvin) {
 
 bool I2CMicroSDExpansion::module_clock_hz(uint32_t *hz) {
   uint8_t buffer[4];
-  if (hz == nullptr || !this->read_raw_(CMD_MODULE_CLOCK, buffer, sizeof(buffer))) {
+  if (hz == nullptr) {
+    return false;
+  }
+  *hz = 0;
+  if (!this->read_raw_(CMD_MODULE_CLOCK, buffer, sizeof(buffer))) {
+    this->last_error_ = ERR_INVALID;
     return false;
   }
   *hz = read_le32(buffer);
+  this->last_error_ = ERR_NONE;
   return true;
 }
 
@@ -1708,7 +1823,7 @@ void I2CMicroSDExpansion::step_operation_() {
           break;
         case OperationKind::APPEND_FILE:
           this->job_offset_ = 0;
-          this->job_step_ = JS_APPEND_SEND;
+          this->job_step_ = JS_APPEND_NAME;
           break;
         case OperationKind::READ_FILE:
           this->job_step_ = JS_READ_OPEN_CMD;
@@ -1822,6 +1937,25 @@ void I2CMicroSDExpansion::step_operation_() {
       this->finish_job_();
       return;
 
+    case JS_APPEND_NAME: {
+      if (this->job_offset_ >= this->job_data_len_) {
+        this->job_.bytes = this->job_data_len_;
+        this->finish_job_();
+        return;
+      }
+      size_t len = 0;
+      if (!this->path_frame_(CMD_FILENAME, reinterpret_cast<const char *>(this->job_path_), &len)) {
+        this->fail_job_(this->last_error_ != ERR_NONE ? this->last_error_ : static_cast<uint8_t>(ERR_INVALID));
+        return;
+      }
+      if (!this->send_ack_nonblocking_(this->tx_, len)) {
+        this->fail_job_(ERR_CARD);
+        return;
+      }
+      this->job_step_ = JS_APPEND_SEND;
+      return;
+    }
+
     case JS_APPEND_SEND: {
       if (this->job_offset_ >= this->job_data_len_) {
         this->job_.bytes = this->job_data_len_;
@@ -1865,7 +1999,7 @@ void I2CMicroSDExpansion::step_operation_() {
       if (this->job_offset_ >= this->job_data_len_) {
         this->finish_job_();
       } else {
-        this->job_step_ = JS_APPEND_SEND;
+        this->job_step_ = JS_APPEND_NAME;
       }
       return;
 

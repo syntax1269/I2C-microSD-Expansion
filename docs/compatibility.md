@@ -95,7 +95,7 @@ Automated checks differ by port and do not imply hardware testing:
 | MicroPython | Mock driver suite and all 22 shared conformance scenarios. |
 | ESP-IDF | 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates; basic example build check. |
 | Zephyr | 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync; quickstart build check. |
-| ESPHome | `esphome config` on all examples and test configs, quickstart compile, and 7 host stub tests. |
+| ESPHome | `esphome config` on all examples and test configs, quickstart compile, and 29 host stub tests covering all 22 shared conformance scenarios. |
 
 Hardware behaviour and timing remain pending until recorded in the validation
 records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the

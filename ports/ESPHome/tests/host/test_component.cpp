@@ -12,6 +12,8 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
+#include "conformance_vectors.h"
+#include "fake_module.h"
 #include "i2c_microsd_expansion.h"
 
 namespace esphome {
@@ -548,6 +550,666 @@ void test_operation_read_data_is_bounded() {
   assert(!sd.operation_busy());
 }
 
+bool finish_scripted_job(I2CMicroSDExpansion &sd, test::ScriptedBus &bus, int max_loops = 500) {
+  for (int i = 0; i < max_loops; i++) {
+    if (sd.operation_state() != OperationState::RUNNING) {
+      return true;
+    }
+    int before = bus.call_count;
+    sd.loop();
+    if (bus.call_count - before > 1) {
+      return false;
+    }
+  }
+  return sd.operation_state() != OperationState::RUNNING;
+}
+
+void read_back(I2CMicroSDExpansion &sd, const char *path, const char *expected) {
+  uint8_t buffer[64] = {};
+  size_t got = 0;
+  assert(sd.read_file(path, buffer, sizeof(buffer), &got));
+  assert(got == strlen(expected));
+  assert(memcmp(buffer, expected, got) == 0);
+}
+
+void test_scenario_status_failed_short() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.module_present());
+  bus.active(0x6E).fail_status_reads = 1;
+  bool exists = true;
+  assert(!sd.file_exists("/x", &exists));
+  assert(!exists);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(sd.file_exists("/X.TXT", &exists));
+  assert(!exists);
+  assert(sd.last_error() == ERR_NONE);
+
+  const uint8_t data[2] = {'A', 'B'};
+  assert(sd.submit_write_file("/P.TXT", data, sizeof(data)));
+  bus.active(0x6E).fail_status_reads = 1;
+  sd.loop();
+  assert(sd.operation_state() == OperationState::ERROR);
+  assert(!sd.operation_busy());
+  assert(sd.last_error() == ERR_CARD);
+  assert(sd.submit_write_file("/P.TXT", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_scenario_nack_during_write() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  bus.active(0x6E).nack_write_once = true;
+  const uint8_t data[4] = {'A', 'B', 'C', 'D'};
+  assert(sd.submit_write_file("/N.TXT", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(sd.last_operation().bytes == sizeof(data));
+  read_back(sd, "/N.TXT", "ABCD");
+}
+
+void test_scenario_interrupted_append() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  bus.active(0x6E).append_fail_at_call = 2;
+  assert(sd.append_file("/A.TXT", reinterpret_cast<const uint8_t *>("AAAA"), 4));
+  assert(!sd.append_file("/A.TXT", reinterpret_cast<const uint8_t *>("BBBB"), 4));
+  assert(sd.last_error() != ERR_NONE);
+  read_back(sd, "/A.TXT", "AAAA");
+  assert(sd.append_file("/A.TXT", reinterpret_cast<const uint8_t *>("CCCC"), 4));
+  read_back(sd, "/A.TXT", "AAAACCCC");
+}
+
+void test_scenario_repeated_close_sync() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.open_write("/REP.TXT"));
+  assert(sd.write(reinterpret_cast<const uint8_t *>("data"), 4));
+  assert(sd.close());
+  int before = bus.call_count;
+  assert(sd.close());
+  assert(bus.call_count == before);
+  assert(sd.open_read("/REP.TXT"));
+  uint8_t out[8] = {};
+  size_t got = 0;
+  assert(sd.read(out, 4, &got));
+  assert(got == 4);
+  assert(memcmp(out, "data", 4) == 0);
+  assert(sd.close());
+  before = bus.call_count;
+  assert(sd.close());
+  assert(bus.call_count == before);
+}
+
+void test_scenario_seek_eof_read() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.write_file("/EOF.TXT", reinterpret_cast<const uint8_t *>("ABCDEF"), 6));
+  assert(sd.open_read("/EOF.TXT"));
+  assert(sd.seek(100, SEEK_ORIGIN_START));
+  uint8_t out[4] = {0xAA, 0xAA, 0xAA, 0xAA};
+  size_t got = 99;
+  assert(sd.read(out, sizeof(out), &got));
+  assert(got == 0);
+  assert(sd.last_error() == ERR_NONE);
+  assert(sd.close());
+}
+
+void test_scenario_mixed_read_write() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.write_file("/MIX.TXT", reinterpret_cast<const uint8_t *>("0123456789"), 10));
+  assert(sd.open_read_write("/MIX.TXT"));
+  assert(sd.seek(4, SEEK_ORIGIN_START));
+  assert(sd.write(reinterpret_cast<const uint8_t *>("XX"), 2));
+  assert(sd.close());
+  read_back(sd, "/MIX.TXT", "0123XX6789");
+}
+
+void test_scenario_capability_reserved() {
+  g_ms = 1000;
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).caps_crc_bad = true;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    text_sensor::TextSensor feature_sensor;
+    sd.set_features_text_sensor(&feature_sensor);
+    sd.setup();
+    assert(sd.module_present());
+    assert(!sd.capabilities().valid);
+    assert(sd.capabilities().max_rx_block == 64);
+    assert(feature_sensor.state == "unknown");
+  }
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).features_a = 0x80000000UL;
+    bus.active(0x6E).features_b = 0xFFFF0000UL;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    text_sensor::TextSensor feature_sensor;
+    sd.set_features_text_sensor(&feature_sensor);
+    sd.setup();
+    assert(sd.capabilities().valid);
+    assert(feature_sensor.state == "baseline");
+  }
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).caps_ready = false;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    sd.setup();
+    assert(sd.module_present());
+    assert(!sd.capabilities().valid);
+  }
+}
+
+void test_scenario_reboot_pending() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.capabilities().valid);
+  uint8_t data[8] = {};
+  assert(sd.submit_write_file("/R.TXT", data, sizeof(data)));
+  assert(sd.operation_busy());
+  sd.loop();
+  assert(sd.operation_busy());
+  assert(sd.reboot());
+  assert(!sd.operation_busy());
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.capabilities().valid);
+  assert(!sd.module_present());
+  sd.update();
+  sd.loop();
+  assert(sd.module_present());
+  assert(sd.capabilities().valid);
+}
+
+void test_scenario_pending_query_refusal() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {1, 2, 3, 4};
+  assert(sd.submit_write_file("/P.TXT", data, sizeof(data)));
+  assert(sd.operation_busy());
+  int before = bus.call_count;
+  bool flag = true;
+  uint32_t size = 1;
+  uint64_t size64 = 1;
+  uint64_t cursor = 1;
+  uint8_t byte = 0;
+  size_t got = 1;
+  assert(!sd.file_exists("/x", &flag));
+  assert(!flag);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.file_size("/x", &size));
+  assert(size == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.file_size64("/x", &size64));
+  assert(size64 == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.open_read("/x"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.open_write("/x"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.open_read_write("/x"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.seek(0));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.tell(&cursor));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.format_card(0));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.close());
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.make_dir("/DIR"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.remove_file("/x"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.remove_dir("/DIR"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.read(&byte, 1, &got));
+  assert(got == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.write(&byte, 1));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.write_file("/x", &byte, 1));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.append_file("/x", &byte, 1));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.read_file("/x", &byte, 1, &got));
+  assert(got == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.submit_append_file("/x", &byte, 1));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.submit_read_file("/x", 1));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.submit_format_card(0));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  sd.cancel_operation();
+  assert(!sd.operation_busy());
+  assert(sd.open_write("/P.TXT"));
+  assert(sd.close());
+}
+
+void test_scenario_mode_switch() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.active(0x6E).storage_mode = 1;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.capabilities().valid);
+  assert(sd.capabilities().storage_mode == 1);
+  int before = bus.call_count;
+  assert(!sd.open_write("/RAW.TXT"));
+  assert(sd.last_error() == ERR_WRONG_MODE);
+  assert(!sd.write_file("/RAW.TXT", reinterpret_cast<const uint8_t *>("x"), 1));
+  assert(sd.last_error() == ERR_WRONG_MODE);
+  assert(!sd.file_exists("/RAW.TXT", nullptr));
+  assert(sd.last_error() == ERR_WRONG_MODE);
+  bool exists = true;
+  assert(!sd.file_exists("/RAW.TXT", &exists));
+  assert(sd.last_error() == ERR_WRONG_MODE);
+  assert(bus.call_count == before);
+}
+
+void test_scenario_multiple_addresses() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.device(0x6F).present = true;
+  I2CMicroSDExpansion a;
+  I2CMicroSDExpansion b;
+  a.set_i2c_bus(&bus);
+  a.set_address(0x6E);
+  b.set_i2c_bus(&bus);
+  b.set_address(0x6F);
+  a.setup();
+  b.setup();
+  assert(a.module_address() == 0x6E);
+  assert(b.module_address() == 0x6F);
+  assert(a.open_write("/A.TXT"));
+  assert(b.open_write("/B.TXT"));
+  assert(a.write(reinterpret_cast<const uint8_t *>("aa"), 2));
+  assert(b.write(reinterpret_cast<const uint8_t *>("bbb"), 3));
+  assert(a.close());
+  assert(b.write(reinterpret_cast<const uint8_t *>("!"), 1));
+  assert(b.close());
+  read_back(a, "/A.TXT", "aa");
+  read_back(b, "/B.TXT", "bbb!");
+}
+
+void test_scenario_timeout_retry() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  bus.active(0x6E).stall_status = true;
+  const uint8_t data[2] = {'o', 'k'};
+  assert(!sd.write_file("/T.TXT", data, sizeof(data)));
+  assert(sd.last_error() == ERR_CARD);
+  bus.active(0x6E).stall_status = false;
+  assert(sd.write_file("/T.TXT", data, sizeof(data)));
+  read_back(sd, "/T.TXT", "ok");
+}
+
+void test_scenario_malformed_stream() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.active(0x6E).caps_crc_bad = true;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.module_present());
+  assert(!sd.capabilities().valid);
+  bus.active(0x6E).caps_crc_bad = false;
+  bus.active(0x6E).caps_bad_rev = false;
+  I2CMicroSDExpansion sd2;
+  sd2.set_i2c_bus(&bus);
+  sd2.setup();
+  assert(sd2.capabilities().valid);
+  bus.active(0x6E).fail_read_cmd = CMD_MODULE_CLOCK;
+  uint32_t hz = 99;
+  assert(!sd2.module_clock_hz(&hz));
+  assert(hz == 0);
+  assert(sd2.last_error() == ERR_INVALID);
+  assert(sd2.module_clock_hz(&hz));
+  assert(hz == 16000000);
+  assert(sd2.last_error() == ERR_NONE);
+}
+
+void test_scenario_unexpected_bus_response() {
+  g_ms = 1000;
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).wrong_rev = true;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    sd.setup();
+    assert(!sd.module_present());
+    assert(sd.module_address() == 0);
+    assert(!sd.capabilities().valid);
+  }
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).bad_banner = true;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    sd.setup();
+    assert(!sd.module_present());
+  }
+  {
+    test::ScriptedBus bus;
+    bus.active(0x6E).wrong_rev = true;
+    bus.device(0x6F).present = true;
+    I2CMicroSDExpansion sd;
+    sd.set_i2c_bus(&bus);
+    sd.setup();
+    assert(sd.module_present());
+    assert(sd.module_address() == 0x6F);
+  }
+}
+
+void test_scenario_metadata_query_guard() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.write_file("/M.TXT", reinterpret_cast<const uint8_t *>("01234567"), 8));
+  assert(sd.open_read_write("/M.TXT"));
+  int before = bus.call_count;
+  bool exists = true;
+  uint32_t size = 1;
+  uint64_t size64 = 1;
+  assert(!sd.file_exists("/M.TXT", &exists));
+  assert(!exists);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.file_size("/M.TXT", &size));
+  assert(size == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.file_size64("/M.TXT", &size64));
+  assert(size64 == 0);
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  assert(sd.write(reinterpret_cast<const uint8_t *>("XX"), 2));
+  assert(sd.close());
+  assert(sd.open_read("/M.TXT"));
+  uint8_t out[8] = {};
+  size_t got = 0;
+  assert(sd.read(out, 4, &got));
+  assert(got == 4);
+  assert(memcmp(out, "XX23", 4) == 0);
+  before = bus.call_count;
+  assert(sd.file_exists("/M.TXT", &exists));
+  assert(exists);
+  assert(bus.call_count > before);
+  bus.active(0x6E).fail_status_reads = 1;
+  exists = true;
+  assert(!sd.file_exists("/M.TXT", &exists));
+  assert(!exists);
+  assert(sd.last_error() == ERR_INVALID);
+  uint8_t rest[4] = {};
+  assert(sd.read(rest, 4, &got));
+  assert(got == 4);
+  assert(memcmp(rest, "4567", 4) == 0);
+  assert(sd.close());
+}
+
+void test_scenario_zero_write_sync() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.open_write("/Z.TXT"));
+  assert(!sd.seek(0, 1));
+  assert(sd.last_error() == ERR_INVALID);
+  int before = bus.call_count;
+  assert(sd.close());
+  assert(bus.call_count > before);
+  assert(bus.active(0x6E).files["/Z.TXT"].empty());
+  before = bus.call_count;
+  assert(sd.close());
+  assert(bus.call_count == before);
+}
+
+void test_scenario_opdone_wrap() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.active(0x6E).op_done = 255;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[2] = {'o', 'k'};
+  assert(sd.write_file("/W.TXT", data, sizeof(data)));
+  bus.active(0x6E).op_done = 0;
+  bus.active(0x6E).idle_without_advance = true;
+  assert(!sd.write_file("/IDLE.TXT", data, sizeof(data)));
+  assert(sd.last_error() == ERR_CARD);
+  assert(sd.write_file("/IDLE.TXT", data, sizeof(data)));
+  read_back(sd, "/IDLE.TXT", "ok");
+}
+
+void test_scenario_queue_full_overflow() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.write_file("/Q.TXT", reinterpret_cast<const uint8_t *>("data"), 4));
+  uint64_t size = 99;
+  bus.active(0x6E).status_error_latch = ERR_QUEUE;
+  assert(!sd.file_size64("/Q.TXT", &size));
+  assert(size == 0);
+  assert(sd.last_error() == ERR_QUEUE);
+  bus.active(0x6E).status_error_latch = ERR_OVERFLOW;
+  size = 99;
+  assert(!sd.file_size64("/Q.TXT", &size));
+  assert(size == 0);
+  assert(sd.last_error() == ERR_OVERFLOW);
+  assert(sd.file_size64("/Q.TXT", &size));
+  assert(size == 4);
+  read_back(sd, "/Q.TXT", "data");
+}
+
+void test_scenario_interrupted_streaming_write() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.open_write("/IS.TXT"));
+  bus.active(0x6E).inject_error_after_stage = 6;
+  assert(sd.write(reinterpret_cast<const uint8_t *>("FIRST-"), 6));
+  assert(!sd.write(reinterpret_cast<const uint8_t *>("SECOND"), 6));
+  assert(sd.last_error() == ERR_CARD);
+  assert(sd.close());
+  read_back(sd, "/IS.TXT", "FIRST-");
+  assert(sd.write_file("/IS.TXT", reinterpret_cast<const uint8_t *>("retry"), 5));
+  read_back(sd, "/IS.TXT", "retry");
+}
+
+void test_scenario_read_prefetch_seek() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.write_file("/PREF.TXT", reinterpret_cast<const uint8_t *>("0123456789ABCDEF"), 16));
+  assert(sd.open_read("/PREF.TXT"));
+  assert(sd.seek(4, SEEK_ORIGIN_START));
+  uint64_t cursor = 0;
+  assert(sd.tell(&cursor));
+  assert(cursor == 4);
+  uint8_t out[32] = {};
+  size_t got = 0;
+  assert(sd.read(out, 4, &got));
+  assert(got == 4);
+  assert(memcmp(out, "4567", 4) == 0);
+  assert(sd.tell(&cursor));
+  assert(cursor == 12);
+  uint8_t rest[64] = {};
+  assert(sd.read(rest, sizeof(rest), &got));
+  assert(got == 8);
+  assert(memcmp(rest, "89ABCDEF", 8) == 0);
+  assert(sd.seek(2, SEEK_ORIGIN_START));
+  assert(sd.tell(&cursor));
+  assert(cursor == 2);
+  assert(sd.read(out, 4, &got));
+  assert(got == 4);
+  assert(memcmp(out, "2345", 4) == 0);
+  assert(sd.tell(&cursor));
+  assert(cursor == 10);
+  assert(sd.close());
+}
+
+void test_scenario_stale_capability_cache() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.active(0x6E).features_a = 0;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.capabilities().valid);
+  int before = bus.call_count;
+  uint64_t size = 99;
+  assert(!sd.file_size64("/S.TXT", &size));
+  assert(size == 0);
+  assert(sd.last_error() == ERR_UNSUPPORTED);
+  assert(bus.call_count == before);
+  assert(sd.reboot());
+  assert(!sd.capabilities().valid);
+  bus.active(0x6E).features_a = 0x09B0090CUL;
+  bus.active(0x6E).caps_crc_bad = true;
+  sd.setup();
+  assert(!sd.capabilities().valid);
+  assert(sd.reboot());
+  bus.active(0x6E).caps_crc_bad = false;
+  sd.setup();
+  assert(sd.capabilities().valid);
+  assert(sd.file_size64("/S.TXT", &size));
+  assert(sd.open_write("/S.TXT"));
+  assert(sd.seek(0, SEEK_ORIGIN_START));
+  assert(sd.close());
+}
+
+void test_scenario_one_open_file() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.open_write("/ONE.TXT"));
+  int before = bus.call_count;
+  assert(!sd.make_dir("/DIR"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  assert(sd.close());
+  assert(sd.open_write("/ONE.TXT"));
+  assert(sd.close());
+
+  const uint8_t data[4] = {1, 2, 3, 4};
+  assert(sd.submit_write_file("/P1.TXT", data, sizeof(data)));
+  before = bus.call_count;
+  assert(!sd.open_write("/P2.TXT"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(!sd.submit_write_file("/P2.TXT", data, sizeof(data)));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(sd.open_write("/P2.TXT"));
+  assert(sd.close());
+}
+
+struct ScriptedScenarioCase {
+  const char *id;
+  void (*fn)();
+};
+
+const ScriptedScenarioCase kScriptedScenarios[] = {
+    {"status-failed-short", test_scenario_status_failed_short},
+    {"nack-during-write", test_scenario_nack_during_write},
+    {"interrupted-append", test_scenario_interrupted_append},
+    {"repeated-close-sync", test_scenario_repeated_close_sync},
+    {"seek-eof-read", test_scenario_seek_eof_read},
+    {"mixed-read-write", test_scenario_mixed_read_write},
+    {"capability-reserved", test_scenario_capability_reserved},
+    {"reboot-pending", test_scenario_reboot_pending},
+    {"pending-query-refusal", test_scenario_pending_query_refusal},
+    {"mode-switch", test_scenario_mode_switch},
+    {"multiple-addresses", test_scenario_multiple_addresses},
+    {"timeout-retry", test_scenario_timeout_retry},
+    {"malformed-stream", test_scenario_malformed_stream},
+    {"unexpected-bus-response", test_scenario_unexpected_bus_response},
+    {"metadata-query-guard", test_scenario_metadata_query_guard},
+    {"zero-write-sync", test_scenario_zero_write_sync},
+    {"opdone-wrap", test_scenario_opdone_wrap},
+    {"queue-full-overflow", test_scenario_queue_full_overflow},
+    {"interrupted-streaming-write", test_scenario_interrupted_streaming_write},
+    {"read-prefetch-seek", test_scenario_read_prefetch_seek},
+    {"stale-capability-cache", test_scenario_stale_capability_cache},
+    {"one-open-file", test_scenario_one_open_file},
+};
+
+void run_scripted_scenarios() {
+  const size_t count = sizeof(kScriptedScenarios) / sizeof(kScriptedScenarios[0]);
+  assert(static_cast<int>(count) == CONFORMANCE_SCENARIO_COUNT);
+  for (int j = 0; j < CONFORMANCE_SCENARIO_COUNT; j++) {
+    bool found = false;
+    for (size_t i = 0; i < count; i++) {
+      if (strcmp(CONFORMANCE_SCENARIO_IDS[j], kScriptedScenarios[i].id) == 0) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      fprintf(stderr, "missing conformance scenario: %s\n", CONFORMANCE_SCENARIO_IDS[j]);
+      abort();
+    }
+  }
+  for (size_t i = 0; i < count; i++) {
+    bool listed = false;
+    for (int j = 0; j < CONFORMANCE_SCENARIO_COUNT; j++) {
+      if (strcmp(kScriptedScenarios[i].id, CONFORMANCE_SCENARIO_IDS[j]) == 0) {
+        listed = true;
+        break;
+      }
+    }
+    if (!listed) {
+      fprintf(stderr, "unknown conformance scenario: %s\n", kScriptedScenarios[i].id);
+      abort();
+    }
+    kScriptedScenarios[i].fn();
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -558,6 +1220,7 @@ int main() {
   test_format_timeout_budget();
   test_metadata_queries_refused_during_write_session();
   test_operation_read_data_is_bounded();
-  std::puts("ESPHome host tests: 7 passed");
+  run_scripted_scenarios();
+  std::puts("ESPHome host tests: 29 passed");
   return 0;
 }
