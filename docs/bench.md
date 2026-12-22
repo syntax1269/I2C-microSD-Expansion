@@ -228,6 +228,24 @@ STATUS at `TX_READY`; and `reboot()` now publishes unavailable entities
 immediately. The monitor build used a test-only raw reboot helper for NACK
 injection; the public component has no test-only fault API.
 
+## 22 December 2026 verification rerun
+
+Current-version reruns after the Review 10 fixes ran on disposable cards with
+module firmware `v19.12.8` and central source commit `536eeda`, at 1 MHz unless
+noted. Supply was the bench USB 3.3 V rail (voltage not metered). The 21–22
+December record above remains as history.
+
+| Port / bench | Version | Board / runtime | Card | Result |
+|---|---|---|---|---|
+| CircuitPython | 1.0.32 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors | Raw-safety 24 PASS / 0 FAIL (10 raw/file cycles, file guards, 3-sector CRC, LBA 0 and last-sector write/verify, invalid LBAs, block device, FAT32 recovery, VFS mount/write/read/unmount, final raw→file). Write-session VFS `stat()` `EIO` behavior is covered by host tests |
+| Qwiic Python | 1.0.34 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors | Functional 25 PASS / 0 FAIL (the bench check now accepts exFAT `fat=64`); raw-safety 21 PASS / 0 FAIL. Write-session VFS `stat()` `EIO` behavior is covered by host tests |
+| MicroPython | 1.0.24 | ESP32-D0WD-V3, MicroPython v1.29.0, SCL=GPIO22/SDA=GPIO21 | FAT16, 1,984,000 sectors | Raw/VFS 25 PASS / 1 FAIL: the last sector 1,983,999 read/verify failed with `CARD_ERR` 4. A diagnostic probe read 512 B correctly from every lower tested LBA (1,983,998 down to 1,983,872), got `CARD_ERR` 4 on the last sector read, saw write return True and readback fail `CARD_ERR` 4, and got `INVALID` 6 on LBAs 1,984,000 and `0xFFFFFFFF`. Cross-card and cross-host isolation controls were not completed; the last-LBA cause remains open |
+| ESPHome | 0.1.12 | ESP32-D0WD-V3 (ESP-IDF 5.4.5, ESPHome 2026.12.1, 100 kHz) and ESP8266EX ESP-01S (ESPHome 2026.12.1, 100 kHz) | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B | Full 32-entity runtime monitor PASS on both nodes (queued write/append/read, busy reject, 8-append load, module restart unavailable/restored, raw-reboot NACK error, network and reset-reason checks). The ESP8266 node passed on retry after transient Wi-Fi ping/API timeouts in two earlier attempts. Physical card removal and manual module power cuts were not performed |
+
+Manual power-cut raw rows remain `<pending>`, and physical card removal and
+ESPHome module power cuts were not performed. No atomic-write guarantee is
+claimed.
+
 ## Evidence index
 
 Each port's repository holds the suite that produced its result. The suites
