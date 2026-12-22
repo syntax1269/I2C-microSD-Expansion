@@ -2,6 +2,20 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.23] - 2026-12-21
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  are refused locally with `INVALID` and no bus traffic while a writable
+  streaming file session is open. Read-only and append handles may query.
+- `sync()` refuses locally with `INVALID` while an asynchronous operation is
+  pending; a zero-write write session returns true without polling and
+  preserves the latched error. `close()` still performs its close barrier.
+- The VFS facade checks file mode on `sync()`, closes the handle and releases
+  the host guard after a failed `flush()` or `close()` (`EIO`), and documents
+  the shared support table, exception mapping and raw-mode refusal.
+
 ## [1.0.22] - 2026-12-21
 
 ### Fixed

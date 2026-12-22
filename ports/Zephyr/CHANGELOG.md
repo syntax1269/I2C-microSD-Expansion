@@ -4,6 +4,19 @@ All notable changes to this library are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## v1.0.17 - 2026-12-21
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  are refused locally with `MICROSDEXP_INVALID` and no bus traffic while a
+  writable streaming file session is open. Read-only and append handles may
+  query.
+- `microsdexp_sync()` refuses locally with `MICROSDEXP_INVALID` while an
+  asynchronous operation is pending; a zero-write write session returns true
+  without polling and preserves the latched error. `microsdexp_close()` still
+  performs its close barrier.
+- Host tests cover the metadata-query guard, zero-write sync contract and two
+  instances at different addresses on one shared bus.
+
 ## v1.0.16
 
 - `microsdexp_sync()` preserves a card error reported by the commit wait

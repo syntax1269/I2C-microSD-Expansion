@@ -2,6 +2,21 @@
 
 All notable changes to the Qwiic Python driver are documented here.
 
+## [1.0.33] - 2026-12-21
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  are refused locally with `INVALID` and no bus traffic while a writable
+  streaming file session is open. Read-only and append handles may query.
+- `sync()` refuses locally with `INVALID` while an asynchronous operation is
+  pending; a zero-write write session returns true without polling and
+  preserves the latched error. Version 1.0.32 shipped this zero-write sync
+  contract; 1.0.33 keeps it and adds the metadata-query guard.
+- The VFS facade closes the handle and releases the host guard after a failed
+  `flush()` or `close()` (`EIO`), and documents the shared support table,
+  exception mapping and raw-mode refusal.
+
 ## [1.0.32] - 2026-12-21
 
 ### Fixed

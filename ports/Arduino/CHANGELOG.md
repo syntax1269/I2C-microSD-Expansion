@@ -5,6 +5,20 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.76] - 2026-12-21
+
+### Fixed
+
+- Metadata queries (`FILE_SIZE`, `FILE_SIZE64`, `FILE_EXISTS`, `IS_DIRECTORY`)
+  are refused locally with `INVALID` and no bus traffic while a writable
+  streaming file session is open, so a query cannot replace the commit counter
+  that `sync()` watches. Read-only and append handles may query.
+- `sync()` refuses locally with `INVALID` while an asynchronous operation is
+  pending; a zero-write streaming session returns true without polling and
+  preserves any latched error; `close()` still performs its close barrier.
+- Host tests cover the metadata-query guard, zero-write sync contract and two
+  modules at different addresses on one shared bus.
+
 ## [0.1.75] - 2026-12-21
 
 ### Fixed

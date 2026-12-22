@@ -4,6 +4,18 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.10 - 2026-12-21
+
+### Fixed
+
+- Metadata queries (`file_exists`, `file_size`, `file_size64`) are refused
+  locally with `INVALID` and no bus traffic while a writable streaming file
+  session is open; read-only and append handles may query.
+- Queued operations are loop-safe and advance one transaction per loop step,
+  unavailable entities publish `unknown` instead of stale values, blocking
+  helper labels state their budgets, and two components can use modules at
+  different addresses on one shared I2C bus.
+
 ## 0.1.9 - 2026-12-19
 
 ### Fixed
