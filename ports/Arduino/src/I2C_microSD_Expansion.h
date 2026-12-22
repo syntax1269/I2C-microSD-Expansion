@@ -609,7 +609,8 @@ class I2CmicroSD {
   // Writable streaming handle owns STATUS.result as the commit counter;
   // metadata queries then refuse locally with MICROSDEXP_INVALID.
   bool writeCommitActive() const {
-    return _fileOpen && !_appendMode && !_readMode && !_readStarted;
+    return _fileOpen && !_appendMode && !_readMode &&
+           !(_readStarted && _written == 0);
   }
   uint8_t  _addr;
   uint32_t _writePushes = 0;

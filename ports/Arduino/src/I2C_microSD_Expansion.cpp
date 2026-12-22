@@ -2003,7 +2003,7 @@ bool I2CmicroSD::sync() {
 #endif
   if (!_fileOpen) return true;  // nothing open
   if (_appendMode) return true;  // append already committed per chunk
-  if (_readMode || _readStarted) return true;  // read handles need no commit wait
+  if (_readMode || (_readStarted && _written == 0)) return true;  // read handles or pure read stream need no commit wait
   if (_written == 0 && _lastError != MICROSDEXP_OK) return true;  // keep latch
   // Wait until every pushed byte is committed (result >= base + written).
   uint32_t target = _baseWritten + _written;

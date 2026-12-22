@@ -117,6 +117,47 @@ static void test_metadata_queries_refused_during_write_session() {
   assert(sd.close());
 }
 
+static void test_write_then_read_query_and_sync_guards() {
+  reset_wire();
+  I2CmicroSD sd;
+  assert(sd.begin(0x6E, 400000));
+  uint8_t seed[16];
+  memset(seed, 'S', sizeof(seed));
+  assert(sd.writeFile("/RW.TXT", seed, sizeof(seed)));
+  assert(sd.openReadWrite("/RW.TXT"));
+  uint8_t payload[100];
+  memset(payload, 'W', sizeof(payload));
+  assert(sd.write(payload, sizeof(payload)) == sizeof(payload));
+  assert(sd.seek(0, 0));
+  uint8_t head[8] = {};
+  assert(sd.read(head, sizeof(head)) == sizeof(head));
+  int before = Wire.transmit_count;
+  bool found = true;
+  assert(!sd.exists("/OTHER.BIN", &found));
+  assert(!found);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  bool isdir = true;
+  assert(!sd.isDirectory("/OTHER.BIN", &isdir));
+  assert(!isdir);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint32_t size = 7;
+  assert(!sd.fileSize("/OTHER.BIN", &size));
+  assert(size == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint64_t size64 = 7;
+  assert(!sd.fileSize64("/OTHER.BIN", &size64));
+  assert(size64 == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  assert(Wire.transmit_count == before);
+  Wire.status_result = 0;
+  Wire.commit_delay_polls = 2;
+  Wire.commit_final_result = 100;
+  Wire.commit_poll_count = 0;
+  assert(sd.sync());
+  assert(Wire.commit_poll_count == 2);
+  assert(sd.close());
+}
+
 static void test_metadata_query_failure_leaves_read_cursor() {
   reset_wire();
   I2CmicroSD sd;
@@ -704,11 +745,12 @@ static void test_two_modules_shared_bus() {
 int main() {
   test_two_modules_shared_bus();
   test_metadata_queries_refused_during_write_session();
+  test_write_then_read_query_and_sync_guards();
   test_metadata_query_failure_leaves_read_cursor();
   test_sync_waits_for_delayed_commit();
   test_zero_write_sync_preserves_failed_seek_error();
   test_sync_refuses_while_async_pending();
   run_conformance_scenarios();
-  puts("Arduino host tests: 28 passed");
+  puts("Arduino host tests: 29 passed");
   return 0;
 }
