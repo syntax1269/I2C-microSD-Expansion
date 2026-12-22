@@ -341,7 +341,8 @@ class I2CMicroSDExpansion : public PollingComponent {
   void publish_unavailable_();
   void mark_unavailable_();
   bool metadata_query_blocked_() const {
-    return this->file_open_ && !this->read_only_ && !this->read_started_;
+    return this->file_open_ && !this->read_only_ &&
+           !(this->read_started_ && this->written_ == 0);
   }
   bool copy_job_path_(const char *path);
   bool submit_job_(OperationKind kind, const char *path, const uint8_t *data, size_t len, uint32_t timeout_ms);
@@ -378,6 +379,7 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool file_open_{false};
   bool read_only_{false};
   bool read_started_{false};
+  uint32_t written_{0};
   bool cursor_valid_{false};
   uint64_t cursor_{0};
   uint32_t cursor_ms_{0};

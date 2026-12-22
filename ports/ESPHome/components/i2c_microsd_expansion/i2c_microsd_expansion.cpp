@@ -1024,6 +1024,7 @@ void I2CMicroSDExpansion::clear_file_state_() {
   this->file_open_ = false;
   this->read_only_ = false;
   this->read_started_ = false;
+  this->written_ = 0;
 }
 
 bool I2CMicroSDExpansion::close_open_handle_() {
@@ -1049,6 +1050,7 @@ bool I2CMicroSDExpansion::open_write(const char *path) {
   this->file_open_ = true;
   this->read_only_ = false;
   this->read_started_ = false;
+  this->written_ = 0;
   this->cursor_ = 0;
   this->cursor_valid_ = true;
   this->cursor_ms_ = millis();
@@ -1071,6 +1073,7 @@ bool I2CMicroSDExpansion::open_read(const char *path) {
   this->file_open_ = true;
   this->read_only_ = true;
   this->read_started_ = false;
+  this->written_ = 0;
   this->cursor_ = 0;
   this->cursor_valid_ = true;
   this->cursor_ms_ = millis();
@@ -1096,6 +1099,7 @@ bool I2CMicroSDExpansion::open_read_write(const char *path) {
   this->file_open_ = true;
   this->read_only_ = false;
   this->read_started_ = false;
+  this->written_ = 0;
   // OPEN_RDWR resumes the saved cursor for the same path and starts at 0 for
   // another path; query TELL before trusting position().
   this->cursor_ = 0;
@@ -1236,6 +1240,7 @@ bool I2CMicroSDExpansion::write(const uint8_t *data, size_t len) {
       return false;
     }
     offset += block;
+    this->written_ += static_cast<uint32_t>(block);
   }
   if (this->cursor_valid_) {
     this->cursor_ += static_cast<uint64_t>(len);
@@ -1881,6 +1886,7 @@ void I2CMicroSDExpansion::step_operation_() {
       this->file_open_ = true;
       this->read_only_ = false;
       this->read_started_ = false;
+      this->written_ = 0;
       this->job_offset_ = 0;
       this->job_.bytes = 0;
       this->job_step_ = JS_WRITE_SEND;
@@ -2050,6 +2056,7 @@ void I2CMicroSDExpansion::step_operation_() {
       this->file_open_ = true;
       this->read_only_ = true;
       this->read_started_ = false;
+      this->written_ = 0;
       this->job_offset_ = 0;
       this->job_.bytes = 0;
       this->job_step_ = JS_READ_PRIME;

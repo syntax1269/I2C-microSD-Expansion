@@ -239,7 +239,7 @@ interval:
 | `write_file(path, data, len)` | Create or truncate, write in flow-paced blocks, flush and close. |
 | `append_file(path, data, len)` | Append in blocks. Each block is one append-and-close on the module, so a short append is already durable. |
 | `read_file(path, buffer, capacity, &read_len)` | Open, stream into your buffer until the card's end of file, close. |
-| `file_exists(path, &exists)` | Checked query: `false` means the query failed, `*exists` is the answer. Refused locally with `ERR_INVALID` while a write handle is streaming; read-only handles may query. |
+| `file_exists(path, &exists)` | Checked query: `false` means the query failed, `*exists` is the answer. Refused locally with `ERR_INVALID` while a writable streaming handle is open (including a read/write handle after a read starts); read-only handles may query. |
 | `file_size(path, &size)` | Checked query for the byte size (32-bit, deprecated; use `file_size64`). |
 | `file_size64(path, &size)` | Checked 64-bit size query (`FILE_SIZE64`, firmware v19.12+). |
 | `open_write(path)` · `open_read(path)` · `open_read_write(path)` · `read(...)` · `write(...)` · `close()` | Offset-based file handle. `open_read` starts the stream on the first `read()`, and `open_read_write` opens without truncating. |
