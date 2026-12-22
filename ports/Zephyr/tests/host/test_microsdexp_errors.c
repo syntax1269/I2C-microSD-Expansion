@@ -568,6 +568,50 @@ static void test_metadata_queries_refused_during_write_session(void)
   assert(microsdexp_close(&dev));
 }
 
+static void test_write_then_read_query_and_sync_guards(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  uint8_t seed[16];
+  memset(seed, 'S', sizeof(seed));
+  assert(microsdexp_write_file(&dev, "/RW.TXT", seed, sizeof(seed)));
+  assert(microsdexp_open_read_write(&dev, "/RW.TXT"));
+  uint8_t payload[100];
+  memset(payload, 'W', sizeof(payload));
+  assert(microsdexp_write(&dev, payload, sizeof(payload)) == sizeof(payload));
+  assert(microsdexp_seek(&dev, 0, 0));
+  uint8_t head[8] = {0};
+  assert(microsdexp_read(&dev, head, sizeof(head)) == sizeof(head));
+  int before = bus.ops;
+  bool found = true;
+  assert(!microsdexp_exists(&dev, "/OTHER.BIN", &found));
+  assert(!found);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  bool isdir = true;
+  assert(!microsdexp_is_directory(&dev, "/OTHER.BIN", &isdir));
+  assert(!isdir);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  uint32_t size = 7;
+  assert(!microsdexp_file_size(&dev, "/OTHER.BIN", &size));
+  assert(size == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  uint64_t size64 = 7;
+  assert(!microsdexp_file_size64(&dev, "/OTHER.BIN", &size64));
+  assert(size64 == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  bus.status_result = 0;
+  bus.commit_delay_polls = 2;
+  bus.commit_final_result = 100;
+  bus.commit_poll_count = 0;
+  assert(microsdexp_sync(&dev));
+  assert(bus.commit_poll_count == 2);
+  assert(microsdexp_close(&dev));
+}
+
 static void test_metadata_query_failure_leaves_read_cursor(void)
 {
   struct device bus;
@@ -1215,11 +1259,12 @@ int main(void)
   test_advertised_pin_masks_ignore_count_and_scheme_normalizes();
   test_sync_preserves_card_error();
   test_metadata_queries_refused_during_write_session();
+  test_write_then_read_query_and_sync_guards();
   test_metadata_query_failure_leaves_read_cursor();
   test_sync_waits_for_delayed_commit();
   test_zero_write_sync_preserves_failed_seek_error();
   test_wait_op_ignores_reboot();
   run_conformance_scenarios();
-  puts("Zephyr host tests: 38 passed");
+  puts("Zephyr host tests: 39 passed");
   return 0;
 }
