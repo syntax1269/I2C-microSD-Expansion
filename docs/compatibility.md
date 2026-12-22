@@ -23,12 +23,22 @@ authority for firmware-dependent features.
 | Raw block access | Not exposed | Yes | Yes | Yes | Not exposed | Not exposed | Not exposed |
 | Bit-bang/NeoPixel | Yes | Yes | Yes | Yes | Yes | Yes | No |
 | Capability discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Hardware-tested | see validation records | see validation records | see validation records | see validation records | see validation records | see validation records | see validation records |
+| Hardware-tested | [Arduino](validation-evidence.md#arduino) | [CircuitPython](validation-evidence.md#circuitpython) | [Qwiic Python](validation-evidence.md#qwiic-python) | [MicroPython](validation-evidence.md#micropython) | [ESP-IDF](validation-evidence.md#esp-idf) | [Zephyr](validation-evidence.md#zephyr) | [ESPHome](validation-evidence.md#esphome) |
 
-ESPHome exposes file and query helpers but no directory listing; use
-`file_exists()` per path instead of listing. "Hardware-tested" points to the
-[validation records](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md) rather than claiming
-a test level here.
+Labels: **Hardware tested** means a dated physical run exists at the stated
+version; **Mock tested** and **Build/compile checked** are automated checks and
+never imply hardware testing; **Procedure pending** means no dated result exists
+ yet; **Not exposed** means the port does not expose the feature. See the
+[validation evidence index](validation-evidence.md) for the dated rows and
+anchors. [The hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
+is a **record template, not evidence**.
+
+The raw block access row above records the feature surface. The raw-mode guard
+(refusal of file commands while raw mode is active) is **Hardware tested** in
+the file-position bench; the raw-sector data path and recovery are
+**Procedure pending** until the [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
+has dated results. ESPHome exposes file and query helpers but no directory
+listing; use `file_exists()` per path instead of listing.
 
 ## Call semantics and data integrity
 
@@ -87,15 +97,15 @@ unchanged.
 
 Automated checks differ by port and do not imply hardware testing:
 
-| Port | Automated checks in CI |
+| Port | Automated checks in CI (Mock tested / Build/compile checked) |
 |---|---|
-| Arduino | 27 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test and three PlatformIO compile flavours; no host mock suite. |
-| CircuitPython | Mock driver suite and all 22 shared conformance scenarios. |
-| Qwiic Python | Mock driver unittest suite and all 22 shared conformance scenarios. |
-| MicroPython | Mock driver suite and all 22 shared conformance scenarios. |
-| ESP-IDF | 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates; basic example build check. |
-| Zephyr | 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync; quickstart build check. |
-| ESPHome | `esphome config` on all examples and test configs, quickstart compile, and 29 host stub tests covering all 22 shared conformance scenarios. |
+| Arduino | Mock tested: 27 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test. Build/compile checked: three PlatformIO compile flavours. |
+| CircuitPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
+| Qwiic Python | Mock tested: mock driver unittest suite and all 22 shared conformance scenarios. |
+| MicroPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
+| ESP-IDF | Mock tested: 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates. Build/compile checked: basic example build. |
+| Zephyr | Mock tested: 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync. Build/compile checked: quickstart build. |
+| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 29 host stub tests covering all 22 shared conformance scenarios. |
 
 Hardware behaviour and timing remain pending until recorded in the validation
 records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the

@@ -52,10 +52,13 @@ architecture
 compatibility
 raw-block-mode
 bench
+validation-evidence
 ```
 
-Validation records: [hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
-and [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md).
+Validation evidence is indexed in [docs/validation-evidence.md](validation-evidence.md).
+[The hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
+is a **record template, not evidence**. The [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
+is **procedure pending — no results yet**.
 
 ```{toctree}
 :caption: Protocol

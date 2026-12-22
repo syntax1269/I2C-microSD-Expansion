@@ -443,6 +443,8 @@ Nothing here flashes, updates or replaces what runs on the module.
   the pages below, rendered as one browsable site.
 - [Product architecture](docs/architecture.md)
 - [Compatibility matrix](docs/compatibility.md)
+- [Validation evidence index](docs/validation-evidence.md)
+- [Bench summary](docs/bench.md)
 - [Wire protocol reference](protocol/Protocol-Reference.md)
 - [Conformance requirements](protocol/conformance.md)
 

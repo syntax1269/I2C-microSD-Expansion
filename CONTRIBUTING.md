@@ -98,6 +98,18 @@ Use disposable media for destructive tests and follow the
 sector access or power cuts. Do not include module chip names, firmware files or
 logs, machine identifiers or serial-port names in the public tree.
 
+[The hardware test record template](validation/HARDWARE-TEST-LOG.md) is a
+**record template, not evidence**; completed evidence is indexed in
+[`docs/validation-evidence.md`](docs/validation-evidence.md).
+
+**Release evidence policy.** A full hardware run is required before a release
+that changes protocol state, raw mode, pin mapping, large-file handling, storage,
+metadata or recovery, adds a host port, or changes the release engine. Other
+driver fixes require a narrower targeted hardware smoke run. Mock-only or
+compile-only changes must state that no hardware run applies and why. No current
+version may be described as hardware-tested from an earlier version's record;
+record the exact library version and firmware banner for each run.
+
 ## 7. Versioning, releases and compatibility
 
 [`ports.json`](ports.json) is the authoritative release manifest. Ports are

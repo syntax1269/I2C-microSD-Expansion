@@ -1,5 +1,10 @@
 # Hardware test record template
 
+**Record template — not evidence.** This file is a blank template; it contains
+no dated physical test results. Use it to copy fields into a new dated record
+and link completed summaries from
+[docs/validation-evidence.md](../docs/validation-evidence.md).
+
 Use this template for every test run on physical hardware. Copy the table rows
 into a new dated record; keep the headings so a reader can compare runs.
 

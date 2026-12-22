@@ -1,5 +1,8 @@
 # Raw block mode safety procedure
 
+**Procedure pending — no results yet.** Every result row below still contains
+`<pending>`; no physical raw-sector qualification has been recorded.
+
 This procedure checks raw block mode on a real module and card. It is a bench
 procedure, not a claim that the checks have already run. Record each run in
 [the hardware test record template](HARDWARE-TEST-LOG.md), using generic

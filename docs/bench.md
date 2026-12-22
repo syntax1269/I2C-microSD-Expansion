@@ -25,6 +25,12 @@ span several firmware releases, boards and cards.
 | Host-suite checks | Record aggregate | 125, zero failures |
 | Board-matrix cells | Record aggregate | 24 decided: 15 pass, 0 fail, 9 halted, 0 blocked |
 
+The [validation evidence index](validation-evidence.md) maps these dated results
+to per-port, per-feature, storage-media and bus-rate labels. Labels distinguish
+**Hardware tested**, **Mock tested**, **Build/compile checked**, **Procedure
+pending** and **Not exposed**; a current manifest version with no exact record
+is marked not yet tested at that version.
+
 A run is one execution of a named suite. A test passes only when its assertion
 holds. A full-suite run has 25 or more tests. A failed test stays in the record;
 the lifetime rate includes the early exploratory runs. Of the 944 bench runs,
