@@ -33,7 +33,7 @@ jobs:
       - name: Validate version declarations
         run: python scripts/validate_versions.py --report versions-report.md
       - name: Validate script tests
-        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
+        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py tests/test_publication_state.py -v
       - uses: actions/upload-artifact@v4
         with:
           name: versions-report
@@ -76,7 +76,7 @@ jobs:
         run: PYTHONPATH=. python -m unittest tests/test_single_file_install.py -v
         working-directory: ports/MicroPython
       - name: Shared host checks
-        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py -v
+        run: python -m unittest tests/test_validate_versions.py tests/test_check_export.py tests/test_check_port_inventory.py tests/test_check_repository_urls.py tests/test_publication_state.py -v
 
   host-ports:
     name: ESP-IDF, Zephyr, Arduino and ESPHome host tests
