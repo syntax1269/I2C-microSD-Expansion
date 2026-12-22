@@ -178,11 +178,20 @@ class SummaryContract(unittest.TestCase):
             name: run.HARNESS_SOURCES[name].read_text(encoding="utf-8")
             for name in run.HOST_PORTS if name != port
         }
+        others = [
+            run._expected_symbol(other_sid)
+            for other_sid, entry in cov[port].items()
+            if other_sid != sid and entry.get("status") == "host-pass"
+        ]
         found = dict(other_sources)
-        found[port] = "static void %s(void) {}" % symbol
+        found[port] = "\n".join(
+            "static void %s(void) {}" % name for name in others + [symbol]
+        )
         self.assertEqual(run.coverage_findings(cov, harness_texts=found), [])
         missing_sources = dict(other_sources)
-        missing_sources[port] = "static void other(void) {}"
+        missing_sources[port] = "\n".join(
+            "static void %s(void) {}" % name for name in others
+        ) + "\nstatic void other(void) {}"
         missing = run.coverage_findings(cov, harness_texts=missing_sources)
         self.assertTrue(missing)
         self.assertIn(symbol, missing[0])

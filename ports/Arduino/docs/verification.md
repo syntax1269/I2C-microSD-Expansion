@@ -2,7 +2,9 @@
 
 This page separates the documented Arduino contract from what CI proves today
 and what still needs a bench run. CI compiles the QuickStart, NanoMinimal and
-Tiny85-compatible flavours with PlatformIO. There is no Arduino host mock suite.
+Tiny85-compatible flavours with PlatformIO. There is no Arduino host mock suite;
+off-target host stub tests cover all 22 shared conformance scenarios plus the
+file API and Tiny sync/query regression checks (see `tests/host/README.md`).
 A compile pass proves the code builds for the selected board; it does not prove
 runtime behaviour on a board and module.
 

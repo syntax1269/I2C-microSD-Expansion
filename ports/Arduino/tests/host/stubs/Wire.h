@@ -25,6 +25,12 @@ class TwoWire {
   int commit_poll_count = 0;
   int fail_next_transmit = 0;
   uint8_t fail_error = 4;
+  int fail_next_read = 0;
+  int status_rev = -1;
+  int caps_ready = 0;
+  uint8_t caps[32] = {};
+  int rw_mode = 0;
+  int write_committed = 0;
   int last_cmd = 0;
   int last_filename_len = 0;
   char last_filename[64] = {};
@@ -60,6 +66,10 @@ class TwoWire {
     if (tx_len_ == 0) {
       return 0;
     }
+    if (status_state == MICROSDEXP_ST_ERROR &&
+        tx_buf_[0] == MICROSDEXP_CMD_WRITE) {
+      return 4;
+    }
     process_stop_(tx_buf_, tx_len_);
     return 0;
   }
@@ -68,6 +78,11 @@ class TwoWire {
     (void)address;
     rx_pos_ = 0;
     rx_len_ = 0;
+    if (fail_next_read > 0) {
+      fail_next_read--;
+      pending_len_ = 0;
+      return 0;
+    }
     if (len <= 0 || len > (int)sizeof(rx_buf_)) {
       return 0;
     }
@@ -132,16 +147,63 @@ class TwoWire {
       read_pos = 0;
       status_tx_avail = 0;
       status_result = 0;
+      rw_mode = 0;
+      write_committed = 0;
+    } else if (cmd == MICROSDEXP_CMD_OPEN_RDWR) {
+      read_pos = 0;
+      status_tx_avail = file_len;
+      status_result = 0;
+      rw_mode = 1;
+      write_committed = 0;
+    } else if (cmd == MICROSDEXP_CMD_OPEN_READ) {
+      read_pos = 0;
+      status_tx_avail = file_len;
+      rw_mode = 0;
+      write_committed = 0;
     } else if (cmd == MICROSDEXP_CMD_WRITE) {
+      size_t n = len > 1 ? len - 1 : 0;
+      if (rw_mode) {
+        int pos = read_pos;
+        for (size_t i = 0; i < n; i++) {
+          if (pos >= 0 && pos < (int)sizeof(file_data)) {
+            file_data[pos] = buf[1 + i];
+          }
+          pos++;
+        }
+        if (pos > file_len) file_len = pos;
+        read_pos = pos;
+        status_tx_avail = file_len > read_pos ? file_len - read_pos : 0;
+      } else {
+        for (size_t i = 0; i < n && file_len < (int)sizeof(file_data); i++) {
+          file_data[file_len++] = buf[1 + i];
+        }
+      }
+      write_committed += (int)n;
+      status_result = write_committed;
+    } else if (cmd == MICROSDEXP_CMD_APPEND_FILE) {
       size_t n = len > 1 ? len - 1 : 0;
       for (size_t i = 0; i < n && file_len < (int)sizeof(file_data); i++) {
         file_data[file_len++] = buf[1 + i];
       }
       status_result = file_len;
-    } else if (cmd == MICROSDEXP_CMD_OPEN_READ ||
-               cmd == MICROSDEXP_CMD_OPEN_RDWR) {
+    } else if (cmd == MICROSDEXP_CMD_SEEK) {
+      uint64_t off = 0;
+      for (int i = 0; i < 8 && (size_t)(1 + i) < len; i++) {
+        off |= ((uint64_t)buf[1 + i] << (8 * i));
+      }
+      if (off > (uint64_t)file_len) off = (uint64_t)file_len;
+      read_pos = (int)off;
+      status_tx_avail = file_len - read_pos;
+    } else if (cmd == MICROSDEXP_CMD_CLOSE_FLUSH) {
+      rw_mode = 0;
+      write_committed = 0;
       read_pos = 0;
-      status_tx_avail = file_len;
+      status_tx_avail = 0;
+    } else if (cmd == MICROSDEXP_CMD_REBOOT) {
+      rw_mode = 0;
+      write_committed = 0;
+      read_pos = 0;
+      status_tx_avail = 0;
     }
   }
 
@@ -155,7 +217,7 @@ class TwoWire {
           commit_delay_polls = 0;
         }
       }
-      rx_buf_[0] = 2;
+      rx_buf_[0] = (uint8_t)(status_rev >= 0 ? status_rev : 2);
       rx_buf_[1] = (uint8_t)(status_state >= 0 ? status_state
                                                : MICROSDEXP_ST_COMPLETE);
       rx_buf_[2] = (uint8_t)(status_done >= 0 ? status_done : op_done);
@@ -170,11 +232,24 @@ class TwoWire {
       rx_buf_[10] = (uint8_t)(r >> 16);
       rx_buf_[11] = (uint8_t)(r >> 24);
       rx_len_ = len < 12 ? len : 12;
+    } else if (cmd == MICROSDEXP_CMD_CAPABILITIES) {
+      if (caps_ready) {
+        int n = len < 32 ? len : 32;
+        memcpy(rx_buf_, caps, (size_t)n);
+        rx_len_ = n;
+      }
     } else if (cmd == MICROSDEXP_CMD_CARD_PRESENT) {
       rx_buf_[0] = 1;
       rx_len_ = 1;
     } else if (cmd == MICROSDEXP_CMD_FILE_SIZE64) {
       uint64_t v = (uint64_t)(status_result >= 0 ? status_result : 0);
+      int n = len < 8 ? len : 8;
+      for (int i = 0; i < n; i++) {
+        rx_buf_[i] = (uint8_t)(v >> (8 * i));
+      }
+      rx_len_ = n;
+    } else if (cmd == MICROSDEXP_CMD_TELL) {
+      uint64_t v = (uint64_t)(read_pos < 0 ? 0 : read_pos);
       int n = len < 8 ? len : 8;
       for (int i = 0; i < n; i++) {
         rx_buf_[i] = (uint8_t)(v >> (8 * i));

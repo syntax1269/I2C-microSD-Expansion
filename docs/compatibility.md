@@ -89,7 +89,7 @@ Automated checks differ by port and do not imply hardware testing:
 
 | Port | Automated checks in CI |
 |---|---|
-| Arduino | Host stub tests (5 full, 1 Tiny) plus three PlatformIO compile flavours; no host mock suite. |
+| Arduino | 27 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test and three PlatformIO compile flavours; no host mock suite. |
 | CircuitPython | Mock driver suite and all 22 shared conformance scenarios. |
 | Qwiic Python | Mock driver unittest suite and all 22 shared conformance scenarios. |
 | MicroPython | Mock driver suite and all 22 shared conformance scenarios. |

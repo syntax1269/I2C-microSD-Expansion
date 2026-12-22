@@ -24,7 +24,7 @@ result at another:
 
 | Port | Unit/mock suite | Static/build check | Integration/hardware |
 |---|---|---|---|
-| Arduino | Host stub tests (`tests/host/test_file_api.cpp`, 5 tests) and Tiny sync/query (`tests/host/test_tiny_sync.cpp`, 1 test): file API, metadata guard, zero-write sync, pending async, query refusals | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
+| Arduino | Host stub tests (`tests/host/test_file_api.cpp`, 27 tests): all 22 shared conformance scenarios plus file API, metadata guard, zero-write sync, pending async and query refusals; Tiny sync/query (`tests/host/test_tiny_sync.cpp`, 1 test) | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
 | CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
@@ -107,7 +107,7 @@ are never counted as mock passes.
 
 | Port | Directory | Native validation command | What it proves |
 |---|---|---|---|
-| Arduino | `ports/Arduino` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -I src tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp -o /tmp/arduino_host && /tmp/arduino_host`; compile check: `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Host stub tests (5 cases) plus Tiny sync/query (1 case) and compile check for the library and quickstart sketch; no host mock suite. |
+| Arduino | `ports/Arduino` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -I src tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp -o /tmp/arduino_host && /tmp/arduino_host`; compile check: `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Host stub tests (27 cases, including all 22 shared conformance scenarios) plus Tiny sync/query (1 case) and compile check for the library and quickstart sketch; no host mock suite. |
 | CircuitPython | `ports/CircuitPython` | `cd ports/CircuitPython && python tests/test_local.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
@@ -117,10 +117,10 @@ are never counted as mock passes.
 
 ### Not covered by automated checks
 
-- **Arduino:** host stub tests cover the file API, metadata guard, zero-write
-  sync, pending-async refusal and query refusals only. Runtime timing, close/sync
-  ordering, two-instance isolation, shared-bus clock ownership and non-reentrancy
-  need a board and the module.
+- **Arduino:** host stub tests cover all 22 shared conformance scenarios plus
+  the file API, metadata guard, zero-write sync, pending-async refusal and query
+  refusals. Runtime timing, close/sync ordering, two-instance isolation,
+  shared-bus clock ownership and non-reentrancy need a board and the module.
 - **ESP-IDF:** host stub tests cover all 22 shared conformance scenarios plus
   transport error mapping, failed STATUS and malformed capability frames,
   recovery, two-instance state and local capability gates. There is no full
