@@ -780,6 +780,15 @@ void test_scenario_reboot_pending() {
   g_ms = 1000;
   test::ScriptedBus bus;
   I2CMicroSDExpansion sd;
+  binary_sensor::BinarySensor present;
+  text_sensor::TextSensor firmware;
+  sensor::Sensor capacity;
+  present.state = true;
+  firmware.state = "v1.0.0";
+  capacity.state = 1234.0f;
+  sd.set_card_present_binary_sensor(&present);
+  sd.set_firmware_version_text_sensor(&firmware);
+  sd.set_card_capacity_sensor(&capacity);
   sd.set_i2c_bus(&bus);
   sd.setup();
   assert(sd.capabilities().valid);
@@ -793,6 +802,9 @@ void test_scenario_reboot_pending() {
   assert(sd.operation_state() == OperationState::IDLE);
   assert(!sd.capabilities().valid);
   assert(!sd.module_present());
+  assert(!present.state);
+  assert(firmware.state == "unknown");
+  assert(std::isnan(capacity.state));
   sd.update();
   sd.loop();
   assert(sd.module_present());

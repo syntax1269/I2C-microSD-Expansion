@@ -1434,10 +1434,13 @@ bool I2CMicroSDExpansion::reboot() {
   }
   this->caps_ = Capabilities{};
   this->banner_[0] = '\0';
-  // The module is gone for a moment; discovery finds it again on a later poll.
+  // The module is gone for a moment; publish that state now and let discovery
+  // find it again on a later poll. Waiting for a failed poll can race the
+  // module's return, leaving stale entities on screen.
   this->found_ = false;
   this->failures_ = 0;
   this->clock_synced_ = false;
+  this->publish_unavailable_();
   return true;
 }
 
