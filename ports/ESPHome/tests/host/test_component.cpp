@@ -72,9 +72,17 @@ class FakeBus : public i2c::I2CBus {
   int read_pos = 0;
   char filename[64] = {};
 
+  // ESPHome's I2C bus buffer is 128 bytes per transaction. A write carries
+  // command plus data and a read sends the command as the write prefix, so
+  // both reject a transaction larger than the buffer.
+  static constexpr size_t kI2cBufferBytes = 128;
+
   i2c::ErrorCode write(uint8_t address, const uint8_t *data, size_t len) override {
     if (!module_available || address < 0x6A || address > 0x6F) {
       return i2c::ERROR_TIMEOUT;
+    }
+    if (len > kI2cBufferBytes) {
+      return i2c::ERROR_UNKNOWN;
     }
     call_count++;
     if (fail_next_write) {
@@ -89,6 +97,9 @@ class FakeBus : public i2c::I2CBus {
                              uint8_t *data, size_t len) override {
     if (!module_available || address < 0x6A || address > 0x6F) {
       return i2c::ERROR_TIMEOUT;
+    }
+    if (prefix_len + len > kI2cBufferBytes) {
+      return i2c::ERROR_UNKNOWN;
     }
     call_count++;
     if (prefix_len == 0) {
@@ -189,8 +200,9 @@ class FakeBus : public i2c::I2CBus {
       state = ST_COMPLETE;
       return;
     }
-    int block = remaining > 127 ? 127 : remaining;
-    tx_avail = static_cast<uint16_t>(block);
+    // The module reports the remaining bytes and caps one drain by the
+    // capability block, not by the host bus buffer.
+    tx_avail = static_cast<uint16_t>(remaining);
   }
 
   void serve_read(uint8_t cmd, uint8_t *data, size_t len) {
@@ -237,8 +249,8 @@ class FakeBus : public i2c::I2CBus {
       put_le32(frame + 4, 0x09B0090C);
       put_le32(frame + 8, 0x00000590);
       put_le16(frame + 12, 259);
-      put_le16(frame + 14, 128);
-      put_le16(frame + 16, 128);
+      put_le16(frame + 14, 260);
+      put_le16(frame + 16, 256);
       frame[18] = 6;
       frame[19] = 1;
       frame[20] = 1;
@@ -276,13 +288,8 @@ class FakeBus : public i2c::I2CBus {
       if (tx_avail >= n) {
         tx_avail = static_cast<uint16_t>(tx_avail - n);
       }
-      if (tx_avail == 0) {
-        if (read_pos >= file_len) {
-          state = ST_COMPLETE;
-        } else {
-          int remaining = file_len - read_pos;
-          tx_avail = static_cast<uint16_t>(remaining > 127 ? 127 : remaining);
-        }
+      if (tx_avail == 0 && read_pos >= file_len) {
+        state = ST_COMPLETE;
       }
     } else if (cmd == CMD_CARD_PRESENT) {
       data[0] = 1;
@@ -401,6 +408,30 @@ void test_loop_step_budget_slow_card_write() {
   assert(res.bytes == sizeof(data));
   assert(bus.file_len == static_cast<int>(sizeof(data)));
   assert(memcmp(bus.file_data, data, sizeof(data)) == 0);
+}
+
+void test_large_blocking_and_handle_reads() {
+  g_ms = 1000;
+  FakeBus bus;
+  bus.file_len = 300;
+  for (int i = 0; i < bus.file_len; i++) {
+    bus.file_data[i] = static_cast<uint8_t>((i * 7 + 3) & 0xFF);
+  }
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  uint8_t out[300] = {};
+  size_t got = 0;
+  assert(sd.read_file("BIG.BIN", out, sizeof(out), &got));
+  assert(got == sizeof(out));
+  assert(memcmp(out, bus.file_data, sizeof(out)) == 0);
+  assert(sd.open_read("BIG.BIN"));
+  uint8_t handle_out[300] = {};
+  got = 0;
+  assert(sd.read(handle_out, sizeof(handle_out), &got));
+  assert(got == sizeof(handle_out));
+  assert(memcmp(handle_out, bus.file_data, sizeof(handle_out)) == 0);
+  assert(sd.close());
 }
 
 void test_nack_and_timeout_clear_busy() {
@@ -1238,12 +1269,13 @@ int main() {
   test_two_modules_shared_bus();
   test_missing_module_publishes_unknown();
   test_loop_step_budget_slow_card_write();
+  test_large_blocking_and_handle_reads();
   test_nack_and_timeout_clear_busy();
   test_busy_rejects_second_submit();
   test_format_timeout_budget();
   test_metadata_queries_refused_during_write_session();
   test_operation_read_data_is_bounded();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 30 passed");
+  std::puts("ESPHome host tests: 31 passed");
   return 0;
 }

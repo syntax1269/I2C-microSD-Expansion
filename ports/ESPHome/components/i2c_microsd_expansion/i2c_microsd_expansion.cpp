@@ -46,7 +46,8 @@ constexpr size_t kCapabilityBytes = 32;
 constexpr size_t kCardInfoBytes = 24;
 constexpr size_t kMaxPathBytes = 259;
 // The largest payload in one transaction: the I2C bus buffer holds 128 bytes
-// and the command byte takes one of them.
+// and the command byte takes one of them. Writes carry command plus data, and
+// reads send the command as the write prefix, so both cap at 127 data bytes.
 constexpr size_t kMaxBlockBytes = 127;
 constexpr uint8_t kPinModeCount = 5;
 
@@ -858,6 +859,9 @@ bool I2CMicroSDExpansion::read_file(const char *path, uint8_t *buffer, size_t ca
     if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
       available = this->caps_.max_tx_block;
     }
+    if (available > kMaxBlockBytes) {
+      available = kMaxBlockBytes;
+    }
     if (available > capacity - offset) {
       available = capacity - offset;
     }
@@ -1159,6 +1163,9 @@ bool I2CMicroSDExpansion::read(uint8_t *buffer, size_t capacity, size_t *read_le
     size_t available = frame.tx_avail;
     if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
       available = this->caps_.max_tx_block;
+    }
+    if (available > kMaxBlockBytes) {
+      available = kMaxBlockBytes;
     }
     if (available > capacity - offset) {
       available = capacity - offset;
@@ -2071,6 +2078,9 @@ void I2CMicroSDExpansion::step_operation_() {
         size_t available = frame.tx_avail;
         if (this->caps_.max_tx_block != 0 && available > this->caps_.max_tx_block) {
           available = this->caps_.max_tx_block;
+        }
+        if (available > kMaxBlockBytes) {
+          available = kMaxBlockBytes;
         }
         if (available > this->job_max_len_ - this->job_offset_) {
           available = this->job_max_len_ - this->job_offset_;
