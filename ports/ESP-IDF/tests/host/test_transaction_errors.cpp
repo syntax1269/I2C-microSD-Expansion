@@ -483,6 +483,49 @@ static void test_metadata_queries_refused_during_write_session(void) {
   assert(sd.close());
 }
 
+static void test_write_then_read_query_and_sync_guards(void) {
+  struct i2c_master_bus_impl bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  I2CmicroSD sd;
+  assert(sd.begin(&bus, 0x6E, 400000));
+  uint8_t seed[16];
+  memset(seed, 'S', sizeof(seed));
+  assert(sd.writeFile("/RW.TXT", seed, sizeof(seed)));
+  assert(sd.openReadWrite("/RW.TXT"));
+  uint8_t payload[100];
+  memset(payload, 'W', sizeof(payload));
+  assert(sd.write(payload, sizeof(payload)) == sizeof(payload));
+  assert(sd.seek(0, 0));
+  uint8_t head[8] = {};
+  assert(sd.read(head, sizeof(head)) == sizeof(head));
+  int before = bus.transmit_count;
+  bool found = true;
+  assert(!sd.exists("/OTHER.BIN", &found));
+  assert(!found);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  bool isdir = true;
+  assert(!sd.isDirectory("/OTHER.BIN", &isdir));
+  assert(!isdir);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint32_t size = 7;
+  assert(!sd.fileSize("/OTHER.BIN", &size));
+  assert(size == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  uint64_t size64 = 7;
+  assert(!sd.fileSize64("/OTHER.BIN", &size64));
+  assert(size64 == 0);
+  assert(sd.lastError() == MICROSDEXP_INVALID);
+  assert(bus.transmit_count == before);
+  bus.status_result = 0;
+  bus.commit_delay_polls = 2;
+  bus.commit_final_result = 100;
+  bus.commit_poll_count = 0;
+  assert(sd.sync());
+  assert(bus.commit_poll_count == 2);
+  assert(sd.close());
+}
+
 static void test_metadata_query_failure_leaves_read_cursor(void) {
   struct i2c_master_bus_impl bus;
   init_bus(&bus);
@@ -1053,12 +1096,13 @@ int main(void) {
   test_capability_gate_blocks_locally();
   test_sync_preserves_card_error();
   test_metadata_queries_refused_during_write_session();
+  test_write_then_read_query_and_sync_guards();
   test_metadata_query_failure_leaves_read_cursor();
   test_sync_waits_for_delayed_commit();
   test_zero_write_sync_preserves_failed_seek_error();
   test_sync_refuses_while_async_pending();
   test_wait_op_ignores_reboot();
   run_conformance_scenarios();
-  puts("ESP-IDF host tests: 37 passed");
+  puts("ESP-IDF host tests: 38 passed");
   return 0;
 }
