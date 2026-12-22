@@ -681,3 +681,9 @@ bytes of SRAM, and the pin group costs 284 bytes in a sketch that uses all four
 calls. On an ESP8266 ESP-01s the tiny core on ``Wire`` passes the same 64-byte
 write, read-back and remove sequence, with ``Wire.begin(0, 2)`` called before
 ``begin()``.
+
+
+Ownership and concurrency
+-------------------------
+
+Multiple modules at different addresses on one bus are supported with separate ``I2CmicroSD`` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. The library supplies no shared-bus lock across instances: serialize bus access across tasks/threads, never call from an ISR, and do not make concurrent or reentrant calls on the same instance. See the shared contract in ``docs/concurrency-and-ownership.md``.

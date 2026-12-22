@@ -18,6 +18,6 @@ g++ -std=c++17 -Wall -Wextra -DTinyi2cStorage -DI2CMICROSD_TINY_TRANSPORT_WIRE=1
 Expected output:
 
 ```text
-Arduino host tests: 27 passed
+Arduino host tests: 28 passed
 Arduino Tiny host tests: 1 passed
 ```

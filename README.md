@@ -464,3 +464,8 @@ if you are working below the library API. Changelogs are owned per port in
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Ownership and concurrency
+
+One active host controller per module/address; one active file session and one async operation per module; multiple instances may control modules at different addresses on one shared I²C bus; the library supplies no shared-bus lock across instances, so the application serializes bus access, never calls from an ISR, and is not reentrant. See the [ownership and concurrency contract](docs/concurrency-and-ownership.md) for the per-port matrix.

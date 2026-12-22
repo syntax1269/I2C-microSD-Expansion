@@ -593,3 +593,8 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 ## License
 
 MIT — see [LICENSE](LICENSE). Not affiliated with the SD Association.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate `struct microsdexp_dev` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. `CONFIG_MICROSDEXP_THREAD_SAFE=y` (default) locks each public call per instance for the whole call, costs one `k_mutex` per instance, and is not an ISR lock; it does not lock another instance's bus transactions. `=n` removes the mutex for single-threaded use. Serialize shared-bus access across instances, never call from an ISR, and do not make concurrent calls on the same instance. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md) for the per-port matrix.

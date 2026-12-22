@@ -102,13 +102,13 @@ Automated checks differ by port and do not imply hardware testing:
 
 | Port | Automated checks in CI (Mock tested / Build/compile checked) |
 |---|---|
-| Arduino | Mock tested: 27 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test. Build/compile checked: three PlatformIO compile flavours. |
+| Arduino | Mock tested: 28 full host stub tests covering all 22 shared conformance scenarios plus 1 Tiny test. Build/compile checked: three PlatformIO compile flavours. |
 | CircuitPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
 | Qwiic Python | Mock tested: mock driver unittest suite and all 22 shared conformance scenarios. |
 | MicroPython | Mock tested: mock driver suite and all 22 shared conformance scenarios. |
 | ESP-IDF | Mock tested: 37 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, recovery, instances and capability gates. Build/compile checked: basic example build. |
 | Zephyr | Mock tested: 38 host stub tests covering all 22 shared conformance scenarios plus transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync. Build/compile checked: quickstart build. |
-| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 29 host stub tests covering all 22 shared conformance scenarios. |
+| ESPHome | Build/compile checked: `esphome config` on all examples and test configs and quickstart compile. Mock tested: 30 host stub tests covering all 22 shared conformance scenarios. |
 
 Hardware behaviour and timing remain pending until recorded in the validation
 records; see [protocol/conformance.md](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/protocol/conformance.md) for the
@@ -329,3 +329,8 @@ A host library release states the protocol revision it targets. A protocol chang
 that adds commands without changing existing behaviour keeps the current revision
 until a library opts in; a breaking wire change increments the revision and
 requires every library to be updated before the next coordinated release.
+
+
+## Ownership and concurrency
+
+One active host controller per module/address; one active file session and one async operation per module; multiple instances may control modules at different addresses on one shared I²C bus; the library supplies no shared-bus lock across instances, so the application serializes bus access, never calls from an ISR, and is not reentrant. See the [ownership and concurrency contract](concurrency-and-ownership.md) for the per-port matrix.

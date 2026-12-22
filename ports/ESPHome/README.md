@@ -354,7 +354,7 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
   -o /tmp/esphome_host && /tmp/esphome_host
 ```
 
-Expected output: `ESPHome host tests: 29 passed` (all 22 shared conformance
+Expected output: `ESPHome host tests: 30 passed` (all 22 shared conformance
 scenarios plus discovery, queue, timeout and entity checks). See
 [tests/host/README.md](tests/host/README.md).
 
@@ -381,3 +381,8 @@ This port is owned and maintained solely by
 ## License
 
 MIT. See [LICENSE](LICENSE). Not affiliated with the SD Association.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate `i2c_microsd_expansion` component ids. One active host controller owns each module/address; one active file session and one async operation are allowed per module. ESPHome is single-threaded loop code: call only from main/loop/lambda context, never from an ISR; the queued API rejects a concurrent submit; blocking helpers block the loop. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md) for the per-port matrix.

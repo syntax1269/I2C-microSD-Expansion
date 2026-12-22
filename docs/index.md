@@ -121,3 +121,8 @@ python -m sphinx -b html docs docs/_build/html
 
 Then open `docs/_build/html/index.html`. The protocol pages include the files
 under `protocol/`, so a local build always shows the same text as the repository.
+
+
+## Ownership and concurrency
+
+One active host controller per module/address; one active file session and one async operation per module; multiple instances may control modules at different addresses on one shared I²C bus; the library supplies no shared-bus lock across instances, so the application serializes bus access, never calls from an ISR, and is not reentrant. See the [ownership and concurrency contract](concurrency-and-ownership.md) for the per-port matrix.

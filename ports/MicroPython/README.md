@@ -536,3 +536,8 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 ## License
 
 MIT — see [LICENSE](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython/blob/main/LICENSE). Not affiliated with the SD Association.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate `I2CmicroSD` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. The library supplies no shared-bus lock across instances: serialize bus access across tasks/threads and IRQ handlers, never call from an ISR, and do not make concurrent or reentrant calls on the same instance. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md) for the per-port matrix.

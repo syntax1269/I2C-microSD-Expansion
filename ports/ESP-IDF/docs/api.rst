@@ -589,3 +589,9 @@ The source also keeps a few ``Tinyi2cStorage`` / ``I2CSDMODULE_MINIMAL`` guards
 for source compatibility with the small-host ports. Neither is ever defined in
 an ESP-IDF build, so the full API is what you get; they only affect the
 compatibility no-op fallbacks if you define them yourself.
+
+
+Ownership and concurrency
+-------------------------
+
+Multiple modules at different addresses on one bus are supported with separate driver instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. Two instances can share a bus, but their independence is state, not concurrency. The library is not reentrant, interrupt-safe or thread-safe and supplies no shared-bus lock: serialize bus access across tasks, never call from an ISR, and do not make concurrent calls on the same instance. See the shared contract in ``docs/concurrency-and-ownership.md``.

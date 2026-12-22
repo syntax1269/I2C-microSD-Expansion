@@ -1212,7 +1212,30 @@ void run_scripted_scenarios() {
 
 }  // namespace
 
+void test_two_modules_shared_bus() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  bus.device(0x6F).present = true;
+  I2CMicroSDExpansion a;
+  I2CMicroSDExpansion b;
+  a.set_i2c_bus(&bus);
+  a.set_address(0x6E);
+  b.set_i2c_bus(&bus);
+  b.set_address(0x6F);
+  a.setup();
+  b.setup();
+  assert(a.module_address() == 0x6E);
+  assert(b.module_address() == 0x6F);
+  const uint8_t first[] = {'a', 'a'};
+  const uint8_t second[] = {'b', 'b', 'b'};
+  assert(a.write_file("/A.TXT", first, sizeof(first)));
+  assert(b.write_file("/B.TXT", second, sizeof(second)));
+  read_back(a, "/A.TXT", "aa");
+  read_back(b, "/B.TXT", "bbb");
+}
+
 int main() {
+  test_two_modules_shared_bus();
   test_missing_module_publishes_unknown();
   test_loop_step_budget_slow_card_write();
   test_nack_and_timeout_clear_busy();
@@ -1221,6 +1244,6 @@ int main() {
   test_metadata_queries_refused_during_write_session();
   test_operation_read_data_is_bounded();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 29 passed");
+  std::puts("ESPHome host tests: 30 passed");
   return 0;
 }

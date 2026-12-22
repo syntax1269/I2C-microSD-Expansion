@@ -115,3 +115,8 @@ lists the current libraries and versions.
 This page covers the module storage model, the seven host libraries, the wire
 protocol and compatibility. Installation, API details and runnable examples live
 with each library; command-level details live in the protocol reference.
+
+
+## Ownership and concurrency
+
+One active host controller per module/address; one active file session and one async operation per module; multiple instances may control modules at different addresses on one shared I²C bus; the library supplies no shared-bus lock across instances, so the application serializes bus access, never calls from an ISR, and is not reentrant. See the [ownership and concurrency contract](concurrency-and-ownership.md) for the per-port matrix.

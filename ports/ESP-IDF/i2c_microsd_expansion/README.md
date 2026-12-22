@@ -507,3 +507,8 @@ This port is owned and maintained solely by [syntax1269](https://github.com/synt
 ## License
 
 MIT. See [LICENSE](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/ports/ESP-IDF/LICENSE). Not affiliated with the SD Association.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate driver instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. Two instances can share a bus, but their independence is state, not concurrency. The library is not reentrant, interrupt-safe or thread-safe and supplies no shared-bus lock: serialize bus access across tasks, never call from an ISR, and do not make concurrent calls on the same instance. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md) for the per-port matrix.

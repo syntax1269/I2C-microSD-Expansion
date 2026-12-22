@@ -1,0 +1,41 @@
+# Config-validation fixture: two modules at different addresses on one I2C bus.
+esphome:
+  name: microsd-multi-module-test
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [i2c_microsd_expansion]
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+  scan: false
+
+i2c_microsd_expansion:
+  - id: microsd_a
+    address: 0x6E
+    update_interval: 60s
+  - id: microsd_b
+    address: 0x6F
+    update_interval: 60s
+
+sensor:
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd_a
+    type: card_free_space
+    name: "Module A free space"
+  - platform: i2c_microsd_expansion
+    i2c_microsd_expansion_id: microsd_b
+    type: card_free_space
+    name: "Module B free space"

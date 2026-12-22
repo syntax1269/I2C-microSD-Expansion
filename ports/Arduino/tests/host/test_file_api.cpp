@@ -684,13 +684,31 @@ static void run_conformance_scenarios() {
   }
 }
 
+static void test_two_modules_shared_bus() {
+  reset_wire();
+  I2CmicroSD a;
+  I2CmicroSD b;
+  assert(a.begin(0x6E, 400000));
+  assert(b.begin(0x6F, 400000));
+  assert(a.openWrite("/A.TXT"));
+  assert(!b.fileOpen());
+  assert(b.openWrite("/B.TXT"));
+  assert(b.fileOpen());
+  assert(a.close());
+  assert(!a.fileOpen());
+  assert(b.fileOpen());
+  assert(b.close());
+  assert(!b.fileOpen());
+}
+
 int main() {
+  test_two_modules_shared_bus();
   test_metadata_queries_refused_during_write_session();
   test_metadata_query_failure_leaves_read_cursor();
   test_sync_waits_for_delayed_commit();
   test_zero_write_sync_preserves_failed_seek_error();
   test_sync_refuses_while_async_pending();
   run_conformance_scenarios();
-  puts("Arduino host tests: 27 passed");
+  puts("Arduino host tests: 28 passed");
   return 0;
 }

@@ -523,3 +523,9 @@ Module constants
 The remaining ``CMD_*`` constants name wire commands that this driver does not
 wrap; they are provided for direct-I²C work and for reading the protocol
 reference.
+
+
+Ownership and concurrency
+-------------------------
+
+Multiple modules at different addresses on one bus are supported with separate ``I2CmicroSD`` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. The library supplies no shared-bus lock across instances: serialize bus access across tasks/threads and IRQ handlers, never call from an ISR, and do not make concurrent or reentrant calls on the same instance. See the shared contract in ``docs/concurrency-and-ownership.md``.

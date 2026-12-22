@@ -385,3 +385,9 @@ Error codes
 ``MICROSDEXP_NO_CARD``, ``MICROSDEXP_UNSUPPORTED``.
 
 See ``wiki/Error-Codes.md`` for the meaning of each code.
+
+
+Ownership and concurrency
+-------------------------
+
+Multiple modules at different addresses on one bus are supported with separate ``struct microsdexp_dev`` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. ``CONFIG_MICROSDEXP_THREAD_SAFE=y`` (default) locks each public call per instance for the whole call, costs one ``k_mutex`` per instance, and is not an ISR lock; it does not lock another instance's bus transactions. ``=n`` removes the mutex for single-threaded use. Serialize shared-bus access across instances, never call from an ISR, and do not make concurrent calls on the same instance. See the shared contract in ``docs/concurrency-and-ownership.md``.

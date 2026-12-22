@@ -24,13 +24,13 @@ result at another:
 
 | Port | Unit/mock suite | Static/build check | Integration/hardware |
 |---|---|---|---|
-| Arduino | Host stub tests (`tests/host/test_file_api.cpp`, 27 tests): all 22 shared conformance scenarios plus file API, metadata guard, zero-write sync, pending async and query refusals; Tiny sync/query (`tests/host/test_tiny_sync.cpp`, 1 test) | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
+| Arduino | Host stub tests (`tests/host/test_file_api.cpp`, 28 tests): all 22 shared conformance scenarios plus file API, metadata guard, zero-write sync, pending async and query refusals; Tiny sync/query (`tests/host/test_tiny_sync.cpp`, 1 test) | `pio ci` QuickStart, NanoMinimal and Tiny85 flavours | Manual bench checklist; record in the validation log |
 | CircuitPython | `tests/test_local.py` (mock) | Package build/check in the PyPI workflow | Manual bench; hardware-pending scenarios flagged |
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
 | ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 37 tests): all 22 shared conformance scenarios plus transport errors, malformed frames, recovery and capability gates | `idf.py build` basic example | Manual bench |
 | Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 38 tests): all 22 shared conformance scenarios plus transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates, metadata guard and zero-write sync | `west build` quickstart | Manual bench |
-| ESPHome | Host stub tests (`tests/host/test_component.cpp`, 29 tests): all 22 shared conformance scenarios plus discovery, blocking handles, queued operations, slow commits, timeouts, bounded reads and delegated entity setup | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
+| ESPHome | Host stub tests (`tests/host/test_component.cpp`, 30 tests): all 22 shared conformance scenarios plus discovery, blocking handles, queued operations, slow commits, timeouts, bounded reads and delegated entity setup | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
 
 Minimum required suite for every change: the port's compile/build check must
 pass; for the three Python ports the mock suite must also pass. A change that
@@ -107,7 +107,7 @@ are never counted as mock passes.
 
 | Port | Directory | Native validation command | What it proves |
 |---|---|---|---|
-| Arduino | `ports/Arduino` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -I src tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp -o /tmp/arduino_host && /tmp/arduino_host`; compile check: `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Host stub tests (27 cases, including all 22 shared conformance scenarios) plus Tiny sync/query (1 case) and compile check for the library and quickstart sketch; no host mock suite. |
+| Arduino | `ports/Arduino` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -I src tests/host/test_file_api.cpp src/I2C_microSD_Expansion.cpp -o /tmp/arduino_host && /tmp/arduino_host`; compile check: `pio ci ports/Arduino/examples/QuickStart/QuickStart.ino --lib=ports/Arduino --board=esp32dev` | Host stub tests (28 cases, including all 22 shared conformance scenarios) plus Tiny sync/query (1 case) and compile check for the library and quickstart sketch; no host mock suite. |
 | CircuitPython | `ports/CircuitPython` | `cd ports/CircuitPython && python tests/test_local.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |

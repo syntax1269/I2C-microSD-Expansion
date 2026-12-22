@@ -226,3 +226,8 @@ see the [Protocol Reference](../wiki/Protocol-Reference.md). `config` exposes
 tunables such as `WRITE_CHUNK_MAX` (512), `READ_CHUNK_MAX` (1024),
 `FLOW_POLL_MS` / `READ_POLL_MS` (1 ms), `OP_TIMEOUT_MS`,
 `COMMIT_TIMEOUT_MS`, `FORMAT_TIMEOUT_MS`, and `BITBANG_MAX`.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate `I2CmicroSD` instances. One active host controller owns each module/address; one active file session and one async operation are allowed per module. The library supplies no shared-bus lock across instances: serialize bus access if sharing a bus across execution contexts, never call from an ISR, and do not make concurrent or reentrant calls on the same instance. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md).

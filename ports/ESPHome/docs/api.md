@@ -224,3 +224,8 @@ one's.
 `last_error()` reports the protocol error code of the last failure. It is
 overwritten by later traffic, so check it immediately after the call that
 failed.
+
+
+## Ownership and concurrency
+
+Multiple modules at different addresses on one bus are supported with separate `i2c_microsd_expansion` component ids. One active host controller owns each module/address; one active file session and one async operation are allowed per module. ESPHome is single-threaded loop code: call only from main/loop/lambda context, never from an ISR; the queued API rejects a concurrent submit; blocking helpers block the loop. See the [central contract](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/concurrency-and-ownership.md).
