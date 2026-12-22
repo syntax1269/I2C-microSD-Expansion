@@ -54,6 +54,16 @@ DOC_LABELS = {
 
 REQUIRED_MANIFEST_FIELDS = ("directory", "repository", "version", "tag_prefix")
 CHANGELOG_HEADING = re.compile(r"(?m)^##\s*\[?v?(\d+\.\d+\.\d+)")
+IDF_WORKFLOW_TAG = re.compile(r"espressif/idf:v([0-9]+(?:\.[0-9]+)*)")
+IDF_TESTED_MARKER = re.compile(
+    r"(?:tested on|Tested version:)\s+ESP-IDF\s+([0-9]+(?:\.[0-9]+)*)", re.I
+)
+IDF_HOST_README_MARKER = re.compile(
+    r"release\s+workflow with ESP-IDF\s+([0-9]+(?:\.[0-9]+)*)"
+)
+IDF_LLMS_MARKER = re.compile(
+    r"tested on\s+(?:ESP-IDF\s+)?([0-9]+(?:\.[0-9]+)*)", re.I
+)
 
 
 def load_manifest(root: Path) -> dict:
@@ -91,6 +101,42 @@ def _first_match(path: Path, regex: str) -> str | None:
         return None
     match = re.search(regex, text)
     return match.group(1).strip() if match else None
+
+
+def _all_matches(path: Path, regex: re.Pattern) -> tuple[list[str], str | None]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return [], "file missing"
+    return [match.group(1) for match in regex.finditer(text)], None
+
+
+def _marker_errors(
+    root: Path, relpath: str, regex: re.Pattern, expected: str
+) -> list[str]:
+    values, problem = _all_matches(root / relpath, regex)
+    if problem or not values:
+        return [f"{relpath}: ESP-IDF version marker missing (expected {expected})"]
+    return [
+        f"{relpath}: ESP-IDF version says {value}, expected {expected}"
+        for value in values
+        if value != expected
+    ]
+
+
+def _esp_idf_version_errors(root: Path, expected: str) -> list[str]:
+    errors: list[str] = []
+    checks = (
+        (".github/workflows/publish-port.yml", IDF_WORKFLOW_TAG),
+        ("ports/ESP-IDF/README.md", IDF_TESTED_MARKER),
+        ("ports/ESP-IDF/docs/index.rst", IDF_TESTED_MARKER),
+        ("ports/ESP-IDF/tests/host/README.md", IDF_HOST_README_MARKER),
+        ("llms.txt", IDF_LLMS_MARKER),
+        ("llms-full.txt", IDF_LLMS_MARKER),
+    )
+    for relpath, regex in checks:
+        errors.extend(_marker_errors(root, relpath, regex, expected))
+    return errors
 
 
 def _version_from_metadata(path: Path, key: str) -> tuple[str | None, str | None]:
@@ -133,6 +179,8 @@ def _validate_manifest_shape(manifest: dict) -> list[str]:
         for field in REQUIRED_MANIFEST_FIELDS:
             if not port.get(field):
                 errors.append(f"ports.json: {key} is missing {field}")
+        if key == "esp_idf" and not port.get("idf_version"):
+            errors.append("ports.json: esp_idf is missing idf_version")
         directory = port.get("directory")
         repository = port.get("repository")
         if directory:
@@ -204,6 +252,10 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
 
     for key in selected:
         info = ports[key]
+        if key == "esp_idf":
+            idf_version = info.get("idf_version")
+            if isinstance(idf_version, str) and idf_version.strip():
+                errors.extend(_esp_idf_version_errors(root, idf_version))
         expected = info.get("version")
         directory = info.get("directory")
         if not directory or not expected:

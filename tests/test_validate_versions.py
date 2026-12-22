@@ -52,6 +52,7 @@ def make_tree(root: Path) -> None:
             "tag_prefix": f"ports/{directory}/v",
         }
         if key == "esp_idf":
+            entry["idf_version"] = "5.4.5"
             entry["registry"] = {
                 "namespace": "syntax1269",
                 "component": "i2c_microsd_expansion",
@@ -86,8 +87,24 @@ def make_tree(root: Path) -> None:
                 f'version: "{version}"\nlicense: "MIT"\n',
             )
             write(port / "i2c_microsd_expansion" / "LICENSE", "MIT\n")
-            write(port / "README.md", "readme\n")
-            write(port / "i2c_microsd_expansion" / "README.md", "readme\n")
+            readme = (
+                "readme\n"
+                "tested on\nESP-IDF 5.4.5\n"
+                "Tested version: ESP-IDF 5.4.5.\n"
+            )
+            write(port / "README.md", readme)
+            write(port / "i2c_microsd_expansion" / "README.md", readme)
+            write(port / "docs" / "index.rst", "Tested version: ESP-IDF 5.4.5.\n")
+            write(
+                port / "tests" / "host" / "README.md",
+                "Full target builds run in the release\nworkflow with ESP-IDF 5.4.5.\n",
+            )
+    write(root / "llms.txt", "(tested on 5.4.5)\n")
+    write(root / "llms-full.txt", "(tested on ESP-IDF 5.4.5)\n")
+    write(
+        root / ".github" / "workflows" / "publish-port.yml",
+        "            espressif/idf:v5.4.5 \\\n",
+    )
     for name in ("docs/index.md", "docs/compatibility.md"):
         rows = "\n".join(
             f"| {LABELS[key]} | C++ | {version} | x |"
@@ -107,6 +124,51 @@ class VersionValidation(unittest.TestCase):
 
     def test_valid_tree_returns_empty(self):
         self.assertEqual(vv.validate_versions(self.root), [])
+
+    def test_esp_idf_version_claims_are_checked(self):
+        cases = [
+            (".github/workflows/publish-port.yml", "v5.4.5", "v5.2"),
+            ("ports/ESP-IDF/README.md", "5.4.5", "9.9.9"),
+            ("ports/ESP-IDF/docs/index.rst", "5.4.5", "9.9.9"),
+            ("ports/ESP-IDF/tests/host/README.md", "5.4.5", "9.9.9"),
+            ("llms.txt", "5.4.5", "9.9.9"),
+            ("llms-full.txt", "5.4.5", "9.9.9"),
+        ]
+        for relpath, old, new in cases:
+            path = self.root / relpath
+            original = path.read_text(encoding="utf-8")
+            component = self.root / "ports/ESP-IDF/i2c_microsd_expansion/README.md"
+            component_original = component.read_text(encoding="utf-8")
+            path.write_text(original.replace(old, new), encoding="utf-8")
+            if relpath == "ports/ESP-IDF/README.md":
+                component.write_text(
+                    component_original.replace(old, new), encoding="utf-8"
+                )
+            try:
+                findings = vv.validate_versions(self.root)
+                self.assertTrue(
+                    any(relpath in finding for finding in findings),
+                    (relpath, findings),
+                )
+            finally:
+                path.write_text(original, encoding="utf-8")
+                component.write_text(component_original, encoding="utf-8")
+
+        manifest_path = self.root / "ports.json"
+        original = manifest_path.read_text(encoding="utf-8")
+        manifest = json.loads(original)
+        del manifest["ports"]["esp_idf"]["idf_version"]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("missing idf_version" in f for f in findings), findings)
+        manifest["ports"]["esp_idf"]["idf_version"] = "9.9.9"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any(".github/workflows/publish-port.yml" in f for f in findings),
+            findings,
+        )
+        manifest_path.write_text(original, encoding="utf-8")
 
     def test_every_version_location_is_checked(self):
         cases = [
