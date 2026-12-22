@@ -51,7 +51,7 @@
 ### Zephyr
 
 - [Zephyr guide and API](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs): C API `microsdexp_*` with a caller-owned `struct microsdexp_dev`, devicetree compatible `syntax1269,i2c-microsd-expansion`, Kconfig `CONFIG_MICROSDEXP=y`; build with `west build -b <board> samples/quickstart -- -DZEPHYR_EXTRA_MODULES=<path>`; `microsdexp_init_from_dt()`, `microsdexp_write_text()`, `microsdexp_list_dir()`, `microsdexp_set_pin_mode()`, `microsdexp_show_neopixels()`. Requirements Zephyr 3.7 LTS or newer; `samples/quickstart` is build-checked for `nucleo_f103rb` and `esp32s3_devkitc/esp32s3/procpu`. Release version comes from `ports.json`; the Zephyr module metadata has no version field.
-- [Zephyr source and samples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/Zephyr): Header `include/I2C_microSD_Expansion.h`, `src/`, `zephyr/` module files, `samples/`, and 16 host stub tests under `tests/host/`; published as the [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) distribution repository.
+- [Zephyr source and samples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/Zephyr): Header `include/I2C_microSD_Expansion.h`, `src/`, `zephyr/` module files, `samples/`, and 38 host stub tests (all 22 shared conformance scenarios) under `tests/host/`; published as the [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) distribution repository.
 
 ### ESPHome
 

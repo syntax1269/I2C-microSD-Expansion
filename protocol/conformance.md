@@ -29,7 +29,7 @@ result at another:
 | Qwiic Python | `tests/test_qwiic_sd_expansion_py.py` (mock) | Package build/check | Manual bench |
 | MicroPython | `tests/test_driver.py` (mock) | Package build/check | Manual bench |
 | ESP-IDF | Host stub tests (`tests/host/test_transaction_errors.cpp`, 37 tests): all 22 shared conformance scenarios plus transport errors, malformed frames, recovery and capability gates | `idf.py build` basic example | Manual bench |
-| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 16 tests): transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates, metadata guard and zero-write sync | `west build` quickstart | Manual bench |
+| Zephyr | Host stub tests (`tests/host/test_microsdexp_errors.c`, 38 tests): all 22 shared conformance scenarios plus transport error/timeout mapping, malformed frame rejection, STATUS-poll timeout and retry, recovery, two-instance independence, capability gates, metadata guard and zero-write sync | `west build` quickstart | Manual bench |
 | ESPHome | Host stub tests (`tests/host/test_component.cpp`, 7 tests): discovery, capabilities, blocking handles, queued operations, slow commits, NACKs, timeouts, bounded reads and metadata query guard | `esphome config` plus `esphome compile` | Manual bench; runtime entity tests tracked |
 
 Minimum required suite for every change: the port's compile/build check must
@@ -112,7 +112,7 @@ are never counted as mock passes.
 | Qwiic Python | `ports/qwiic_Py` | `cd ports/qwiic_Py && python tests/test_qwiic_sd_expansion_py.py` | Mock-driver unittest suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | MicroPython | `ports/MicroPython` | `cd ports/MicroPython && PYTHONPATH=. python tests/test_driver.py` | Mock-driver suite plus shared conformance scenarios; does not prove hardware timing or card media. |
 | ESP-IDF | `ports/ESP-IDF` | `g++ -std=c++17 -DI2CSD_HOST_TEST -Itests/host/stubs -I../../tests/conformance -Ii2c_microsd_expansion/include tests/host/test_transaction_errors.cpp i2c_microsd_expansion/src/I2C_microSD_Expansion.cpp -o /tmp/i2csd_idf_host && /tmp/i2csd_idf_host`; release build: `idf.py build` on the basic example | Host stub unit tests (37 cases, including all 22 shared conformance scenarios) for transport errors, frames, recovery, instances, capability gates, metadata guard and zero-write sync; native build check; no full mock suite or hardware timing proof. |
-| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (16 cases) for transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync; native build check; no full mock suite or hardware timing proof. |
+| Zephyr | `ports/Zephyr` | `gcc -std=iso9899:2011 -DCONFIG_MICROSDEXP_ASYNC=1 -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc tests/host/test_microsdexp_errors.c src/microsdexp.c -o /tmp/i2csd_zephyr_host && /tmp/i2csd_zephyr_host`; release build: `west build` quickstart | Host stub unit tests (38 cases, including all 22 shared conformance scenarios) for transport errors, frames, polling, recovery, instances, capability gates, metadata guard and zero-write sync; native build check; no full mock suite or hardware timing proof. |
 | ESPHome | `ports/ESPHome` | Host stubs: `g++ -std=c++17 -Wall -Wextra -Itests/host/stubs -I../../tests/conformance -Icomponents/i2c_microsd_expansion components/i2c_microsd_expansion/i2c_microsd_expansion.cpp tests/host/test_component.cpp -o /tmp/esphome_host && /tmp/esphome_host`; `esphome config examples/quickstart.yaml`; for C++ changes also `esphome compile examples/quickstart.yaml` from a temporary copy | Host stub unit tests (7 cases), schema/config validity and compile; does not prove runtime storage behaviour. |
 
 ### Not covered by automated checks
@@ -126,10 +126,11 @@ are never counted as mock passes.
   recovery, two-instance state and local capability gates. There is no full
   mock suite outside the shared scenarios; timing and physical card recovery
   need a board and the module.
-- **Zephyr:** host stub tests cover transport error mapping, malformed frames,
-  STATUS-poll timeout and retry, recovery, two-instance state, local capability
-  gates, metadata query guard and zero-write sync. There is no full mock suite;
-  storage operations, timing and card recovery need a board and the module.
+- **Zephyr:** host stub tests cover all 22 shared conformance scenarios plus
+  transport error mapping, malformed frames, STATUS-poll timeout and retry,
+  recovery, two-instance state, local capability gates, metadata query guard and
+  zero-write sync. There is no full mock suite; storage operations, timing and
+  card recovery need a board and the module.
 - **ESPHome:** host stub tests cover discovery, capabilities, blocking handles,
   queued operations, slow commits, NACKs, timeouts, bounded reads and the metadata
   query guard; entity updates, disconnect/reconnect and runtime storage operations

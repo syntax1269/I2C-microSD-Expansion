@@ -25,6 +25,9 @@ struct device {
   int commit_delay_polls;
   int commit_final_result;
   int commit_poll_count;
+  int reject_address;
+  int rw_mode;
+  int write_committed;
 };
 
 static inline bool device_is_ready(const struct device *dev)

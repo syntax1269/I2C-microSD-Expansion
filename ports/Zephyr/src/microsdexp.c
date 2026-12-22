@@ -696,6 +696,7 @@ bool microsdexp_capabilities(struct microsdexp_dev *dev, struct microsdexp_caps 
 	if (!dev->caps_ok && !read_caps_raw(dev, &dev->caps)) {
 		ok = false;
 	} else {
+		dev->caps_ok = true;
 		if (out != NULL) {
 			*out = dev->caps;
 		}
@@ -1051,7 +1052,11 @@ static bool m_open_append(struct microsdexp_dev *d, const char *path)
 	if (!file_mode_allowed(d)) {
 		return false;
 	}
-	if (d->async_pending || !valid_path(d, path)) {
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return false;
+	}
+	if (!valid_path(d, path)) {
 		return false;
 	}
 	size_t i = 0;
@@ -1122,7 +1127,11 @@ static size_t m_write(struct microsdexp_dev *d, const uint8_t *buf, size_t len)
 		set_error(d, MICROSDEXP_OK);
 		return 0;
 	}
-	if (d->async_pending || buf == NULL || !d->file_open) {
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return 0;
+	}
+	if (buf == NULL || !d->file_open) {
 		set_error(d, MICROSDEXP_NO_FILE);
 		return 0;
 	}
@@ -1161,7 +1170,11 @@ static size_t m_read(struct microsdexp_dev *d, uint8_t *buf, size_t len)
 		set_error(d, MICROSDEXP_OK);
 		return 0;
 	}
-	if (d->async_pending || !d->file_open) {
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return 0;
+	}
+	if (!d->file_open) {
 		set_error(d, MICROSDEXP_NO_FILE);
 		return 0;
 	}
@@ -2407,7 +2420,11 @@ static bool submit_open_cmd(struct microsdexp_dev *d, uint8_t cmd, const char *p
 	if (!file_mode_allowed(d)) {
 		return false;
 	}
-	if (op == NULL || !valid_path(d, path) || d->async_pending) {
+	if (d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
+		return false;
+	}
+	if (op == NULL || !valid_path(d, path)) {
 		return false;
 	}
 	uint8_t db = 0;
@@ -2468,6 +2485,7 @@ bool microsdexp_begin_close(struct microsdexp_dev *d, struct microsdexp_op *op)
 	LOCK(d);
 	bool ok = false;
 	if (op == NULL || d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return false;
 	}
@@ -2541,6 +2559,7 @@ bool microsdexp_begin_query(struct microsdexp_dev *d, uint8_t cmd, const char *p
 		return false;
 	}
 	if (op == NULL || d->async_pending) {
+		set_error(d, MICROSDEXP_INVALID);
 		UNLOCK(d);
 		return false;
 	}

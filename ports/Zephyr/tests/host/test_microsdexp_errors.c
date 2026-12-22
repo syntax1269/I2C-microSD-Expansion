@@ -6,9 +6,11 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "I2C_microSD_Expansion.h"
+#include "conformance_vectors.h"
 #include "microsdexp_internal.h"
 #include "zephyr/drivers/i2c.h"
 
@@ -64,6 +66,9 @@ static void init_bus(struct device *b)
   b->status_error = -1;
   b->status_done = -1;
   b->status_result = -1;
+  b->reject_address = -1;
+  b->rw_mode = 0;
+  b->write_committed = 0;
 }
 
 static void make_caps(struct device *b, uint32_t features_a,
@@ -125,6 +130,9 @@ int i2c_write_dt(const struct i2c_dt_spec *spec, const void *buf, size_t len)
     return -EINVAL;
   }
   struct device *b = (struct device *)spec->bus;
+  if (b->reject_address >= 0 && spec->addr == b->reject_address) {
+    return -ENXIO;
+  }
   b->ops++;
   if (b->fail_write > 0) {
     b->fail_write--;
@@ -139,9 +147,24 @@ int i2c_write_dt(const struct i2c_dt_spec *spec, const void *buf, size_t len)
     b->read_pos = 0;
     b->status_tx_avail = 0;
     b->status_result = 0;
-  } else if (p[0] == CMD_OPEN_READ || p[0] == CMD_OPEN_RDWR) {
+    b->rw_mode = 0;
+    b->write_committed = 0;
+  } else if (p[0] == CMD_OPEN_RDWR) {
     b->read_pos = 0;
     b->status_tx_avail = b->file_len;
+    b->status_result = 0;
+    b->rw_mode = 1;
+    b->write_committed = 0;
+  } else if (p[0] == CMD_OPEN_READ) {
+    b->read_pos = 0;
+    b->status_tx_avail = b->file_len;
+    b->rw_mode = 0;
+    b->write_committed = 0;
+  } else if (p[0] == CMD_CLOSE_FLUSH) {
+    b->rw_mode = 0;
+    b->write_committed = 0;
+    b->read_pos = 0;
+    b->status_tx_avail = 0;
   }
   return 0;
 }
@@ -149,25 +172,59 @@ int i2c_write_dt(const struct i2c_dt_spec *spec, const void *buf, size_t len)
 int i2c_burst_write_dt(const struct i2c_dt_spec *spec, uint8_t cmd,
                        const void *buf, uint32_t len)
 {
-  (void)cmd;
-  (void)buf;
-  (void)len;
   if (spec == NULL || spec->bus == NULL) {
     return -EINVAL;
   }
   struct device *b = (struct device *)spec->bus;
+  if (b->reject_address >= 0 && spec->addr == b->reject_address) {
+    return -ENXIO;
+  }
   b->ops++;
   if (b->fail_write > 0) {
     b->fail_write--;
     return b->write_err;
   }
   b->op_done++;
-  if (cmd == CMD_WRITE) {
+  if (cmd == CMD_WRITE && buf != NULL) {
+    const uint8_t *p = (const uint8_t *)buf;
+    if (b->rw_mode) {
+      int pos = b->read_pos;
+      for (uint32_t i = 0; i < len; i++) {
+        if (pos >= 0 && pos < (int)sizeof(b->file_data)) {
+          b->file_data[pos] = p[i];
+        }
+        pos++;
+      }
+      if (pos > b->file_len) {
+        b->file_len = pos;
+      }
+      b->read_pos = pos;
+      b->status_tx_avail = b->file_len > b->read_pos
+                               ? b->file_len - b->read_pos : 0;
+    } else {
+      for (uint32_t i = 0; i < len && b->file_len < (int)sizeof(b->file_data); i++) {
+        b->file_data[b->file_len++] = p[i];
+      }
+    }
+    b->write_committed += (int)len;
+    b->status_result = b->write_committed;
+  } else if (cmd == CMD_APPEND_FILE && buf != NULL) {
     const uint8_t *p = (const uint8_t *)buf;
     for (uint32_t i = 0; i < len && b->file_len < (int)sizeof(b->file_data); i++) {
       b->file_data[b->file_len++] = p[i];
     }
     b->status_result = b->file_len;
+  } else if (cmd == CMD_SEEK && buf != NULL && len >= 8) {
+    const uint8_t *p = (const uint8_t *)buf;
+    uint64_t off = 0;
+    for (int i = 0; i < 8; i++) {
+      off |= ((uint64_t)p[i] << (8 * i));
+    }
+    if (off > (uint64_t)b->file_len) {
+      off = (uint64_t)b->file_len;
+    }
+    b->read_pos = (int)off;
+    b->status_tx_avail = b->file_len - b->read_pos;
   }
   return 0;
 }
@@ -208,6 +265,9 @@ int i2c_write_read_dt(const struct i2c_dt_spec *spec, const void *write_buf,
     return -EINVAL;
   }
   struct device *b = (struct device *)spec->bus;
+  if (b->reject_address >= 0 && spec->addr == b->reject_address) {
+    return -ENXIO;
+  }
   b->ops++;
   if (b->fail_read > 0) {
     b->fail_read--;
@@ -229,6 +289,11 @@ int i2c_write_read_dt(const struct i2c_dt_spec *spec, const void *write_buf,
     }
   } else if (w[0] == CMD_FILE_SIZE64) {
     uint64_t v = (uint64_t)(b->status_result >= 0 ? b->status_result : 0);
+    for (int i = 0; i < 8 && (size_t)i < read_len; i++) {
+      r[i] = (uint8_t)(v >> (8 * i));
+    }
+  } else if (w[0] == CMD_TELL) {
+    uint64_t v = (uint64_t)(b->read_pos < 0 ? 0 : b->read_pos);
     for (int i = 0; i < 8 && (size_t)i < read_len; i++) {
       r[i] = (uint8_t)(v >> (8 * i));
     }
@@ -624,6 +689,518 @@ static void test_wait_op_ignores_reboot(void)
   assert(microsdexp_wait_for_op(&dev, 43, 50, false) == MICROSDEXP_ERR_CARD);
 }
 
+// ---- Shared conformance scenarios ----------------------------------------
+
+static void test_scenario_status_failed_short(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  struct microsdexp_status st;
+  bus.fail_read = 1;
+  bus.read_err = -EIO;
+  assert(!microsdexp_status(&dev, &st));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(microsdexp_status(&dev, &st));
+#if defined(CONFIG_MICROSDEXP_ASYNC) && CONFIG_MICROSDEXP_ASYNC
+  struct microsdexp_op op;
+  assert(microsdexp_begin_open_write(&dev, "/P.TXT", &op));
+  bus.fail_read = 1;
+  bus.read_err = -EIO;
+  assert(microsdexp_poll_op(&dev, &op) == MICROSDEXP_ASYNC_IOERR);
+  assert(dev.async_pending);
+  bus.fail_read = 0;
+  assert(microsdexp_poll_op(&dev, &op) == MICROSDEXP_ASYNC_OK);
+  assert(microsdexp_close(&dev));
+#endif
+}
+
+static void test_scenario_nack_during_write(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_write(&dev, "/N.TXT"));
+  const uint8_t data[4] = {'A', 'B', 'C', 'D'};
+  bus.fail_write = 1;
+  bus.write_err = -EIO;
+  assert(microsdexp_write(&dev, data, sizeof(data)) == sizeof(data));
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/N.TXT"));
+  uint8_t out[8] = {0};
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "ABCD", 4) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_interrupted_append(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_append(&dev, "/A.TXT"));
+  assert(microsdexp_write(&dev, (const uint8_t *)"AAAA", 4) == 4);
+  bus.fail_write = 1;
+  bus.write_err = -EIO;
+  assert(microsdexp_write(&dev, (const uint8_t *)"BBBB", 4) == 0);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/A.TXT"));
+  uint8_t out[8] = {0};
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "AAAA", 4) == 0);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_append(&dev, "/A.TXT"));
+  assert(microsdexp_write(&dev, (const uint8_t *)"CCCC", 4) == 4);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/A.TXT"));
+  memset(out, 0, sizeof(out));
+  assert(microsdexp_read(&dev, out, 8) == 8);
+  assert(memcmp(out, "AAAACCCC", 8) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_repeated_close_sync(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_write(&dev, "/REP.TXT"));
+  assert(microsdexp_write(&dev, (const uint8_t *)"data", 4) == 4);
+  assert(microsdexp_sync(&dev));
+  assert(microsdexp_sync(&dev));
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/REP.TXT"));
+  uint8_t out[8] = {0};
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "data", 4) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_seek_eof_read(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_write_file(&dev, "/EOF.TXT",
+                               (const uint8_t *)"ABCDEF", 6));
+  assert(microsdexp_open_read(&dev, "/EOF.TXT"));
+  assert(microsdexp_seek(&dev, 100, 0));
+  uint8_t out[4] = {0xAA, 0xAA, 0xAA, 0xAA};
+  assert(microsdexp_read(&dev, out, 4) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_OK);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_mixed_read_write(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_write_file(&dev, "/MIX.TXT",
+                               (const uint8_t *)"0123456789", 10));
+  assert(microsdexp_open_read_write(&dev, "/MIX.TXT"));
+  assert(microsdexp_seek(&dev, 4, 0));
+  assert(microsdexp_write(&dev, (const uint8_t *)"XX", 2) == 2);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/MIX.TXT"));
+  uint8_t out[16] = {0};
+  assert(microsdexp_read(&dev, out, 10) == 10);
+  assert(memcmp(out, "0123XX6789", 10) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_capability_reserved(void)
+{
+  test_malformed_frames_fail();
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x80000000UL, 0xFFFF0000UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  struct microsdexp_caps caps;
+  assert(microsdexp_capabilities(&dev, &caps));
+  assert(!microsdexp_supports_a(&dev, 1UL << 24));
+  assert(!microsdexp_supports_a(&dev, 1UL << 25));
+  assert(!microsdexp_supports_b(&dev, 1UL << 8));
+  assert(!microsdexp_supports_b(&dev, 1UL << 10));
+  assert(!microsdexp_supports(&dev, MICROSDEXP_CAP_SEEK));
+}
+
+static void test_scenario_reboot_pending(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+#if defined(CONFIG_MICROSDEXP_ASYNC) && CONFIG_MICROSDEXP_ASYNC
+  struct microsdexp_op op;
+  assert(microsdexp_begin_open_write(&dev, "/R.TXT", &op));
+  assert(microsdexp_file_open(&dev));
+  microsdexp_reboot(&dev);
+  assert(!microsdexp_file_open(&dev));
+  bus.caps_ready = 0;
+  struct microsdexp_caps caps;
+  assert(!microsdexp_capabilities(&dev, &caps));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  assert(microsdexp_capabilities(&dev, &caps));
+  assert(microsdexp_supports(&dev, MICROSDEXP_CAP_SEEK));
+  assert(microsdexp_poll_op(&dev, &op) == MICROSDEXP_ASYNC_OK);
+  assert(!microsdexp_file_open(&dev));
+#endif
+}
+
+static void test_scenario_pending_query_refusal(void)
+{
+#if defined(CONFIG_MICROSDEXP_ASYNC) && CONFIG_MICROSDEXP_ASYNC
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  struct microsdexp_op op;
+  assert(microsdexp_begin_open_write(&dev, "/P.TXT", &op));
+  int before = bus.ops;
+  bool flag = false;
+  uint32_t size = 1;
+  uint64_t size64 = 1;
+  uint8_t byte = 0;
+  assert(!microsdexp_exists(&dev, "/x", &flag));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_is_directory(&dev, "/x", &flag));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_file_size(&dev, "/x", &size));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_file_size64(&dev, "/x", &size64));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_sync(&dev));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_read(&dev, "/x"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_write(&dev, "/x"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_append(&dev, "/x"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_open_read_write(&dev, "/x"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_seek(&dev, 0, 0));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_format(&dev, 0));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_close(&dev));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(!microsdexp_mkdir(&dev, "/DIR"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(microsdexp_read(&dev, &byte, 1) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(microsdexp_write(&dev, &byte, 1) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  struct microsdexp_op op2;
+  assert(!microsdexp_begin_open_write(&dev, "/x", &op2));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  assert(microsdexp_poll_op(&dev, &op) == MICROSDEXP_ASYNC_OK);
+  assert(microsdexp_close(&dev));
+#endif
+}
+
+static void test_scenario_mode_switch(void)
+{
+  test_capability_gate_blocks_locally();
+}
+
+static void test_scenario_multiple_addresses(void)
+{
+  test_two_instances_independent_handles();
+}
+
+static void test_scenario_timeout_retry(void)
+{
+  test_wait_op_ignores_reboot();
+}
+
+static void test_scenario_malformed_stream(void)
+{
+  test_malformed_frames_fail();
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  bus.fail_read = 1;
+  bus.read_err = -EIO;
+  assert(microsdexp_module_clock_hz(&dev) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+}
+
+static void test_scenario_unexpected_bus_response(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  bus.reject_address = 0x6E;
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == -ENODEV);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_NO_MODULE);
+}
+
+static void test_scenario_metadata_query_guard(void)
+{
+  test_metadata_queries_refused_during_write_session();
+  test_metadata_query_failure_leaves_read_cursor();
+}
+
+static void test_scenario_zero_write_sync(void)
+{
+  test_zero_write_sync_preserves_failed_seek_error();
+}
+
+static void test_scenario_opdone_wrap(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  bus.status_done = 0;
+  bus.status_state = MICROSDEXP_ST_COMPLETE;
+  bus.status_error = 0;
+  assert(microsdexp_wait_for_op(&dev, 255, 50, false) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_OK);
+  bus.status_done = 0;
+  bus.status_state = MICROSDEXP_ST_IDLE;
+  bus.status_error = 0;
+  assert(microsdexp_wait_for_op(&dev, 0, 5, false) == -1);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_TIMEOUT);
+}
+
+static void test_scenario_queue_full_overflow(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_write_file(&dev, "/Q.TXT",
+                               (const uint8_t *)"data", 4));
+  uint64_t size = 0;
+  bus.status_error = MICROSDEXP_ERR_QUEUE;
+  assert(!microsdexp_file_size64(&dev, "/Q.TXT", &size));
+  assert(size == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_QUEUE_FULL);
+  bus.status_error = MICROSDEXP_ERR_OVERFLOW;
+  assert(!microsdexp_file_size64(&dev, "/Q.TXT", &size));
+  assert(size == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_OVERFLOW);
+  bus.status_error = -1;
+  assert(microsdexp_file_size64(&dev, "/Q.TXT", &size));
+  assert(size == 4);
+  assert(microsdexp_open_read(&dev, "/Q.TXT"));
+  uint8_t out[8] = {0};
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "data", 4) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_interrupted_streaming_write(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_write(&dev, "/IS.TXT"));
+  assert(microsdexp_write(&dev, (const uint8_t *)"FIRST-", 6) == 6);
+  bus.status_state = MICROSDEXP_ST_ERROR;
+  bus.status_error = MICROSDEXP_ERR_CARD;
+  assert(microsdexp_write(&dev, (const uint8_t *)"SECOND", 6) == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_CARD_ERR);
+  assert(microsdexp_file_open(&dev));
+  bus.status_state = -1;
+  bus.status_error = -1;
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_read(&dev, "/IS.TXT"));
+  uint8_t out[16] = {0};
+  assert(microsdexp_read(&dev, out, 16) == 6);
+  assert(memcmp(out, "FIRST-", 6) == 0);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_write_file(&dev, "/IS.TXT",
+                               (const uint8_t *)"retry", 5));
+  assert(microsdexp_open_read(&dev, "/IS.TXT"));
+  memset(out, 0, sizeof(out));
+  assert(microsdexp_read(&dev, out, 16) == 5);
+  assert(memcmp(out, "retry", 5) == 0);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_read_prefetch_seek(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_write_file(&dev, "/PREF.TXT",
+                               (const uint8_t *)"0123456789ABCDEF", 16));
+  assert(microsdexp_open_read(&dev, "/PREF.TXT"));
+  assert(microsdexp_seek(&dev, 4, 0));
+  uint64_t cursor = 0;
+  assert(microsdexp_tell(&dev, &cursor));
+  assert(cursor == 4);
+  uint8_t out[32] = {0};
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "4567", 4) == 0);
+  assert(microsdexp_tell(&dev, &cursor));
+  assert(cursor == 8);
+  assert(microsdexp_read(&dev, out, 64) == 8);
+  assert(memcmp(out, "89ABCDEF", 8) == 0);
+  assert(microsdexp_seek(&dev, 2, 0));
+  assert(microsdexp_tell(&dev, &cursor));
+  assert(cursor == 2);
+  assert(microsdexp_read(&dev, out, 4) == 4);
+  assert(memcmp(out, "2345", 4) == 0);
+  assert(microsdexp_tell(&dev, &cursor));
+  assert(cursor == 6);
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_stale_capability_cache(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0, 0, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  struct microsdexp_caps caps;
+  assert(microsdexp_capabilities(&dev, &caps));
+  int before = bus.ops;
+  uint64_t size = 1;
+  assert(!microsdexp_file_size64(&dev, "/S.TXT", &size));
+  assert(size == 0);
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_UNSUPPORTED);
+  assert(bus.ops == before);
+  microsdexp_reboot(&dev);
+  bus.caps_ready = 0;
+  assert(!microsdexp_capabilities(&dev, &caps));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  assert(microsdexp_capabilities(&dev, &caps));
+  assert(microsdexp_supports(&dev, MICROSDEXP_CAP_SEEK));
+  assert(microsdexp_open_write(&dev, "/S.TXT"));
+  assert(microsdexp_seek(&dev, 0, 0));
+  assert(microsdexp_close(&dev));
+}
+
+static void test_scenario_one_open_file(void)
+{
+  struct device bus;
+  init_bus(&bus);
+  make_caps(&bus, 0x09B0090CUL, 0x00000590UL, 0);
+  struct microsdexp_dev dev;
+  assert(microsdexp_init_bus(&dev, &bus, 0x6E, 400000) == 0);
+  assert(microsdexp_open_write(&dev, "/ONE.TXT"));
+  int before = bus.ops;
+  assert(!microsdexp_mkdir(&dev, "/DIR"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  assert(microsdexp_close(&dev));
+#if defined(CONFIG_MICROSDEXP_ASYNC) && CONFIG_MICROSDEXP_ASYNC
+  struct microsdexp_op op;
+  assert(microsdexp_begin_open_write(&dev, "/P1.TXT", &op));
+  before = bus.ops;
+  assert(!microsdexp_open_write(&dev, "/P2.TXT"));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  struct microsdexp_op op2;
+  microsdexp_clear_error(&dev);
+  assert(!microsdexp_begin_open_write(&dev, "/P2.TXT", &op2));
+  assert(microsdexp_last_error(&dev) == MICROSDEXP_INVALID);
+  assert(bus.ops == before);
+  assert(microsdexp_poll_op(&dev, &op) == MICROSDEXP_ASYNC_OK);
+  assert(microsdexp_close(&dev));
+  assert(microsdexp_open_write(&dev, "/P2.TXT"));
+  assert(microsdexp_close(&dev));
+#endif
+}
+
+struct ScenarioCase {
+  const char *id;
+  void (*fn)(void);
+};
+
+static const struct ScenarioCase kScenarios[] = {
+    {"status-failed-short", test_scenario_status_failed_short},
+    {"nack-during-write", test_scenario_nack_during_write},
+    {"interrupted-append", test_scenario_interrupted_append},
+    {"repeated-close-sync", test_scenario_repeated_close_sync},
+    {"seek-eof-read", test_scenario_seek_eof_read},
+    {"mixed-read-write", test_scenario_mixed_read_write},
+    {"capability-reserved", test_scenario_capability_reserved},
+    {"reboot-pending", test_scenario_reboot_pending},
+    {"pending-query-refusal", test_scenario_pending_query_refusal},
+    {"mode-switch", test_scenario_mode_switch},
+    {"multiple-addresses", test_scenario_multiple_addresses},
+    {"timeout-retry", test_scenario_timeout_retry},
+    {"malformed-stream", test_scenario_malformed_stream},
+    {"unexpected-bus-response", test_scenario_unexpected_bus_response},
+    {"metadata-query-guard", test_scenario_metadata_query_guard},
+    {"zero-write-sync", test_scenario_zero_write_sync},
+    {"opdone-wrap", test_scenario_opdone_wrap},
+    {"queue-full-overflow", test_scenario_queue_full_overflow},
+    {"interrupted-streaming-write", test_scenario_interrupted_streaming_write},
+    {"read-prefetch-seek", test_scenario_read_prefetch_seek},
+    {"stale-capability-cache", test_scenario_stale_capability_cache},
+    {"one-open-file", test_scenario_one_open_file},
+};
+
+static void run_conformance_scenarios(void)
+{
+  const size_t count = sizeof(kScenarios) / sizeof(kScenarios[0]);
+  assert((int)count == CONFORMANCE_SCENARIO_COUNT);
+  for (int j = 0; j < CONFORMANCE_SCENARIO_COUNT; j++) {
+    bool found = false;
+    for (size_t i = 0; i < count; i++) {
+      if (strcmp(CONFORMANCE_SCENARIO_IDS[j], kScenarios[i].id) == 0) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      fprintf(stderr, "missing conformance scenario: %s\n",
+              CONFORMANCE_SCENARIO_IDS[j]);
+      abort();
+    }
+  }
+  for (size_t i = 0; i < count; i++) {
+    bool listed = false;
+    for (int j = 0; j < CONFORMANCE_SCENARIO_COUNT; j++) {
+      if (strcmp(kScenarios[i].id, CONFORMANCE_SCENARIO_IDS[j]) == 0) {
+        listed = true;
+        break;
+      }
+    }
+    if (!listed) {
+      fprintf(stderr, "unknown conformance scenario: %s\n", kScenarios[i].id);
+      abort();
+    }
+    kScenarios[i].fn();
+  }
+}
+
 int main(void)
 {
   test_init_fails_without_module();
@@ -642,6 +1219,7 @@ int main(void)
   test_sync_waits_for_delayed_commit();
   test_zero_write_sync_preserves_failed_seek_error();
   test_wait_op_ignores_reboot();
-  puts("Zephyr host tests: 16 passed");
+  run_conformance_scenarios();
+  puts("Zephyr host tests: 38 passed");
   return 0;
 }

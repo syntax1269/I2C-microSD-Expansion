@@ -97,6 +97,7 @@ jobs:
         working-directory: ports/Zephyr
         run: |
           gcc -std=iso9899:2011 -Wall -Wextra \
+            -DCONFIG_MICROSDEXP_ASYNC=1 \
             -Itests/host/stubs -I../../tests/conformance -Iinclude -Isrc \
             tests/host/test_microsdexp_errors.c src/microsdexp.c \
             -o "$RUNNER_TEMP/zephyr_microsdexp_host"
