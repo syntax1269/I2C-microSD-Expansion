@@ -29,13 +29,13 @@ tested.
 
 | Port | Latest physically tested version | Central source commit | Firmware banner | Board/runtime | I²C clock | Card/filesystem | Feature scenarios covered | Current manifest version | Gap/status |
 |---|---|---|---|---|---|---|---|---|---|
-| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.75 | Not yet tested at 0.1.75 |
-| CircuitPython | 1.0.24 (file-position); 1.0.21 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.30 | Not yet tested at 1.0.30 |
-| Qwiic Python | 1.0.25 (file-position); 1.0.22 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.32 | Not yet tested at 1.0.32 |
-| MicroPython | 1.0.13 (file-position and VFS bench); 1.0.9 (wave) | not recorded | `v19.12.00` (position/VFS); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard, VFS facade; wave file/query suite | 1.0.22 | Not yet tested at 1.0.22 |
-| ESP-IDF | 0.1.9 (file-position); 0.1.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave health report | 0.1.18 | Not yet tested at 0.1.18 |
-| Zephyr | 1.0.9 (file-position); 1.0.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 100 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave quickstart health report | 1.0.16 | Not yet tested at 1.0.16 |
-| ESPHome | 0.1.5 (file-position) | not recorded | `v19.12.00` | ESP32 harness; ESPHome 2026.12.1 / ESP-IDF 6.1.1 | not recorded | card | file-position, raw-mode guard | 0.1.9 | Not yet tested at 0.1.9 |
+| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.76 | Not yet tested at 0.1.76 |
+| CircuitPython | 1.0.24 (file-position); 1.0.21 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.31 | Not yet tested at 1.0.31 |
+| Qwiic Python | 1.0.25 (file-position); 1.0.22 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 1.0.33 | Not yet tested at 1.0.33 |
+| MicroPython | 1.0.13 (file-position and VFS bench); 1.0.9 (wave) | not recorded | `v19.12.00` (position/VFS); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 1 MHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard, VFS facade; wave file/query suite | 1.0.23 | Not yet tested at 1.0.23 |
+| ESP-IDF | 0.1.9 (file-position); 0.1.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave health report | 0.1.19 | Not yet tested at 0.1.19 |
+| Zephyr | 1.0.9 (file-position); 1.0.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 100 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave quickstart health report | 1.0.17 | Not yet tested at 1.0.17 |
+| ESPHome | 0.1.5 (file-position) | not recorded | `v19.12.00` | ESP32 harness; ESPHome 2026.12.1 / ESP-IDF 6.1.1 | not recorded | card | file-position, raw-mode guard | 0.1.10 | Not yet tested at 0.1.10 |
 
 Per-port anchors: [Arduino](#arduino), [CircuitPython](#circuitpython),
 [Qwiic Python](#qwiic-python), [MicroPython](#micropython),
@@ -86,21 +86,21 @@ is a **record template, not evidence**.
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-0.1.67 on firmware `v19.12.00`; current manifest 0.1.75 is not yet tested on
+0.1.67 on firmware `v19.12.00`; current manifest 0.1.76 is not yet tested on
 hardware.
 
 ### CircuitPython
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.24 on firmware `v19.12.00`; current manifest 1.0.30 is not yet tested on
+1.0.24 on firmware `v19.12.00`; current manifest 1.0.31 is not yet tested on
 hardware.
 
 ### Qwiic Python
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.25 on firmware `v19.12.00`; current manifest 1.0.32 is not yet tested on
+1.0.25 on firmware `v19.12.00`; current manifest 1.0.33 is not yet tested on
 hardware.
 
 ### MicroPython
@@ -108,28 +108,28 @@ hardware.
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [VFS-facade bench](bench.md#vfs-facade-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.13 on firmware `v19.12.00`; current manifest 1.0.22 is not yet tested on
+1.0.13 on firmware `v19.12.00`; current manifest 1.0.23 is not yet tested on
 hardware.
 
 ### ESP-IDF
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-0.1.9 on firmware `v19.12.00`; current manifest 0.1.18 is not yet tested on
+0.1.9 on firmware `v19.12.00`; current manifest 0.1.19 is not yet tested on
 hardware.
 
 ### Zephyr
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-1.0.9 on firmware `v19.12.00`; current manifest 1.0.16 is not yet tested on
+1.0.9 on firmware `v19.12.00`; current manifest 1.0.17 is not yet tested on
 hardware.
 
 ### ESPHome
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026).
 Latest physical record: 0.1.5 compiled with ESPHome 2026.12.1 against ESP-IDF
-6.1.1 and run on the harness; current manifest 0.1.9 is not yet tested on
+6.1.1 and run on the harness; current manifest 0.1.10 is not yet tested on
 hardware. Scheduler/watchdog/Wi-Fi runtime behaviour is Procedure pending.
 
 ## Release gating policy
