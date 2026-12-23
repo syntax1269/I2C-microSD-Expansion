@@ -316,7 +316,8 @@ locally with `INVALID` and no I²C traffic while a writable streaming session is
 open (a file opened for write or read/write, not append, not read-only and not
 an active read-only stream). This keeps the commit counter in `STATUS.result`
 unambiguous for `sync()`. A query on a read-only handle, an append handle, or
-after the read stream has taken over the handle is allowed. This is a host-side
+after a pure read stream (a read stream with zero bytes written in the session)
+has taken over the handle is allowed. This is a host-side
 guard; the wire protocol and revision number are unchanged, and a future
 revision may separate the commit counter from the generic query latch.
 
