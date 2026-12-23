@@ -216,8 +216,10 @@ chunks it reports the committed prefix; write/read cleanup enters
 `CANCEL_PENDING` until the in-flight command settles and `CLOSE_FLUSH`
 completes; `FORMAT_CARD` cannot be cancelled after `FORMAT` is sent; a cleanup
 failure or timeout enters `DETACHED` with `durability == UNKNOWN` and blocks
-submits and blocking helpers until `reboot()` or rediscovery. See
-[docs/api.md](docs/api.md) for the full contract. When the module is
+submits and blocking helpers; the next non-busy poll sends `CLOSE_FLUSH` and
+clears the job to `IDLE` when close completes, and `reboot()` or rediscovery
+also clear it. Queued operation failures, cancellations and detach log their
+state and error. See [docs/api.md](docs/api.md) for the full contract. When the module is
 unavailable, numeric sensors publish `NaN`, text sensors `"unknown"` and
 `card_present` `false`.
 
@@ -362,7 +364,7 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
   -o /tmp/esphome_host && /tmp/esphome_host
 ```
 
-Expected output: `ESPHome host tests: 45 passed` (all 23 shared conformance
+Expected output: `ESPHome host tests: 48 passed` (all 23 shared conformance
 scenarios plus discovery, queue, cancellation cleanup/detach and failure paths,
 timeout and entity checks). See
 [tests/host/README.md](tests/host/README.md).

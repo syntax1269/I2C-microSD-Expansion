@@ -133,8 +133,12 @@ not a remote abort, and the protocol has no remote cancel command.
 * Bus or status failure during cleanup, a failed close, or a cleanup timeout
   enters `DETACHED` with `error` set, `durability == UNKNOWN` and `bytes` at
   the last known transferred or committed count. `DETACHED` is busy and blocks
-  submits and blocking helpers with `ERR_INVALID` until `reboot()` or
-  successful rediscovery clears the job to `IDLE`.
+  submits and blocking helpers with `ERR_INVALID`. The component reconciles on
+  its own: on the next update poll whose `STATUS` is not busy, it sends one
+  `CLOSE_FLUSH` with a fresh baseline and clears the job to `IDLE` when the
+  close completes; a failed or timed-out close attempt stays `DETACHED` and
+  retries on the next poll. `reboot()` or successful rediscovery also clears
+  the job to `IDLE`.
 * `CANCELLED` and `DETACHED` are distinct from `IDLE`; the operation kind,
   error, byte count, `remote_started` and `durability` are preserved. Repeated
   calls after cancellation or detach are no-ops with no bus traffic.
