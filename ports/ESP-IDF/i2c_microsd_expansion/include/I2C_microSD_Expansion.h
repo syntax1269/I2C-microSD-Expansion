@@ -225,6 +225,8 @@ class I2CmicroSD {
   bool openAppend(const char *path);
   size_t write(const uint8_t *buf, size_t len);
   size_t read(uint8_t *buf, size_t len);
+  // With a writable handle and zero bytes written in the session, sync()
+  // returns true without polling and keeps a latched error.
   bool sync();                        // wait until all writes are committed to card
   bool close();                       // close the open file
 

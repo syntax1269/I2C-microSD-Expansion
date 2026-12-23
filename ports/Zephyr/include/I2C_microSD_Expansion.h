@@ -281,6 +281,8 @@ bool microsdexp_open_append(struct microsdexp_dev *dev, const char *path);
 bool microsdexp_open_read_write(struct microsdexp_dev *dev, const char *path);
 size_t microsdexp_write(struct microsdexp_dev *dev, const uint8_t *buf, size_t len);
 size_t microsdexp_read(struct microsdexp_dev *dev, uint8_t *buf, size_t len);
+// With a writable handle and zero bytes written in the session, returns true
+// without polling and keeps a latched error.
 bool microsdexp_sync(struct microsdexp_dev *dev);
 bool microsdexp_close(struct microsdexp_dev *dev);
 
