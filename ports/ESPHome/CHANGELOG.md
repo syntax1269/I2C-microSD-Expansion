@@ -4,6 +4,21 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.14 - 2026-12-23
+
+### Fixed
+
+- A queued operation in `DETACHED` now recovers while the module is present.
+  On the next update poll with a non-busy `STATUS`, the component sends
+  `CLOSE_FLUSH` with a fresh baseline and clears the job to `IDLE` when the
+  close completes. A failed or timed-out retry stays `DETACHED` and retries on
+  the next poll. `reboot()` and rediscovery still clear the job.
+
+### Added
+
+- Queued operation failures, cancellations and detach log their state, error
+  and durability; the detach warning names the recovery behavior and `reboot()`.
+
 ## 0.1.13 - 2026-12-23
 
 ### Added
