@@ -1627,6 +1627,139 @@ void test_rediscovery_clears_detached_job() {
   assert(sd.operation_state() == OperationState::DONE);
 }
 
+void test_detached_job_recovers_on_housekeeping() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  uint8_t data[200];
+  for (size_t i = 0; i < sizeof(data); ++i) {
+    data[i] = static_cast<uint8_t>(i + 31);
+  }
+  assert(sd.submit_write_file("/W.BIN", data, sizeof(data)));
+  for (int i = 0; i < 4; ++i) {
+    sd.loop();
+  }
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  for (int i = 0; i < 3; ++i) {
+    sd.loop();
+  }
+  bus.active(0x6E).fail_status_reads = 1;
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  assert(sd.module_present());
+  int before = bus.call_count;
+  sd.update();
+  sd.loop();
+  assert(bus.call_count - before == 1);
+  assert(sd.operation_state() == OperationState::DETACHED);
+  for (int i = 0; i < 4 && sd.operation_state() == OperationState::DETACHED; ++i) {
+    before = bus.call_count;
+    sd.loop();
+    assert(bus.call_count - before <= 1);
+  }
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.operation_busy());
+  assert(sd.last_operation().state == OperationState::IDLE);
+  assert(!bus.active(0x6E).file_open);
+  assert(sd.submit_write_file("/NEXT.BIN", data, 8));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/NEXT.BIN"].size() == 8);
+}
+
+void test_detached_job_recovers_after_timeout_with_retry() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {'t', 'i', 'm', 'e'};
+  assert(sd.submit_write_file("/T.BIN", data, sizeof(data)));
+  sd.loop();
+  sd.loop();
+  sd.cancel_operation();
+  g_ms += 40000;
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  OperationResult res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.error == ERR_CARD);
+  assert(res.bytes == 0);
+  assert(res.durability == OperationDurability::UNKNOWN);
+  assert(res.remote_started);
+  assert(bus.active(0x6E).file_open);
+  sd.update();
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  bus.active(0x6E).fail_write_code = static_cast<int>(i2c::ERROR_NACK);
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.error == ERR_CARD);
+  assert(res.bytes == 0);
+  assert(res.durability == OperationDurability::UNKNOWN);
+  assert(res.remote_started);
+  assert(sd.last_error() == ERR_CARD);
+  assert(bus.active(0x6E).file_open);
+  sd.update();
+  sd.loop();
+  for (int i = 0; i < 4 && sd.operation_state() == OperationState::DETACHED; ++i) {
+    sd.loop();
+  }
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.operation_busy());
+  assert(!bus.active(0x6E).file_open);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
+}
+
+void test_detached_recovery_waits_for_settled_status() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {'l', 'a', 't', 'e'};
+  assert(sd.submit_write_file("/L.BIN", data, sizeof(data)));
+  sd.loop();
+  sd.loop();
+  sd.cancel_operation();
+  g_ms += 40000;
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(bus.active(0x6E).file_open);
+  bus.active(0x6E).stall_status = true;
+  int before = bus.call_count;
+  sd.update();
+  sd.loop();
+  assert(bus.call_count - before == 1);
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(bus.active(0x6E).file_open);
+  bus.active(0x6E).stall_status = false;
+  sd.update();
+  sd.loop();
+  for (int i = 0; i < 4 && sd.operation_state() == OperationState::DETACHED; ++i) {
+    before = bus.call_count;
+    sd.loop();
+    assert(bus.call_count - before <= 1);
+  }
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.operation_busy());
+  assert(!bus.active(0x6E).file_open);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
 void test_cancel_cleanup_failure_detaches_until_reboot() {
   g_ms = 1000;
   test::ScriptedBus bus;
@@ -1782,7 +1915,10 @@ int main() {
   test_cancel_cleanup_timeout_detaches();
   test_rediscovery_clears_detached_job();
   test_cancel_cleanup_failure_detaches_until_reboot();
+  test_detached_job_recovers_on_housekeeping();
+  test_detached_job_recovers_after_timeout_with_retry();
+  test_detached_recovery_waits_for_settled_status();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 45 passed");
+  std::puts("ESPHome host tests: 48 passed");
   return 0;
 }

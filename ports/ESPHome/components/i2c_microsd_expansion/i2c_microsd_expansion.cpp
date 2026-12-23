@@ -228,7 +228,8 @@ void I2CMicroSDExpansion::update() {
 }
 
 void I2CMicroSDExpansion::loop() {
-  if (this->job_.state == OperationState::RUNNING || this->job_.state == OperationState::CANCEL_PENDING) {
+  if (this->job_.state == OperationState::RUNNING || this->job_.state == OperationState::CANCEL_PENDING ||
+      (this->job_.state == OperationState::DETACHED && this->job_step_ != JS_IDLE)) {
     this->step_operation_();
     return;
   }
@@ -1855,6 +1856,11 @@ void I2CMicroSDExpansion::finish_cancelled_(uint8_t error, OperationDurability d
 }
 
 void I2CMicroSDExpansion::detach_job_(uint8_t error) {
+  if (this->job_.state == OperationState::DETACHED) {
+    this->job_step_ = JS_IDLE;
+    this->clear_file_state_();
+    return;
+  }
   this->job_.state = OperationState::DETACHED;
   this->job_.error = error;
   this->last_error_ = error;
@@ -1877,12 +1883,14 @@ void I2CMicroSDExpansion::reset_job_idle_() {
 }
 
 void I2CMicroSDExpansion::step_operation_() {
-  if (this->job_.state != OperationState::RUNNING && this->job_.state != OperationState::CANCEL_PENDING) {
+  const bool recovering = this->job_.state == OperationState::DETACHED;
+  if ((this->job_.state != OperationState::RUNNING && this->job_.state != OperationState::CANCEL_PENDING && !recovering) ||
+      this->job_step_ == JS_IDLE) {
     return;
   }
   const bool cancelling = this->job_.state == OperationState::CANCEL_PENDING;
   if (static_cast<int32_t>(millis() - this->deadline_ms_) >= 0) {
-    if (cancelling) {
+    if (cancelling || recovering) {
       this->detach_job_(ERR_CARD);
     } else {
       this->fail_job_(ERR_CARD);
@@ -2390,11 +2398,18 @@ void I2CMicroSDExpansion::step_operation_() {
         return;
       }
       if (frame.state == ST_ERROR || frame.error != ERR_NONE) {
+        if (recovering && frame.op_done == this->op_baseline_) {
+          return;
+        }
         this->detach_job_(frame.error != ERR_NONE ? frame.error : static_cast<uint8_t>(ERR_CARD));
         return;
       }
       if (frame.op_done == this->op_baseline_ ||
           (frame.state != ST_COMPLETE && frame.state != ST_TX_READY)) {
+        return;
+      }
+      if (recovering) {
+        this->reset_job_idle_();
         return;
       }
       if (this->job_.kind == OperationKind::WRITE_FILE) {
@@ -2489,6 +2504,17 @@ void I2CMicroSDExpansion::step_housekeeping_() {
         return;
       }
       this->failures_ = 0;
+      if (this->job_.state == OperationState::DETACHED) {
+        if (frame.state == ST_IDLE || frame.state == ST_COMPLETE || frame.state == ST_ERROR ||
+            frame.state == ST_TX_READY) {
+          this->op_baseline_ = frame.op_done;
+          this->deadline_ms_ = millis() + kCommitTimeoutMs;
+          this->job_step_ = JS_CANCEL_CLOSE_CMD;
+        }
+        this->refresh_pending_ = false;
+        this->housekeeping_step_ = 0;
+        return;
+      }
       this->housekeeping_step_ = 1;
       return;
     }
