@@ -4,6 +4,12 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.13 - 2026-12-23
+
+### Added
+
+- Cooperative cancellation for queued operations. `cancel_operation()` reports the real outcome: immediate `CANCELLED` before any mutating command is sent, `CANCEL_PENDING` while an accepted write or read waits for the in-flight command and closes its module file session, and `DETACHED` with `durability = UNKNOWN` when cleanup cannot be reconciled. `OperationState` adds `CANCEL_PENDING`, `CANCELLED` and `DETACHED`; `OperationResult` adds `remote_started` and `durability`. `FORMAT_CARD` is not cancellable after `FORMAT` is sent.
+
 ## 0.1.12 - 2026-12-22
 
 ### Fixed
