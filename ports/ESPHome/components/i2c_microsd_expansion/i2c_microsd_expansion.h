@@ -184,13 +184,28 @@ struct Capabilities {
 inline constexpr size_t kQueuedPayloadBytes = 1024;
 
 enum class OperationKind : uint8_t { NONE, WRITE_FILE, APPEND_FILE, READ_FILE, FORMAT_CARD };
-enum class OperationState : uint8_t { IDLE, RUNNING, DONE, ERROR };
+enum class OperationState : uint8_t {
+  IDLE = 0,
+  RUNNING = 1,
+  DONE = 2,
+  ERROR = 3,
+  CANCEL_PENDING = 4,
+  CANCELLED = 5,
+  DETACHED = 6,
+};
+enum class OperationDurability : uint8_t {
+  NOT_APPLICABLE = 0,
+  KNOWN = 1,
+  UNKNOWN = 2,
+};
 struct OperationResult {
   OperationKind kind{OperationKind::NONE};
   OperationState state{OperationState::IDLE};
   uint8_t error{ERR_NONE};
   size_t bytes{0};
   bool overflow{false};
+  bool remote_started{false};
+  OperationDurability durability{OperationDurability::NOT_APPLICABLE};
 };
 
 class I2CMicroSDExpansion;
@@ -260,7 +275,11 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool submit_append_file(const char *path, const uint8_t *data, size_t len);
   bool submit_read_file(const char *path, size_t max_len);
   bool submit_format_card(uint8_t mode);
-  bool operation_busy() const { return this->job_.state == OperationState::RUNNING; }
+  bool operation_busy() const {
+    return this->job_.state == OperationState::RUNNING ||
+           this->job_.state == OperationState::CANCEL_PENDING ||
+           this->job_.state == OperationState::DETACHED;
+  }
   OperationState operation_state() const { return this->job_.state; }
   const OperationResult &last_operation() const { return this->job_; }
   const uint8_t *operation_data() const {
@@ -338,6 +357,9 @@ class I2CMicroSDExpansion : public PollingComponent {
   void step_housekeeping_();
   void fail_job_(uint8_t error);
   void finish_job_();
+  void finish_cancelled_(uint8_t error, OperationDurability durability);
+  void detach_job_(uint8_t error);
+  void reset_job_idle_();
   void publish_unavailable_();
   void mark_unavailable_();
   bool metadata_query_blocked_() const {

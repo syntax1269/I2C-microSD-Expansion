@@ -638,7 +638,8 @@ void test_operation_read_data_is_bounded() {
 
 bool finish_scripted_job(I2CMicroSDExpansion &sd, test::ScriptedBus &bus, int max_loops = 500) {
   for (int i = 0; i < max_loops; i++) {
-    if (sd.operation_state() != OperationState::RUNNING) {
+    if (sd.operation_state() != OperationState::RUNNING &&
+        sd.operation_state() != OperationState::CANCEL_PENDING) {
       return true;
     }
     int before = bus.call_count;
@@ -647,7 +648,8 @@ bool finish_scripted_job(I2CMicroSDExpansion &sd, test::ScriptedBus &bus, int ma
       return false;
     }
   }
-  return sd.operation_state() != OperationState::RUNNING;
+  return sd.operation_state() != OperationState::RUNNING &&
+         sd.operation_state() != OperationState::CANCEL_PENDING;
 }
 
 void read_back(I2CMicroSDExpansion &sd, const char *path, const char *expected) {
@@ -909,6 +911,7 @@ void test_scenario_pending_query_refusal() {
   assert(sd.last_error() == ERR_INVALID);
   assert(bus.call_count == before);
   sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCELLED);
   assert(!sd.operation_busy());
   assert(sd.open_write("/P.TXT"));
   assert(sd.close());
@@ -1250,6 +1253,295 @@ void test_scenario_write_then_read_guard() {
   test_write_then_read_query_guard();
 }
 
+void test_cancel_before_first_loop() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {'a', 'b', 'c', 'd'};
+  assert(sd.submit_write_file("/X.BIN", data, sizeof(data)));
+  int before = bus.call_count;
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!sd.operation_busy());
+  assert(bus.call_count == before);
+  const OperationResult &res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.state == OperationState::CANCELLED);
+  assert(res.error == ERR_NONE);
+  assert(res.bytes == 0);
+  assert(!res.remote_started);
+  assert(res.durability == OperationDurability::NOT_APPLICABLE);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(bus.call_count == before);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
+}
+
+void test_cancel_after_open_write_before_payload() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+  bus.active(0x6E).completion_delay_polls = 2;
+  assert(sd.submit_write_file("/W.BIN", data, sizeof(data)));
+  sd.loop();
+  sd.loop();
+  assert(bus.active(0x6E).pending_command == CMD_OPEN_WRITE);
+  assert(bus.active(0x6E).file_open);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(sd.operation_busy());
+  int before = bus.call_count;
+  assert(!sd.submit_write_file("/OTHER.BIN", data, sizeof(data)));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!sd.operation_busy());
+  assert(bus.active(0x6E).pending_command == 0);
+  assert(!bus.active(0x6E).file_open);
+  assert(bus.active(0x6E).files["/W.BIN"].empty());
+  const OperationResult &res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.state == OperationState::CANCELLED);
+  assert(res.bytes == 0);
+  assert(res.durability == OperationDurability::KNOWN);
+  assert(res.remote_started);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_cancel_during_write_after_chunk() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  uint8_t data[200];
+  for (size_t i = 0; i < sizeof(data); ++i) {
+    data[i] = static_cast<uint8_t>(i + 3);
+  }
+  assert(sd.submit_write_file("/W.BIN", data, sizeof(data)));
+  for (int i = 0; i < 4; ++i) {
+    sd.loop();
+  }
+  assert(bus.active(0x6E).stage.size() == 127);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!bus.active(0x6E).file_open);
+  assert(bus.active(0x6E).files["/W.BIN"].size() == 127);
+  assert(memcmp(bus.active(0x6E).files["/W.BIN"].data(), data, 127) == 0);
+  const OperationResult &res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.bytes == 127);
+  assert(res.error == ERR_NONE);
+  assert(res.durability == OperationDurability::KNOWN);
+  assert(res.remote_started);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_cancel_append_between_chunks() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  uint8_t data[300];
+  for (size_t i = 0; i < sizeof(data); ++i) {
+    data[i] = static_cast<uint8_t>(i * 5 + 1);
+  }
+  assert(sd.submit_append_file("/A.BIN", data, sizeof(data)));
+  for (int i = 0; i < 4; ++i) {
+    sd.loop();
+  }
+  assert(bus.active(0x6E).files["/A.BIN"].size() == 127);
+  assert(sd.last_operation().bytes == 127);
+  int before = bus.call_count;
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!sd.operation_busy());
+  assert(bus.call_count == before);
+  const OperationResult &res = sd.last_operation();
+  assert(res.kind == OperationKind::APPEND_FILE);
+  assert(res.bytes == 127);
+  assert(res.error == ERR_NONE);
+  assert(res.durability == OperationDurability::KNOWN);
+  assert(res.remote_started);
+  assert(bus.active(0x6E).files["/A.BIN"].size() == 127);
+  assert(memcmp(bus.active(0x6E).files["/A.BIN"].data(), data, 127) == 0);
+  assert(sd.submit_append_file("/A.BIN", data, 4));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/A.BIN"].size() == 131);
+}
+
+void test_cancel_append_in_flight() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  uint8_t data[200];
+  for (size_t i = 0; i < sizeof(data); ++i) {
+    data[i] = static_cast<uint8_t>(i + 9);
+  }
+  bus.active(0x6E).completion_delay_polls = 2;
+  assert(sd.submit_append_file("/A.BIN", data, sizeof(data)));
+  sd.loop();
+  sd.loop();
+  sd.loop();
+  assert(bus.active(0x6E).pending_command == CMD_APPEND_FILE);
+  assert(bus.active(0x6E).files["/A.BIN"].size() == 127);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(sd.operation_busy());
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(bus.active(0x6E).pending_command == 0);
+  const OperationResult &res = sd.last_operation();
+  assert(res.kind == OperationKind::APPEND_FILE);
+  assert(res.bytes == 127);
+  assert(res.error == ERR_NONE);
+  assert(res.durability == OperationDurability::KNOWN);
+  assert(res.remote_started);
+  assert(bus.active(0x6E).files["/A.BIN"].size() == 127);
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_cancel_read_after_open_and_after_data() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  std::vector<uint8_t> content = {'0', '1', '2', '3', '4', '5',
+                                  '6', '7', '8', '9', 'A', 'B'};
+  bus.active(0x6E).files["/R.BIN"] = content;
+
+  assert(sd.submit_read_file("/R.BIN", 8));
+  sd.loop();
+  sd.loop();
+  assert(bus.active(0x6E).file_open);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!bus.active(0x6E).file_open);
+  OperationResult res = sd.last_operation();
+  assert(res.kind == OperationKind::READ_FILE);
+  assert(res.bytes == 0);
+  assert(res.durability == OperationDurability::NOT_APPLICABLE);
+  assert(res.remote_started);
+
+  assert(sd.submit_read_file("/R.BIN", 8));
+  for (int i = 0; i < 7; ++i) {
+    sd.loop();
+  }
+  assert(sd.operation_state() == OperationState::RUNNING);
+  assert(sd.last_operation().bytes == 4);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::CANCELLED);
+  assert(!bus.active(0x6E).file_open);
+  res = sd.last_operation();
+  assert(res.kind == OperationKind::READ_FILE);
+  assert(res.bytes == 4);
+  assert(res.durability == OperationDurability::NOT_APPLICABLE);
+  assert(sd.submit_write_file("/NEXT.BIN", content.data(), content.size()));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_cancel_after_format_started_is_rejected() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  bus.active(0x6E).completion_delay_polls = 2;
+  assert(sd.submit_format_card(0));
+  sd.loop();
+  sd.loop();
+  assert(bus.active(0x6E).pending_command == CMD_FORMAT);
+  assert(bus.active(0x6E).format_in_progress);
+  int before = bus.call_count;
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::RUNNING);
+  assert(sd.operation_busy());
+  assert(sd.last_operation().kind == OperationKind::FORMAT_CARD);
+  assert(bus.call_count == before);
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(!bus.active(0x6E).format_in_progress);
+  assert(sd.last_operation().durability == OperationDurability::NOT_APPLICABLE);
+  const uint8_t next[4] = {9, 8, 7, 6};
+  assert(sd.submit_write_file("/NEXT.BIN", next, sizeof(next)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+}
+
+void test_cancel_cleanup_failure_detaches_until_reboot() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {'x', 'y', 'z', 'w'};
+  assert(sd.submit_write_file("/F.BIN", data, sizeof(data)));
+  sd.loop();
+  sd.loop();
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  sd.loop();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  bus.active(0x6E).fail_write_code = static_cast<int>(i2c::ERROR_NACK);
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  OperationResult res = sd.last_operation();
+  assert(res.kind == OperationKind::WRITE_FILE);
+  assert(res.error == ERR_CARD);
+  assert(res.bytes == 0);
+  assert(res.durability == OperationDurability::UNKNOWN);
+  assert(res.remote_started);
+  assert(!sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(sd.last_error() == ERR_INVALID);
+  int before = bus.call_count;
+  assert(!sd.open_write("/NEXT.BIN"));
+  assert(sd.last_error() == ERR_INVALID);
+  assert(bus.call_count == before);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.reboot());
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.operation_busy());
+  assert(!sd.module_present());
+  sd.update();
+  sd.loop();
+  assert(sd.module_present());
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
+}
+
 struct ScriptedScenarioCase {
   const char *id;
   void (*fn)();
@@ -1348,7 +1640,15 @@ int main() {
   test_metadata_queries_refused_during_write_session();
   test_write_then_read_query_guard();
   test_operation_read_data_is_bounded();
+  test_cancel_before_first_loop();
+  test_cancel_after_open_write_before_payload();
+  test_cancel_during_write_after_chunk();
+  test_cancel_append_between_chunks();
+  test_cancel_append_in_flight();
+  test_cancel_read_after_open_and_after_data();
+  test_cancel_after_format_started_is_rejected();
+  test_cancel_cleanup_failure_detaches_until_reboot();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 33 passed");
+  std::puts("ESPHome host tests: 41 passed");
   return 0;
 }

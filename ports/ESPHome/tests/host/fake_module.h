@@ -89,6 +89,10 @@ struct ScriptedDevice {
   int append_fail_at_call = -1;
   int append_calls = 0;
   int inject_error_after_stage = -1;
+  uint8_t pending_command{0};
+  int pending_polls_left{0};
+  int completion_delay_polls{0};
+  bool format_in_progress{false};
 
   void reset_handle() {
     file_open = false;
@@ -99,6 +103,9 @@ struct ScriptedDevice {
     stage.clear();
     staged.clear();
     staged_offset = 0;
+    pending_command = 0;
+    pending_polls_left = 0;
+    format_in_progress = false;
   }
 
   uint16_t tx_available() const {
@@ -108,13 +115,25 @@ struct ScriptedDevice {
     return static_cast<uint16_t>(staged.size() - staged_offset);
   }
 
-  void complete_op() {
+  void complete_op(uint8_t command = 0) {
+    if (completion_delay_polls > 0) {
+      pending_command = command;
+      pending_polls_left = completion_delay_polls;
+      completion_delay_polls = 0;
+      state = ST_BUSY_SD;
+      error = ERR_NONE;
+      return;
+    }
     if (idle_without_advance) {
       idle_without_advance = false;
       state = ST_IDLE;
       error = ERR_NONE;
       result = 0;
       return;
+    }
+    pending_command = 0;
+    if (command == CMD_FORMAT) {
+      format_in_progress = false;
     }
     op_done = static_cast<uint8_t>(op_done + 1);
     state = ST_COMPLETE;
@@ -243,6 +262,7 @@ struct ScriptedDevice {
       if (staged_offset >= staged.size()) {
         prefetch_next();
       }
+      op_done = static_cast<uint8_t>(op_done + 1);
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_REBOOT) {
@@ -252,6 +272,7 @@ struct ScriptedDevice {
       error = ERR_NONE;
       result = 0;
       committed_total = 0;
+      completion_delay_polls = 0;
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_APPEND_FILE) {
@@ -266,7 +287,7 @@ struct ScriptedDevice {
       }
       committed_total += static_cast<uint32_t>(n);
       result = committed_total;
-      complete_op();
+      complete_op(CMD_APPEND_FILE);
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_OPEN_WRITE || cmd == CMD_OPEN_READ || cmd == CMD_OPEN_RDWR) {
@@ -294,7 +315,7 @@ struct ScriptedDevice {
       rdwr_written = 0;
       state = ST_IDLE;
       error = ERR_NONE;
-      complete_op();
+      complete_op(cmd);
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_CLOSE_FLUSH) {
@@ -311,7 +332,7 @@ struct ScriptedDevice {
         }
       }
       reset_handle();
-      complete_op();
+      complete_op(CMD_CLOSE_FLUSH);
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_SEEK) {
@@ -364,6 +385,7 @@ struct ScriptedDevice {
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_FORMAT) {
+      format_in_progress = true;
       if (format_never_complete) {
         state = ST_BUSY_SD;
         error = ERR_NONE;
@@ -372,7 +394,7 @@ struct ScriptedDevice {
       files.clear();
       dirs.clear();
       result = 0;
-      complete_op();
+      complete_op(CMD_FORMAT);
       return i2c::ERROR_OK;
     }
     if (cmd == CMD_TELL) {
@@ -385,6 +407,27 @@ struct ScriptedDevice {
   void serve_read(uint8_t cmd, uint8_t *data, size_t len) {
     memset(data, 0, len);
     if (cmd == CMD_STATUS) {
+      if (pending_command != 0) {
+        if (pending_polls_left > 0) {
+          pending_polls_left--;
+        }
+        if (pending_polls_left <= 0) {
+          uint8_t command = pending_command;
+          pending_command = 0;
+          if (command == CMD_FORMAT) {
+            format_in_progress = false;
+          }
+          op_done = static_cast<uint8_t>(op_done + 1);
+          state = ST_COMPLETE;
+          error = ERR_NONE;
+          if (status_error_latch >= 0) {
+            error = static_cast<uint8_t>(status_error_latch);
+            state = ST_ERROR;
+            result = 0;
+            status_error_latch = -1;
+          }
+        }
+      }
       uint8_t frame[12] = {};
       frame[0] = wrong_rev ? 1 : 2;
       frame[1] = static_cast<uint8_t>(forced_status_state >= 0 ? forced_status_state
