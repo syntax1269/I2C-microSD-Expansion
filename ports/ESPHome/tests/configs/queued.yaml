@@ -56,6 +56,15 @@ interval:
             case esphome::i2c_microsd_expansion::OperationState::ERROR:
               name = "error";
               break;
+            case esphome::i2c_microsd_expansion::OperationState::CANCEL_PENDING:
+              name = "cancel pending";
+              break;
+            case esphome::i2c_microsd_expansion::OperationState::CANCELLED:
+              name = "cancelled";
+              break;
+            case esphome::i2c_microsd_expansion::OperationState::DETACHED:
+              name = "detached";
+              break;
             default:
               break;
           }

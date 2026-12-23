@@ -88,10 +88,10 @@ read request is refused with `ERR_OVERFLOW` (6).
 | `submit_append_file(path, data, len)` | `bool` | Queue chunked append-and-close operations |
 | `submit_read_file(path, max_len)` | `bool` | Queue open, bounded read into `operation_data()`, close; `max_len` ≤ 1024 |
 | `submit_format_card(mode)` | `bool` | **Destructive.** Queue format with the 300 s budget |
-| `operation_busy()` · `operation_state()` | `bool` · `OperationState` | `OperationState` is `IDLE`, `RUNNING`, `DONE` or `ERROR` |
-| `last_operation()` | `const OperationResult &` | `kind` (`NONE`, `WRITE_FILE`, `APPEND_FILE`, `READ_FILE`, `FORMAT_CARD`), `state`, `error`, `bytes`, `overflow` |
+| `operation_busy()` · `operation_state()` | `bool` · `OperationState` | `OperationState` is `IDLE`, `RUNNING`, `DONE`, `ERROR`, `CANCEL_PENDING`, `CANCELLED` or `DETACHED`. `operation_busy()` is true for `RUNNING`, `CANCEL_PENDING` and `DETACHED` |
+| `last_operation()` | `const OperationResult &` | `kind` (`NONE`, `WRITE_FILE`, `APPEND_FILE`, `READ_FILE`, `FORMAT_CARD`), `state`, `error`, `bytes`, `overflow`, `remote_started`, `durability` (`NOT_APPLICABLE`, `KNOWN`, `UNKNOWN`) |
 | `operation_data()` · `operation_data_size()` | `const uint8_t *` · `size_t` | Captured read bytes (or the copied job payload) and byte count |
-| `cancel_operation()` | `void` | Drop the running job, reset to `IDLE` and release file state |
+| `cancel_operation()` | `void` | Cooperative host cleanup, not a remote abort. Check `operation_state()` for the outcome; see the cancellation contract below |
 
 `append_file()` sets the filename before every appended chunk, so a failed
 call cannot reuse another path. The job copies at most 1024 bytes, so a longer
@@ -102,6 +102,41 @@ format timeout. Protocol STATUS errors are passed through in `last_error()`
 and short commits map to `ERR_CARD` (3); invalid arguments and a busy job map
 to `ERR_INVALID` (5). The legacy blocking helpers below remain available for
 short occasional calls, with the blocking budgets stated at the top.
+
+### Cancellation contract
+
+`cancel_operation()` keeps its `void` signature; read `operation_state()` and
+`last_operation()` for the outcome. Cancellation is cooperative host cleanup,
+not a remote abort, and the protocol has no remote cancel command.
+
+* Before any mutating command is sent (`remote_started == false`), cancellation
+  is immediate: state becomes `CANCELLED` with `bytes == 0`,
+  `durability == NOT_APPLICABLE`, `error == ERR_NONE` and no bus traffic.
+* After append chunks have completed, cancellation between chunks is immediate:
+  `CANCELLED` with `bytes` equal to the committed prefix,
+  `durability == KNOWN`, `error == ERR_NONE` and no bus traffic.
+* Otherwise for a write or read, state becomes `CANCEL_PENDING`. The job stops
+  new chunks or reads, waits for the in-flight command to settle, sends
+  `CLOSE_FLUSH` for the module file session and waits for close completion
+  before releasing ownership. Write cancellation reports the module-reported
+  committed delta on close with `durability == KNOWN`; read cancellation reports
+  the drained byte count with `durability == NOT_APPLICABLE`. A new submit and
+  blocking helpers stay refused with `ERR_INVALID` while cleanup is pending.
+* Append in flight stays `CANCEL_PENDING` until that chunk settles. A completed
+  chunk is counted and finishes `CANCELLED` with `durability == KNOWN`; a module
+  error finishes `CANCELLED` with that error, the prior confirmed bytes and
+  `durability == UNKNOWN`.
+* `FORMAT_CARD` cannot be cancelled once `FORMAT` is sent: `cancel_operation()`
+  leaves the job `RUNNING` and it completes normally. Before `FORMAT` is sent,
+  cancellation is immediate `CANCELLED`.
+* Bus or status failure during cleanup, a failed close, or a cleanup timeout
+  enters `DETACHED` with `error` set, `durability == UNKNOWN` and `bytes` at
+  the last known transferred or committed count. `DETACHED` is busy and blocks
+  submits and blocking helpers with `ERR_INVALID` until `reboot()` or
+  successful rediscovery clears the job to `IDLE`.
+* `CANCELLED` and `DETACHED` are distinct from `IDLE`; the operation kind,
+  error, byte count, `remote_started` and `durability` are preserved. Repeated
+  calls after cancellation or detach are no-ops with no bus traffic.
 
 When no module has answered, `update()` and the failure threshold publish
 `NaN` to every numeric sensor, `"unknown"` to every text sensor and `false` to

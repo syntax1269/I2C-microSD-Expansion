@@ -208,10 +208,18 @@ and `update()` only requests a refresh without touching storage. One operation
 runs at a time; a second submit while busy returns `false` with
 `last_error() == ERR_INVALID` (5). Payloads over 1024 bytes are refused with
 `ERR_OVERFLOW` (6). Poll `operation_state()` (`IDLE`, `RUNNING`, `DONE`,
-`ERROR`), `operation_busy()`, `last_operation()` and `operation_data()` from a
-lambda or `interval`; `cancel_operation()` drops the running job. When the
-module is unavailable, numeric sensors publish `NaN`, text sensors `"unknown"`
-and `card_present` `false`.
+`ERROR`, `CANCEL_PENDING`, `CANCELLED`, `DETACHED`), `operation_busy()`,
+`last_operation()` and `operation_data()` from a lambda or `interval`.
+`cancel_operation()` is cooperative host cleanup, not a remote abort: before a
+mutating command is sent it cancels immediately to `CANCELLED`; between append
+chunks it reports the committed prefix; write/read cleanup enters
+`CANCEL_PENDING` until the in-flight command settles and `CLOSE_FLUSH`
+completes; `FORMAT_CARD` cannot be cancelled after `FORMAT` is sent; a cleanup
+failure or timeout enters `DETACHED` with `durability == UNKNOWN` and blocks
+submits and blocking helpers until `reboot()` or rediscovery. See
+[docs/api.md](docs/api.md) for the full contract. When the module is
+unavailable, numeric sensors publish `NaN`, text sensors `"unknown"` and
+`card_present` `false`.
 
 ### Blocking file helpers
 
@@ -354,8 +362,9 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
   -o /tmp/esphome_host && /tmp/esphome_host
 ```
 
-Expected output: `ESPHome host tests: 33 passed` (all 23 shared conformance
-scenarios plus discovery, queue, timeout and entity checks). See
+Expected output: `ESPHome host tests: 41 passed` (all 23 shared conformance
+scenarios plus discovery, queue, cancellation cleanup/detach, timeout and
+entity checks). See
 [tests/host/README.md](tests/host/README.md).
 
 ## Documentation
