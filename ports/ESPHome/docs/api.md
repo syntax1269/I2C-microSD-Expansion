@@ -39,8 +39,9 @@ valid capability frame clears those bits, the gated calls refuse locally with
 opening or closing through these calls closes any handle that is already open,
 and a one-shot call (`write_file`, `append_file`, `read_file`) closes an open
 handle first. Directory, remove and format calls refuse locally with
-`ERR_INVALID` while a file handle is open. While a queued operation is running,
-the blocking helpers refuse locally with `ERR_INVALID` and send no transaction.
+`ERR_INVALID` while a file handle is open. While a queued operation is busy
+(`operation_busy()` is true for `RUNNING`, `CANCEL_PENDING` or `DETACHED`), the
+blocking helpers refuse locally with `ERR_INVALID` and send no transaction.
 
 | Call | Returns | Notes |
 |---|---|---|
