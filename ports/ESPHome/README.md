@@ -364,7 +364,7 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
   -o /tmp/esphome_host && /tmp/esphome_host
 ```
 
-Expected output: `ESPHome host tests: 48 passed` (all 23 shared conformance
+Expected output: `ESPHome host tests: 50 passed` (all 23 shared conformance
 scenarios plus discovery, queue, cancellation cleanup/detach and failure paths,
 timeout and entity checks). See
 [tests/host/README.md](tests/host/README.md).
