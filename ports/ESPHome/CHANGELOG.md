@@ -4,6 +4,18 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.16 - 2026-12-24
+
+### Fixed
+
+- Physical module power loss now publishes unavailable entities after three
+  consecutive failed status polls. `update()` no longer decrements the failure
+  counter each poll, so the threshold is reachable from module loss. While the
+  module is absent, discovery probes one candidate address per `loop()` call so
+  the loop stays responsive; later polls restore the published values when the
+  module answers. The host tests cover power loss, the threshold, streak reset,
+  non-blocking discovery and recovery.
+
 ## 0.1.15 - 2026-12-24
 
 ### Fixed

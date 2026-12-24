@@ -85,7 +85,7 @@ independently; the protocol revision is what they share.
 | MicroPython | Python | 1.0.24 | [Read the Docs](https://i2c-microsd-expansion-micropython.readthedocs.io/) | [I2C_microSD_Expansion_MicroPython](https://github.com/syntax1269/I2C_microSD_Expansion_MicroPython) |
 | ESP-IDF | C++ | 0.1.19 | [Read the Docs](https://i2c-microsd-expansion-esp-idf.readthedocs.io/) | [I2C_microSD_Expansion_ESP-IDF](https://github.com/syntax1269/I2C_microSD_Expansion_ESP-IDF) |
 | Zephyr | C | 1.0.17 | [docs/](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr/tree/main/docs) | [I2C_microSD_Expansion_Zephyr](https://github.com/syntax1269/I2C_microSD_Expansion_Zephyr) |
-| ESPHome | C++ | 0.1.15 | [Read the Docs](https://i2c-microsd-expansion-esphome.readthedocs.io/) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
+| ESPHome | C++ | 0.1.16 | [Read the Docs](https://i2c-microsd-expansion-esphome.readthedocs.io/) | [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) |
 
 Install the current version of the library for your host from its package
 channel; the [compatibility matrix](compatibility.md) records the channels and
