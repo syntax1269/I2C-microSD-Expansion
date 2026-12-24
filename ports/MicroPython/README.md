@@ -404,7 +404,10 @@ token is single-consumer: the frame that finishes the operation is latched on
 it, so a second `poll_op()` on the same `AsyncOp` returns the same code and
 reads no further frame, and a failed STATUS read answers `ASYNC_IOERR` with the
 operation still pending. `write_now()` / `read_now()` move only what fits right
-now, and `committed_bytes()` reports progress. One async operation may be
+now, and `committed_bytes()` reports progress. `committed_bytes()` returns `0`
+when the STATUS read fails; `committed_bytes_checked()` returns `(ok, count)`
+and sets `last_error == NO_MODULE` on failure, so use it when zero and an error
+must be told apart. One async operation may be
 pending at a time. While an async operation is pending, synchronous queries and
 `list_dir()` are refused locally with `INVALID` and send no bus traffic.
 `begin_open_read()` completes without sending `READ`; the first `read()` or

@@ -2418,10 +2418,31 @@ class I2CmicroSD:
         self.last_error = MicroSDExpError.OK
         return data
 
-    def committed_bytes(self):
-        """Committed byte count from one STATUS read (0 on I/O error)."""
+    def committed_bytes_checked(self):
+        """Return (ok, committed_bytes) from one STATUS read.
+
+        ok is False when the STATUS read fails or is short; last_error is
+        NO_MODULE then. Use this form when the count decides durability.
+        """
         st = self.read_status()
-        return st.result if st is not None else 0
+        if st is None:
+            self.last_error = MicroSDExpError.NO_MODULE
+            return (False, 0)
+        self.last_error = MicroSDExpError.OK
+        return (True, st.result)
+
+    def committed_bytes(self):
+        """Committed byte count from one STATUS read (0 on I/O error).
+
+        Kept for compatibility; committed_bytes_checked() returns (ok, count)
+        so a failed read is not mistaken for zero committed bytes.
+        """
+        st = self.read_status()
+        if st is None:
+            self.last_error = MicroSDExpError.NO_MODULE
+            return 0
+        self.last_error = MicroSDExpError.OK
+        return st.result
 
     # ---- append (legacy 0x04 flow-paced) -----------------------------------------
     def open_append(self, path):

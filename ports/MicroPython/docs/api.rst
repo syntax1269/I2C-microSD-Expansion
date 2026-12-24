@@ -307,12 +307,17 @@ Main class
       ``read_now()`` primes it, and a NACKed prime releases the handle with
       ``NO_FILE``.
 
-   .. method:: write_now(data) / read_now(n) / committed_bytes()
+   .. method:: write_now(data) / read_now(n) / committed_bytes() / committed_bytes_checked()
 
       Non-blocking moves for the async file core. A return of ``0`` means
       "would block", not failure. While an async operation is pending,
       synchronous queries and ``list_dir()`` are refused locally with
       ``INVALID`` and send no bus traffic.
+
+      ``committed_bytes_checked()`` returns ``(ok, count)`` from one STATUS
+      read; ``ok`` is ``False`` and ``last_error`` is ``NO_MODULE`` when the
+      read fails or returns a short frame. ``committed_bytes()`` returns ``0``
+      on the same failure and keeps its return type for compatibility.
 
    .. method:: open(path, mode="r")
 

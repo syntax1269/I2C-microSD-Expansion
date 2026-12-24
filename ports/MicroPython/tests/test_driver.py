@@ -784,6 +784,35 @@ def test_poll_op_status_read_failure_keeps_op_pending():
     assert op.complete and not sd._async_pending and sd.file_open
 
 
+def test_committed_bytes_checked_distinguishes_zero_and_error():
+    """A real zero differs from a failed or short STATUS read."""
+    bus = _FakeBus(status_seq=[
+        _status_frame(result=0),
+        _status_frame(result=130560),
+    ])
+    sd = I2CmicroSD(bus)
+    assert sd.committed_bytes_checked() == (True, 0)
+    assert sd.last_error == MicroSDExpError.OK
+    assert sd.committed_bytes() == 130560
+    assert sd.last_error == MicroSDExpError.OK
+
+    # I²C failure on STATUS: checked form reports failure, legacy form returns 0.
+    bus = _FakeBus(nack_cmds=[CMD_STATUS], nack_read_cmds=[CMD_STATUS])
+    sd = I2CmicroSD(bus)
+    assert sd.committed_bytes_checked() == (False, 0)
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+    assert sd.committed_bytes() == 0
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+
+    # Short STATUS frame: same distinction, not a valid zero.
+    bus = _FakeBus(responses={CMD_STATUS: b"\x02"})
+    sd = I2CmicroSD(bus)
+    assert sd.committed_bytes_checked() == (False, 0)
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+    assert sd.committed_bytes() == 0
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+
+
 def test_poll_op_across_op_done_wraparound():
     """Completion is op_done != baseline, so 0xFF -> 0x00 is a finish."""
     bus = _FakeBus(status_seq=[_status_frame(op_done=0xFF),

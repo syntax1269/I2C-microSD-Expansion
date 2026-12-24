@@ -909,7 +909,7 @@ Constructor: `I2CmicroSD(i2c, address=0x6E, poll_ms=10, flow_poll_ms=FLOW_POLL_M
 | `open(path, mode="r")` | MicroSDExpFile or None | Modes `"r"`, `"w"`, `"a"` |
 | `begin_open_write(path, op)` / `begin_open_read(path, op)` / `begin_close(op)` / `begin_format(mode, op)` / `begin_query(cmd, path, op)` | bool | Non-blocking submit with an `AsyncOp` token |
 | `poll_op(op)` | int | `ASYNC_BUSY` (-1), `ASYNC_OK` (0), a module error code, or `ASYNC_IOERR` (-2) |
-| `write_now(data)` / `read_now(n)` / `committed_bytes()` | int / bytes / int | Non-blocking moves; 0 / `b""` = would block |
+| `write_now(data)` / `read_now(n)` / `committed_bytes()` / `committed_bytes_checked()` | int / bytes / int / tuple `(ok, count)` | Non-blocking moves; 0 / `b""` = would block; checked form separates a real zero from a failed STATUS read |
 | `set_pin_mode(pin, mode)` / `write_pin(pin, value)` / `pwm_write(pin, duty)` / `save_pin_mode()` | bool | Mode 0..4 and PWM validated locally against capabilities; save persists modes + address |
 | `bitbang_set_mode(pin)` / `bitbang_buffer(offset, data, length=None)` / `bitbang_execute(profile)` / `bitbang_clear()` | bool | Pin IDs 5, 2, 3 only; 256-byte workspace |
 | `show_neopixels(pin, grb, pixel_count=None)` | bool | GRB frame, max 85 pixels; pin must be digital output |
