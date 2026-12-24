@@ -119,10 +119,11 @@ From the repository root:
 
 ```console
 pip install -r docs/requirements.txt
-python -m sphinx -b html docs docs/_build/html
+python -m sphinx -b html -W --keep-going docs docs/_build/html
 ```
 
-Then open `docs/_build/html/index.html`. The protocol pages include the files
+Warnings fail the build, as they do on Read the Docs. Then open
+`docs/_build/html/index.html`. The protocol pages include the files
 under `protocol/`, so a local build always shows the same text as the repository.
 
 

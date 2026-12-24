@@ -50,7 +50,7 @@ Run the port-specific checks from the port directory as appropriate:
 - ESP-IDF: `idf.py build` in the example project; host tests with a C++17 compiler
 - Zephyr: `west build -b nucleo_f103rb samples/quickstart`; host tests with a C11 compiler
 - ESPHome: `esphome config` on the examples and test configurations
-- Documentation: `python -m sphinx -b html docs docs/_build/html`
+- Documentation: `python -m sphinx -b html -W --keep-going docs docs/_build/html`
 
 Remove build directories and generated caches before opening a pull request.
 
