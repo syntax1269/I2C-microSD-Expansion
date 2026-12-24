@@ -230,7 +230,7 @@ and `beginFormat(mode, op)`, and rejects any other value locally.
 - The libraries gate their close barrier on a **>4 s** activity gap so the first
   wait after a crash is never mis-tracked. In a raw driver, treat a long idle gap
   as "the module may have already closed the file".
-- A redundant `CLOSE_FLUSH` when no file is open returns `NO_FILE` — harmless.
+- A redundant `CLOSE_FLUSH` when no file is open succeeds without effect and advances `opDone` — harmless.
 
 ## See also
 

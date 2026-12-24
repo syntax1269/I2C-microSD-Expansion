@@ -420,8 +420,10 @@ advance, then read `result`.
   reporting success. If no bytes were written in the current streaming write
   session and an error is already latched (for example from a refused seek),
   `sync()` returns success without polling and keeps the latched error; `close()`
-  still performs the close barrier. While an asynchronous operation is pending,
-  `sync()` refuses locally with `INVALID` and sends no transaction.
+  still performs the close barrier. With no open file session, `CLOSE_FLUSH`
+  succeeds without effect: it advances `opDone` and reports state `COMPLETE`
+  with error `NONE`. While an asynchronous operation is pending, `sync()` refuses
+  locally with `INVALID` and sends no transaction.
 - A successful commit means the module has written and closed its side of the
   file. It is not a power-failure transaction guarantee: the SD card may still
   be finishing internal flash programming, and power loss during a directory or

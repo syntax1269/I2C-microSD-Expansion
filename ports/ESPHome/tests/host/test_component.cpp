@@ -1887,6 +1887,52 @@ void test_cancel_cleanup_failure_detaches_until_reboot() {
   assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
 }
 
+void test_detached_append_job_recovers_without_session() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  const uint8_t data[4] = {'a', 'p', 'p', 'd'};
+  bus.active(0x6E).completion_delay_polls = 2;
+  assert(sd.submit_append_file("/A.BIN", data, sizeof(data)));
+  for (int i = 0; i < 3; ++i) {
+    sd.loop();
+  }
+  assert(sd.operation_state() == OperationState::RUNNING);
+  assert(bus.active(0x6E).pending_command == CMD_APPEND_FILE);
+  assert(!bus.active(0x6E).file_open);
+  sd.cancel_operation();
+  assert(sd.operation_state() == OperationState::CANCEL_PENDING);
+  bus.active(0x6E).fail_status_reads = 1;
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  assert(!bus.active(0x6E).file_open);
+  sd.update();
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(sd.operation_busy());
+  assert(bus.active(0x6E).pending_command == CMD_APPEND_FILE);
+  assert(bus.active(0x6E).pending_polls_left == 1);
+  assert(!bus.active(0x6E).file_open);
+  sd.update();
+  sd.loop();
+  assert(sd.operation_state() == OperationState::DETACHED);
+  assert(bus.active(0x6E).pending_command == 0);
+  sd.loop();
+  sd.loop();
+  assert(sd.operation_state() == OperationState::IDLE);
+  assert(!sd.operation_busy());
+  assert(sd.last_operation().state == OperationState::IDLE);
+  assert(!bus.active(0x6E).file_open);
+  assert(bus.active(0x6E).files["/A.BIN"].size() == sizeof(data));
+  assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
+  assert(finish_scripted_job(sd, bus));
+  assert(sd.operation_state() == OperationState::DONE);
+  assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
+}
+
 struct ScriptedScenarioCase {
   const char *id;
   void (*fn)();
@@ -2002,7 +2048,8 @@ int main() {
   test_detached_recovery_waits_for_settled_status();
   test_detached_recovery_waits_through_stale_error();
   test_detached_recovery_deadline_retries();
+  test_detached_append_job_recovers_without_session();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 50 passed");
+  std::puts("ESPHome host tests: 51 passed");
   return 0;
 }

@@ -14,7 +14,7 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
 Expected output:
 
 ```text
-ESPHome host tests: 50 passed
+ESPHome host tests: 51 passed
 ```
 
 The fake bus in `fake_module.h` covers discovery, capabilities, blocking
