@@ -219,9 +219,10 @@ failure or timeout enters `DETACHED` with `durability == UNKNOWN` and blocks
 submits and blocking helpers; the next non-busy poll sends `CLOSE_FLUSH` and
 clears the job to `IDLE` when close completes, and `reboot()` or rediscovery
 also clear it. Queued operation failures, cancellations and detach log their
-state and error. See [docs/api.md](docs/api.md) for the full contract. When the module is
-unavailable, numeric sensors publish `NaN`, text sensors `"unknown"` and
-`card_present` `false`.
+state and error. See [docs/api.md](docs/api.md) for the full contract. Three
+consecutive failed status polls mark the module unavailable; numeric sensors
+publish `NaN`, text sensors `"unknown"` and `card_present` `false`. Later
+polls keep discovering the module and the entities recover when it answers.
 
 ### Blocking file helpers
 
@@ -364,9 +365,9 @@ g++ -std=c++17 -Wall -Wextra -I tests/host/stubs -I ../../tests/conformance -I c
   -o /tmp/esphome_host && /tmp/esphome_host
 ```
 
-Expected output: `ESPHome host tests: 51 passed` (all 23 shared conformance
-scenarios plus discovery, queue, cancellation cleanup/detach and failure paths,
-timeout and entity checks). See
+Expected output: `ESPHome host tests: 52 passed` (all 23 shared conformance
+scenarios plus discovery, queue, cancellation cleanup/detach, unavailable-on-loss
+and failure paths, timeout and entity checks). See
 [tests/host/README.md](tests/host/README.md).
 
 ## Documentation

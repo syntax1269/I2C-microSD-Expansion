@@ -248,9 +248,6 @@ void I2CMicroSDExpansion::update() {
       (!this->clock_synced_ || (millis() - this->last_clock_sync_) >= kClockSyncIntervalMs)) {
     this->clock_sync_pending_ = true;
   }
-  if (this->failures_ > 0) {
-    this->failures_--;
-  }
 }
 
 void I2CMicroSDExpansion::loop() {

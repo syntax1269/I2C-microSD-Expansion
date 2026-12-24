@@ -1940,6 +1940,96 @@ void test_detached_append_job_recovers_without_session() {
   assert(bus.active(0x6E).files["/NEXT.BIN"].size() == sizeof(data));
 }
 
+void test_physical_module_loss_publishes_unavailable() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sensor::Sensor free_space, capacity, used, temperature, module_clock, sck;
+  binary_sensor::BinarySensor present;
+  text_sensor::TextSensor firmware, card_type, volume, features;
+  configure_entities(sd, &free_space, &capacity, &used, &temperature, &module_clock, &sck, &present,
+                     &firmware, &card_type, &volume, &features);
+  sd.setup();
+  assert(sd.module_present());
+  sd.update();
+  for (int i = 0; i < 6; ++i) {
+    sd.loop();
+  }
+  assert(present.state);
+  assert(firmware.state == "v1.0.0 microSD Expansion");
+  assert(!std::isnan(free_space.state));
+  assert(!std::isnan(capacity.state));
+  assert(!std::isnan(used.state));
+  assert(!std::isnan(temperature.state));
+  assert(!std::isnan(module_clock.state));
+  assert(!std::isnan(sck.state));
+  assert(card_type.state != "unknown");
+  assert(features.state != "unknown");
+
+  // Cut module power: every I2C transaction times out.
+  bus.active(0x6E).present = false;
+
+  // Two failed status polls stay below the three-poll threshold and keep
+  // the last published values.
+  for (int i = 0; i < 2; ++i) {
+    sd.update();
+    sd.loop();
+    assert(sd.module_present());
+    assert(present.state);
+    assert(firmware.state == "v1.0.0 microSD Expansion");
+    assert(!std::isnan(capacity.state));
+  }
+
+  // The third consecutive failed poll publishes unavailable entities.
+  sd.update();
+  sd.loop();
+  assert(!sd.module_present());
+  assert(std::isnan(free_space.state));
+  assert(std::isnan(capacity.state));
+  assert(std::isnan(used.state));
+  assert(std::isnan(temperature.state));
+  assert(std::isnan(module_clock.state));
+  assert(std::isnan(sck.state));
+  assert(!present.state);
+  assert(firmware.state == "unknown");
+  assert(card_type.state == "unknown");
+  assert(volume.state == "unknown");
+  assert(features.state == "unknown");
+
+  // While the module stays absent, later polls keep the unavailable state.
+  sd.update();
+  for (int i = 0; i < 8; ++i) {
+    sd.loop();
+  }
+  assert(!sd.module_present());
+  assert(std::isnan(capacity.state));
+  assert(!present.state);
+  assert(firmware.state == "unknown");
+
+  // Power returns: discovery republishes the banner and features, and the
+  // next housekeeping cycle restores the card values.
+  bus.active(0x6E).present = true;
+  sd.update();
+  sd.loop();
+  assert(sd.module_present());
+  assert(firmware.state == "v1.0.0 microSD Expansion");
+  assert(features.state != "unknown");
+  sd.update();
+  for (int i = 0; i < 6; ++i) {
+    sd.loop();
+  }
+  assert(present.state);
+  assert(!std::isnan(free_space.state));
+  assert(!std::isnan(capacity.state));
+  assert(!std::isnan(used.state));
+  assert(!std::isnan(temperature.state));
+  assert(!std::isnan(module_clock.state));
+  assert(!std::isnan(sck.state));
+  assert(card_type.state != "unknown");
+  assert(volume.state != "unknown");
+}
+
 struct ScriptedScenarioCase {
   const char *id;
   void (*fn)();
@@ -2056,7 +2146,8 @@ int main() {
   test_detached_recovery_waits_through_stale_error();
   test_detached_recovery_deadline_retries();
   test_detached_append_job_recovers_without_session();
+  test_physical_module_loss_publishes_unavailable();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 51 passed");
+  std::puts("ESPHome host tests: 52 passed");
   return 0;
 }
