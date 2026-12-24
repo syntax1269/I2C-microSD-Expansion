@@ -321,11 +321,13 @@ and run `esphome run <file>.yaml`.
   format up to 300 s. The component does not read the bus clock, so a very slow
   bus needs a longer budget for the biggest files.
 * **Loop safety.** Queued operations perform at most one I²C transaction per
-  `loop()` call and never block `update()`. The legacy blocking helpers can hold
-  the ESPHome loop for up to 15 s (operation), 30 s (commit) or 300 s (format)
-  when the module is mid-reboot or the bus glitches; they are suitable only for
-  short occasional calls. ESPHome expects a lambda to return in tens of
-  milliseconds, so prefer the queued API for writes, reads and format.
+  `loop()` call (the call that finds the module chains its probe, banner and
+  capabilities reads) and never block `update()`. The legacy blocking helpers
+  can hold the ESPHome loop for up to 15 s (operation), 30 s (commit) or 300 s
+  (format) when the module is mid-reboot or the bus glitches; they are
+  suitable only for short occasional calls. ESPHome expects a lambda to return
+  in tens of milliseconds, so prefer the queued API for writes, reads and
+  format.
 * **Reboot waits.** `reboot()` is a watchdog reset on the module. Let the module
   answer again before the next call; a call sent immediately after `reboot()`
   can race the reset and returns an error. If the module is not present, let
