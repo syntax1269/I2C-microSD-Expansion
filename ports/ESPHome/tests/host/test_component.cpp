@@ -1967,6 +1967,23 @@ void test_physical_module_loss_publishes_unavailable() {
   assert(card_type.state != "unknown");
   assert(features.state != "unknown");
 
+  // One failed status poll stays available. A successful poll resets the
+  // streak, so the next two failures still stay below the threshold.
+  bus.active(0x6E).present = false;
+  sd.update();
+  sd.loop();
+  assert(sd.module_present());
+  assert(present.state);
+  assert(!std::isnan(capacity.state));
+  bus.active(0x6E).present = true;
+  sd.update();
+  for (int i = 0; i < 6; ++i) {
+    sd.loop();
+  }
+  assert(sd.module_present());
+  assert(present.state);
+  assert(!std::isnan(capacity.state));
+
   // Cut module power: every I2C transaction times out.
   bus.active(0x6E).present = false;
 
