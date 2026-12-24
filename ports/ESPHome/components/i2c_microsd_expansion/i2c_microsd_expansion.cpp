@@ -1915,6 +1915,7 @@ void I2CMicroSDExpansion::detach_job_(uint8_t error) {
 void I2CMicroSDExpansion::reset_job_idle_() {
   this->job_.state = OperationState::IDLE;
   this->job_.error = ERR_NONE;
+  this->last_error_ = ERR_NONE;
   this->job_.bytes = 0;
   this->job_.overflow = false;
   this->job_.remote_started = false;

@@ -262,8 +262,9 @@ recovered module would otherwise report the next operation's completion as this
 one's.
 
 `last_error()` reports the protocol error code of the last failure. It is
-overwritten by later traffic, so check it immediately after the call that
-failed.
+overwritten by later traffic, and a clean queued completion or cancellation,
+detached reconciliation, rediscovery or `reboot()` clears it to `ERR_NONE`;
+check it immediately after the call that failed.
 
 
 ## Ownership and concurrency

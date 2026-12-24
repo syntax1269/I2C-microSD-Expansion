@@ -1618,10 +1618,12 @@ void test_rediscovery_clears_detached_job() {
   sd.loop();
   assert(sd.operation_state() == OperationState::DETACHED);
   assert(sd.operation_busy());
+  assert(sd.last_error() == ERR_CARD);
   assert(sd.rediscover());
   assert(sd.module_present());
   assert(sd.operation_state() == OperationState::IDLE);
   assert(!sd.operation_busy());
+  assert(sd.last_error() == ERR_NONE);
   assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
   assert(finish_scripted_job(sd, bus));
   assert(sd.operation_state() == OperationState::DONE);
@@ -1651,6 +1653,7 @@ void test_detached_job_recovers_on_housekeeping() {
   assert(sd.operation_state() == OperationState::DETACHED);
   assert(sd.operation_busy());
   assert(sd.module_present());
+  assert(sd.last_error() == ERR_CARD);
   int before = bus.call_count;
   sd.update();
   sd.loop();
@@ -1664,6 +1667,7 @@ void test_detached_job_recovers_on_housekeeping() {
   assert(sd.operation_state() == OperationState::IDLE);
   assert(!sd.operation_busy());
   assert(sd.last_operation().state == OperationState::IDLE);
+  assert(sd.last_error() == ERR_NONE);
   assert(!bus.active(0x6E).file_open);
   assert(sd.submit_write_file("/NEXT.BIN", data, 8));
   assert(finish_scripted_job(sd, bus));
@@ -1877,6 +1881,7 @@ void test_cancel_cleanup_failure_detaches_until_reboot() {
   assert(sd.reboot());
   assert(sd.operation_state() == OperationState::IDLE);
   assert(!sd.operation_busy());
+  assert(sd.last_error() == ERR_NONE);
   assert(!sd.module_present());
   sd.update();
   sd.loop();
@@ -1908,6 +1913,7 @@ void test_detached_append_job_recovers_without_session() {
   sd.loop();
   assert(sd.operation_state() == OperationState::DETACHED);
   assert(sd.operation_busy());
+  assert(sd.last_error() == ERR_CARD);
   assert(!bus.active(0x6E).file_open);
   sd.update();
   sd.loop();
@@ -1925,6 +1931,7 @@ void test_detached_append_job_recovers_without_session() {
   assert(sd.operation_state() == OperationState::IDLE);
   assert(!sd.operation_busy());
   assert(sd.last_operation().state == OperationState::IDLE);
+  assert(sd.last_error() == ERR_NONE);
   assert(!bus.active(0x6E).file_open);
   assert(bus.active(0x6E).files["/A.BIN"].size() == sizeof(data));
   assert(sd.submit_write_file("/NEXT.BIN", data, sizeof(data)));
