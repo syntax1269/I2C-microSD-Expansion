@@ -1214,6 +1214,155 @@ def test_raw_mode_guard():
     assert sd.close() is True
 
 
+def test_raw_sector_last_lba_wire_and_error_mapping():
+    """Raw-sector last-LBA bytes, 512-byte drain and error mapping are pinned."""
+    sectors = 1984000
+    last = sectors - 1
+    payload = bytes(((i * 7 + 9) & 0xFF) for i in range(512))
+    chunks = [payload[i:i + 128] for i in range(0, 512, 128)]
+    bus = _FakeBus(
+        status_seq=[
+            _status_frame(op_done=10, state=ST_COMPLETE),
+            _status_frame(op_done=11, state=ST_TX_READY, tx_avail=512),
+            _status_frame(op_done=11, state=ST_TX_READY, tx_avail=512),
+        ],
+        responses={
+            i2c_microsd.CMD_CARD_INFO: _card_info_bytes(sectors=sectors),
+            CMD_READ: chunks,
+        },
+    )
+    sd = I2CmicroSD(bus)
+
+    class _Caps:
+        current_storage_mode = 1
+        features_a = (i2c_microsd.CAP_FEAT_RAW_READ
+                      | i2c_microsd.CAP_FEAT_RAW_WRITE
+                      | i2c_microsd.CAP_FEAT_BLOCK_MODE)
+        features_b = i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST
+
+    sd._caps = _Caps()
+    sd._caps_ok = True
+
+    assert sd.raw_read_sector(last) == payload
+    assert sd.last_error == MicroSDExpError.OK
+    assert bus.writes == [bytes([i2c_microsd.CMD_RAW_READ_SECTOR])
+                          + last.to_bytes(4, "little")]
+
+    bus.writes.clear()
+    bus.status_seq[:] = [
+        _status_frame(op_done=20, state=ST_COMPLETE),
+        _status_frame(op_done=21, state=ST_COMPLETE),
+    ]
+    assert sd.raw_write_sector(last, payload) is True
+    assert sd.last_error == MicroSDExpError.OK
+    assert bus.writes == [bytes([i2c_microsd.CMD_RAW_WRITE_SECTOR])
+                          + last.to_bytes(4, "little") + payload]
+
+    bus.writes.clear()
+    for bad in (sectors, 0xFFFFFFFF):
+        assert sd.raw_read_sector(bad) is None
+        assert sd.last_error == MicroSDExpError.INVALID
+        assert sd.raw_write_sector(bad, payload) is False
+        assert sd.last_error == MicroSDExpError.INVALID
+    assert bus.writes == []
+    assert last.to_bytes(4, "little") == b"\xff\x45\x1e\x00"
+
+    bus.status_seq[:] = [
+        _status_frame(op_done=30, state=ST_COMPLETE),
+        _status_frame(op_done=31, state=ST_ERROR, error=ST_ERR_CARD),
+    ]
+    assert sd.raw_read_sector(last) is None
+    assert sd.last_error == MicroSDExpError.CARD_ERR
+
+    bus.status_seq[:] = [
+        _status_frame(op_done=40, state=ST_COMPLETE),
+        _status_frame(op_done=41, state=ST_ERROR,
+                      error=i2c_microsd.ST_ERR_INVALID),
+    ]
+    assert sd.raw_read_sector(last) is None
+    assert sd.last_error == MicroSDExpError.INVALID
+
+
+def test_raw_command_transport_errors_keep_no_module():
+    """OSError on raw commands stays NO_MODULE; it is never rewritten to INVALID."""
+    payload = bytes(512)
+
+    class _RawCaps:
+        current_storage_mode = 1
+        features_a = (i2c_microsd.CAP_FEAT_RAW_READ
+                      | i2c_microsd.CAP_FEAT_RAW_WRITE
+                      | i2c_microsd.CAP_FEAT_BLOCK_MODE)
+        features_b = i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST
+
+    for cmd, call in (
+        (i2c_microsd.CMD_RAW_READ_SECTOR, lambda sd: sd.raw_read_sector(7)),
+        (i2c_microsd.CMD_RAW_WRITE_SECTOR,
+         lambda sd: sd.raw_write_sector(7, payload)),
+    ):
+        bus = _FakeBus(status_seq=[_status_frame(op_done=3)], nack_cmds=[cmd])
+        sd = I2CmicroSD(bus)
+        sd._caps = _RawCaps()
+        sd._caps_ok = True
+        sd._sector_count_cache = 1000
+        assert call(sd) in (None, False)
+        assert sd.last_error == MicroSDExpError.NO_MODULE, (hex(cmd), sd.last_error)
+
+    class _FileCaps:
+        current_storage_mode = 0
+        features_a = i2c_microsd.CAP_FEAT_BLOCK_MODE
+        features_b = i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST
+
+    bus = _FakeBus(status_seq=[_status_frame(op_done=3)],
+                   nack_cmds=[i2c_microsd.CMD_BLOCK_MODE])
+    sd = I2CmicroSD(bus)
+    sd._caps = _FileCaps()
+    sd._caps_ok = True
+    assert sd.set_block_mode(1) is False
+    assert sd.last_error == MicroSDExpError.NO_MODULE
+
+
+def test_raw_local_refusals_keep_their_errors():
+    """Bad input, absent bits and file mode refuse locally with their own errors."""
+    payload = bytes(512)
+
+    class _RawCaps:
+        current_storage_mode = 1
+        features_a = (i2c_microsd.CAP_FEAT_RAW_READ
+                      | i2c_microsd.CAP_FEAT_RAW_WRITE
+                      | i2c_microsd.CAP_FEAT_BLOCK_MODE)
+        features_b = i2c_microsd.CAP_FEAT_BLOCK_MODE_PERSIST
+
+    bus = _FakeBus(status_seq=[_status_frame(op_done=3)])
+    sd = I2CmicroSD(bus)
+    sd._caps = _RawCaps()
+    sd._caps_ok = True
+    sd._sector_count_cache = 1000
+    assert sd.raw_read_sector(-1) is None
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.raw_read_sector(1000) is None
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.raw_write_sector(7, bytes(511)) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert sd.raw_write_sector(1000, payload) is False
+    assert sd.last_error == MicroSDExpError.INVALID
+    assert bus.writes == []
+
+    class _NoRawCaps(_RawCaps):
+        features_a = 0
+
+    sd._caps = _NoRawCaps()
+    assert sd.raw_read_sector(7) is None
+    assert sd.last_error == MicroSDExpError.UNSUPPORTED
+
+    class _FileCaps(_RawCaps):
+        current_storage_mode = 0
+
+    sd._caps = _FileCaps()
+    assert sd.raw_read_sector(7) is None
+    assert sd.last_error == MicroSDExpError.WRONG_MODE
+    assert bus.writes == []
+
+
 def test_set_block_mode_noop_keeps_open_file():
     """set_block_mode(0) in file mode is a no-op and keeps the open file."""
     bus = _SeekBus(files={"/KEEP.TXT": b"abc"})

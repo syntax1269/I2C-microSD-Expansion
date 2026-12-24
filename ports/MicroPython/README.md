@@ -271,6 +271,10 @@ mounted should stay in raw mode. Raw mode bypasses the module's filesystem;
 file calls are refused with `WRONG_MODE` (11) until the module is back in file
 mode. See `examples/ex14_three_ways.py`.
 
+A bus `OSError` on `RAW_READ_SECTOR`, `RAW_WRITE_SECTOR` or `BLOCK_MODE` leaves
+`last_error == NO_MODULE`; invalid arguments and an unsupported or non-raw mode
+refuse locally with `INVALID`, `UNSUPPORTED` or `WRONG_MODE` and send no traffic.
+
 ### Directories and queries
 
 ```python

@@ -1393,7 +1393,6 @@ class I2CmicroSD:
             self.last_error = MicroSDExpError.NO_MODULE
             return False
         if not self._write(CMD_BLOCK_MODE, bytes((mode,)), True):
-            self.last_error = MicroSDExpError.INVALID
             return False
         # The module resets within milliseconds; boot re-reads slot 7 and
         # rebuilds the capability frame before I2C answers again.
@@ -1440,7 +1439,6 @@ class I2CmicroSD:
         if done_before is None:
             return None
         if not self._write(CMD_RAW_READ_SECTOR, lba_bytes, True):
-            self.last_error = MicroSDExpError.INVALID
             return None
         err = self._wait_raw_op(done_before)
         if err != 0:
@@ -1498,7 +1496,6 @@ class I2CmicroSD:
         if done_before is None:
             return False
         if not self._write(CMD_RAW_WRITE_SECTOR, lba_bytes + payload_data, True):
-            self.last_error = MicroSDExpError.INVALID
             return False
         err = self._wait_raw_op(done_before)
         if err != 0:

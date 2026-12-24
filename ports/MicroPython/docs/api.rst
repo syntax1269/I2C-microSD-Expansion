@@ -257,6 +257,11 @@ Main class
       feature bit; otherwise they refuse with ``WRONG_MODE`` or ``UNSUPPORTED``
       before any bus traffic.
 
+      An I²C ``OSError`` during a raw command leaves ``last_error == NO_MODULE``;
+      invalid LBAs or payloads and an unsupported or non-raw mode refuse locally
+      with ``INVALID``, ``UNSUPPORTED`` or ``WRONG_MODE`` and send no traffic.
+      ``set_block_mode()`` keeps ``NO_MODULE`` when its ``BLOCK_MODE`` write fails.
+
    .. method:: set_pin_mode(pin, mode) / write_pin(pin, value)
    .. method:: pwm_write(pin, duty) / save_pin_mode()
 
