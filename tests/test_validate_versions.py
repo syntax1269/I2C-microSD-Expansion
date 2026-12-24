@@ -111,6 +111,17 @@ def make_tree(root: Path) -> None:
             for key, (_directory, version, _repo) in PORTS.items()
         )
         write(root / name, f"# Docs\n\n| Library | Language | Version | Notes |\n|---|---|---|---|\n{rows}\n")
+    evidence_rows = "\n".join(
+        f"| {LABELS[key]} | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | {version} | Hardware tested (historical record only) |"
+        for key, (_directory, version, _repo) in PORTS.items()
+    )
+    write(
+        root / "docs" / "validation-evidence.md",
+        "# Validation evidence index\n\n"
+        "| Port | Latest physically tested version | Central source commit | Firmware banner | Board/runtime | I²C clock | Card/filesystem | Feature scenarios covered | Current manifest version | Gap/status |\n"
+        "|---|---|---|---|---|---|---|---|---|---|\n"
+        f"{evidence_rows}\n",
+    )
 
 
 class VersionValidation(unittest.TestCase):
@@ -348,6 +359,74 @@ class VersionValidation(unittest.TestCase):
         self.assertTrue(any("pyproject.toml" in f for f in vv.validate_exported_tree(tree, "circuitpython", "1.0.28")))
         (tree / "LICENSE").unlink()
         self.assertTrue(any("LICENSE" in f for f in vv.validate_exported_tree(tree, "circuitpython", "1.0.28")))
+
+    def test_validation_evidence_current_versions_are_checked(self):
+        path = self.root / "docs/validation-evidence.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text(
+            original.replace("| Arduino | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.72 |",
+                             "| Arduino | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.71 |"),
+            encoding="utf-8",
+        )
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("docs/validation-evidence.md" in f and "arduino" in f
+                and "0.1.71" in f and "0.1.72" in f for f in findings),
+            findings,
+        )
+        path.write_text(original, encoding="utf-8")
+
+    def test_validation_evidence_latest_tested_version_is_independent(self):
+        path = self.root / "docs/validation-evidence.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text(
+            original.replace("| Arduino | 0.0.1 (historical) |", "| Arduino | 9.9.9 (historical) |"),
+            encoding="utf-8",
+        )
+        self.assertEqual(vv.validate_versions(self.root), [])
+        path.write_text(original, encoding="utf-8")
+
+    def test_validation_evidence_missing_duplicate_and_malformed_rows(self):
+        path = self.root / "docs/validation-evidence.md"
+        original = path.read_text(encoding="utf-8")
+        lines = original.splitlines()
+        missing = "\n".join(line for line in lines if not line.startswith("| CircuitPython |"))
+        path.write_text(missing + "\n", encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("missing row" in f and "circuitpython" in f for f in findings), findings)
+
+        zp_line = next(line for line in lines if line.startswith("| Zephyr |"))
+        duplicate = original.rstrip("\n") + "\n" + zp_line + "\n"
+        path.write_text(duplicate, encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("duplicate row" in f and "zephyr" in f for f in findings), findings)
+
+        path.write_text(original.replace("| ESPHome | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.7 |",
+                                         "| ESPHome | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.x |"),
+                          encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("malformed" in f and "esphome" in f for f in findings), findings)
+
+        path.write_text(original.replace("| Hardware tested (historical record only) |\n", "|  |\n", 1), encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(any("gap/status" in f and "arduino" in f for f in findings), findings)
+        path.write_text(original, encoding="utf-8")
+
+    def test_report_shows_evidence_failure(self):
+        path = self.root / "docs/validation-evidence.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text(
+            original.replace("| Arduino | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.72 |",
+                             "| Arduino | 0.0.1 (historical) | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 0.1.71 |"),
+            encoding="utf-8",
+        )
+        report = self.root / "report.md"
+        vv.write_report(report, self.root)
+        arduino_row = next(line for line in report.read_text(encoding="utf-8").splitlines()
+                           if line.startswith("| arduino |"))
+        self.assertIn("FAIL", arduino_row)
+        self.assertIn("docs/validation-evidence.md", arduino_row)
+        path.write_text(original, encoding="utf-8")
 
     def test_report_lists_all_seven_ports(self):
         report = self.root / "report.md"

@@ -52,6 +52,17 @@ DOC_LABELS = {
     "esphome": "esphome",
 }
 
+EVIDENCE_COLUMNS = (
+    "Latest physically tested version",
+    "Central source commit",
+    "Firmware banner",
+    "Board/runtime",
+    "I²C clock",
+    "Card/filesystem",
+    "Feature scenarios covered",
+    "Current manifest version",
+    "Gap/status",
+)
 REQUIRED_MANIFEST_FIELDS = ("directory", "repository", "version", "tag_prefix")
 CHANGELOG_HEADING = re.compile(r"(?m)^##\s*\[?v?(\d+\.\d+\.\d+)")
 IDF_WORKFLOW_TAG = re.compile(r"espressif/idf:v([0-9]+(?:\.[0-9]+)*)")
@@ -167,6 +178,39 @@ def _doc_versions(text: str) -> dict[str, str]:
         if match:
             found[key] = match.group(1)
     return found
+
+
+def _evidence_rows(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+    rows: dict[str, dict[str, str]] = {}
+    problems: list[str] = []
+    header: list[str] | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or not stripped.endswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and cells[0] == "Port" and "Current manifest version" in cells:
+            header = cells
+            continue
+        if header is None or cells[0].startswith("---"):
+            continue
+        if len(cells) != len(header):
+            continue
+        key = DOC_LABELS.get(cells[0].lower())
+        if not key:
+            continue
+        row = dict(zip(header, cells))
+        if key in rows:
+            problems.append(f"duplicate row for {key}")
+            continue
+        rows[key] = row
+    if header is None:
+        problems.append("version table header missing")
+        return {}, problems
+    for column in EVIDENCE_COLUMNS:
+        if column not in header:
+            problems.append(f"version table column {column!r} is missing")
+    return rows, problems
 
 
 def _validate_manifest_shape(manifest: dict) -> list[str]:
@@ -327,20 +371,50 @@ def validate_versions(root: Path, port: str | None = None) -> list[str]:
                     f"{changelog.relative_to(root).as_posix()}: top heading says {found or 'missing'}, expected {expected}"
                 )
 
-    if port is None:
-        for name in ("docs/index.md", "docs/compatibility.md"):
-            path = root / name
-            if not path.is_file():
-                errors.append(f"{name}: file missing")
-                continue
-            table = _doc_versions(path.read_text(encoding="utf-8"))
-            for key, info in ports.items():
-                expected = info.get("version")
-                found = table.get(key)
-                if found != expected:
-                    errors.append(
-                        f"{name}: version table row for {key} says {found or 'missing'}, expected {expected}"
-                    )
+    for name in ("docs/index.md", "docs/compatibility.md"):
+        path = root / name
+        if not path.is_file():
+            errors.append(f"{name}: file missing")
+            continue
+        table = _doc_versions(path.read_text(encoding="utf-8"))
+        for key in selected:
+            info = ports[key]
+            expected = info.get("version")
+            found = table.get(key)
+            if found != expected:
+                errors.append(
+                    f"{name}: version table row for {key} says {found or 'missing'}, expected {expected}"
+                )
+
+    evidence_path = root / "docs" / "validation-evidence.md"
+    if not evidence_path.is_file():
+        errors.append("docs/validation-evidence.md: file missing")
+        return errors
+    rows, problems = _evidence_rows(evidence_path.read_text(encoding="utf-8"))
+    errors.extend(f"docs/validation-evidence.md: {problem}" for problem in problems)
+    for key in selected:
+        info = ports[key]
+        row = rows.get(key)
+        if row is None:
+            errors.append(f"docs/validation-evidence.md: missing row for {key}")
+            continue
+        expected = info.get("version")
+        raw_current = row.get("Current manifest version", "")
+        current_match = re.fullmatch(r"v?(\d+\.\d+\.\d+)", raw_current)
+        if current_match is None:
+            errors.append(
+                f"docs/validation-evidence.md: malformed current manifest version for {key}: {raw_current!r}"
+            )
+        elif current_match.group(1) != expected:
+            errors.append(
+                f"docs/validation-evidence.md: current manifest version for {key} says "
+                f"{current_match.group(1)}, expected {expected}"
+            )
+        gap = row.get("Gap/status", "").strip()
+        if len(gap) < 8 or not re.search(r"[A-Za-z]", gap):
+            errors.append(
+                f"docs/validation-evidence.md: gap/status for {key} is missing"
+            )
     return errors
 
 
