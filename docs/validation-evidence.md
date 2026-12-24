@@ -37,13 +37,13 @@ was tested.
 
 | Port | Latest physically tested version | Central source commit | Firmware banner | Board/runtime | I²C clock | Card/filesystem | Feature scenarios covered | Current manifest version | Gap/status |
 |---|---|---|---|---|---|---|---|---|---|
-| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.76 | Not yet tested at 0.1.76 (build/upload attempted on ESP32-S3; application run not captured because reset landed in `boot:0x23` download mode) |
+| Arduino | 0.1.67 (file-position, 17 Dec 2026); 0.1.62 (wave, 13 Dec 2026) | not recorded | `v19.12.00` (position); `v18.12.86` (wave) | ESP32 harness | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave file/query suite | 0.1.77 | Not yet tested at 0.1.77 (0.1.76 build/upload attempted on ESP32-S3; application run not captured because reset landed in `boot:0x23` download mode) |
 | CircuitPython | 1.0.32 (22 Dec 2026) | `536eeda` | `v19.12.8` | RP2040-Zero, CircuitPython 11.0.0 | 1 MHz | exFAT 15,270 MiB (31,272,960 sectors); recovery formatted FAT32 | raw-safety 24 PASS / 0 FAIL (10 cycles, guards, CRC, boundaries, block device, recovery, VFS); write-session VFS `stat()` `EIO` host-tested | 1.0.32 | Hardware tested; manual power-cut raw rows remain pending |
 | Qwiic Python | 1.0.34 (22 Dec 2026) | `536eeda` | `v19.12.8` | RP2040-Zero, CircuitPython 11.0.0 | 1 MHz | exFAT 15,270 MiB (31,272,960 sectors); recovery formatted exFAT | functional 25 PASS / 0 FAIL (bench check now accepts exFAT `fat=64`); raw-safety 21 PASS / 0 FAIL; write-session VFS `stat()` `EIO` host-tested | 1.0.34 | Hardware tested; manual power-cut raw rows remain pending |
 | MicroPython | 1.0.24 (22 Dec 2026; manual bench 23 Dec 2026) | `536eeda`; `4c9c21d` (manual bench) | `v19.12.8` | ESP32-D0WD-V3, MicroPython v1.29.0 on 2026-08-24 | 1 MHz | FAT16 1,984,000 sectors (968.8 MiB) | raw/VFS 25 PASS / 1 FAIL (last-sector `CARD_ERR` 4, details in procedure table); diagnostic probe: lower LBAs pass, invalid LBAs `INVALID` 6; manual bench 14 PASS / 0 FAIL (23 Dec 2026: baseline, 9 relay power-cut tests, 4 card-removal tests) | 1.0.24 | Hardware tested; last-LBA failure open; cross-card/cross-host isolation not completed; manual power-cut and card-removal bench passed (23 Dec 2026); no atomic-write claim |
 | ESP-IDF | 0.1.9 (file-position); 0.1.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 400 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave health report | 0.1.19 | Not yet tested at 0.1.19 |
 | Zephyr | 1.0.9 (file-position); 1.0.5 (wave) | not recorded | `v19.12.00` (position); `v18.12.81` (wave) | ESP32 harness; ESP32-S3 (wave) | 100 kHz (wave) | card; FAT16 (wave) | file-position, raw-mode guard; wave quickstart health report | 1.0.17 | Not yet tested at 1.0.17 |
-| ESPHome | 0.1.12 (22 Dec 2026); 0.1.11/0.1.5 earlier | `536eeda` | `v19.12.8` (runtime); `v19.12.00` (position) | ESP32-D0WD-V3 (ESP-IDF 5.4.5) and ESP8266EX ESP-01S, ESPHome 2026.12.1 | 100 kHz (runtime) | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B (runtime); card (position) | Full 32-entity runtime monitor PASS on both nodes (ESP8266 on retry after transient Wi-Fi timeouts): queued write/append/read, 8-append load, busy reject, restart, NACK fault | 0.1.12 | Hardware tested baseline; physical card removal (missing-card) not performed; manual module power cuts pending |
+| ESPHome | 0.1.12 (22 Dec 2026); 0.1.11/0.1.5 earlier | `536eeda` | `v19.12.8` (runtime); `v19.12.00` (position) | ESP32-D0WD-V3 (ESP-IDF 5.4.5) and ESP8266EX ESP-01S, ESPHome 2026.12.1 | 100 kHz (runtime) | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B (runtime); card (position) | Full 32-entity runtime monitor PASS on both nodes (ESP8266 on retry after transient Wi-Fi timeouts): queued write/append/read, 8-append load, busy reject, restart, NACK fault | 0.1.16 | Not yet tested at 0.1.16; latest physical record is 0.1.12 (baseline runtime on ESP32/ESP8266); physical card removal (missing-card) and manual module power cuts pending |
 
 Per-port anchors: [Arduino](#arduino), [CircuitPython](#circuitpython),
 [Qwiic Python](#qwiic-python), [MicroPython](#micropython),
@@ -103,10 +103,7 @@ is a **record template, not evidence**.
 
 Source anchors: [file-position bench](bench.md#file-position-bench--17-december-2026),
 [wave bench](bench.md#wave-bench--the-0160-wave). Latest physical record:
-0.1.67 on firmware `v19.12.00`. Version 0.1.76 was built and uploaded to the
-ESP32-S3 bench, but the application run was not captured because the S3 reset
-entered `boot:0x23` ROM download mode; current manifest 0.1.76 is not counted
-as hardware tested.
+0.1.67 on firmware `v19.12.00`. Version 0.1.76 was built and uploaded to the ESP32-S3 bench, but the application run was not captured because the S3 reset entered `boot:0x23` ROM download mode; version 0.1.76 is not counted as hardware tested, and current manifest 0.1.77 is not yet tested on hardware.
 
 ### CircuitPython
 
@@ -187,6 +184,8 @@ builds and a 6.09 s slow queued format on ESP8266) and 0.1.5 compiled with
 ESPHome 2026.12.1 / ESP-IDF 6.1.1 and run on the harness. Physical card removal
 (missing-card) was not performed on 0.1.12; manual module power cuts remain
 pending.
+
+The current manifest version 0.1.16 is not yet recorded as hardware tested.
 
 ## Release gating policy
 
