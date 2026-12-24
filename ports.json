@@ -11,7 +11,7 @@
       "channel": "Arduino Library Manager",
       "tag_prefix": "ports/Arduino/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "yes",
@@ -29,7 +29,7 @@
       "channel": "Python package",
       "tag_prefix": "ports/CircuitPython/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "yes",
         "raw_block": "yes",
         "bitbang": "yes",
@@ -47,7 +47,7 @@
       "pypi": "qwiic_sd_expansion_py",
       "tag_prefix": "ports/qwiic_Py/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "yes",
         "raw_block": "yes",
         "bitbang": "yes",
@@ -64,7 +64,7 @@
       "channel": "Python package",
       "tag_prefix": "ports/MicroPython/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "yes",
         "raw_block": "yes",
         "bitbang": "yes",
@@ -87,7 +87,7 @@
       },
       "tag_prefix": "ports/ESP-IDF/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "yes",
@@ -104,7 +104,7 @@
       "channel": "Zephyr module",
       "tag_prefix": "ports/Zephyr/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "yes",
@@ -121,7 +121,7 @@
       "channel": "ESPHome external component",
       "tag_prefix": "ports/ESPHome/v",
       "features": {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "no",

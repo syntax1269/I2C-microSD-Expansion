@@ -55,7 +55,7 @@
 
 ### ESPHome
 
-- [ESPHome guide and API](https://i2c-microsd-expansion-esphome.readthedocs.io/): External component `i2c_microsd_expansion`; `external_components: source: github://syntax1269/I2C-microSD-Expansion_ESPHome`; `i2c_microsd_expansion: id: microsd`; YAML entities `sensor`, `text_sensor`, `binary_sensor`, `button`; lambda hub calls `id(microsd).write_file()`, `append_file()`, `read_file()`, `file_size64()`, `set_pin_mode()`, `pwm_write()`; no directory listing, NeoPixel or raw-block calls.
+- [ESPHome guide and API](https://i2c-microsd-expansion-esphome.readthedocs.io/): External component `i2c_microsd_expansion`; `external_components: source: github://syntax1269/I2C-microSD-Expansion_ESPHome`; `i2c_microsd_expansion: id: microsd`; YAML entities `sensor`, `text_sensor`, `binary_sensor`, `button`; lambda hub calls `id(microsd).write_file()`, `append_file()`, `read_file()`, `file_size64()`, `set_pin_mode()`, `pwm_write()`, and queued `submit_write_file()`, `submit_append_file()`, `submit_read_file()`, `submit_format_card()` polled with `operation_state()` / `operation_busy()`; no directory listing, NeoPixel or raw-block calls.
 - [ESPHome source and examples](https://github.com/syntax1269/I2C-microSD-Expansion/tree/main/ports/ESPHome): Component `components/i2c_microsd_expansion/`, lambda API reference and examples `quickstart.yaml`, `expansion-pins`, `data-logger`, `file-manager`, `address-change`; published as the [I2C-microSD-Expansion_ESPHome](https://github.com/syntax1269/I2C-microSD-Expansion_ESPHome) distribution repository.
 
 ## Optional / Repository Internals

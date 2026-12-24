@@ -38,13 +38,22 @@ VALIDATORS = {
     "esphome": "validate-esphome",
 }
 FEATURES = {
-    "async": ("Async submit/poll", "Yes", "No", "Not exposed"),
+    "async_submit_poll": ("Async submit/poll", "Yes", "No", "Not exposed"),
     "vfs": ("VFS facade", "Yes", "No", "Not exposed"),
     "raw_block": ("Raw block access", "Yes", "No", "Not exposed"),
     "bitbang": ("Bit-bang/NeoPixel", "Yes", "No", "Not exposed"),
     "directory_listing": ("Directory listing", "Yes", "No", "Not exposed"),
     "positioning": ("Positioning (SEEK/TELL/OPEN_RDWR/FILE_SIZE64)", "Yes", "No", "Not exposed"),
     "capability_discovery": ("Capability discovery", "Yes", "No", "Not exposed"),
+}
+SUBMIT_POLL_MARKERS = {
+    "arduino": ("pollOp()",),
+    "circuitpython": ("AsyncOp", "poll_op"),
+    "qwiic_py": ("AsyncOp", "poll_op"),
+    "micropython": ("AsyncOp", "poll_op"),
+    "esp_idf": ("pollOp",),
+    "zephyr": ("microsdexp_poll_op",),
+    "esphome": ("submit_write_file()", "operation_state()"),
 }
 ALLOWED_VALUES = {"yes": "Yes", "no": "No", "not_exposed": "Not exposed"}
 DOCUMENTS = (
@@ -132,6 +141,48 @@ def _check_compatibility(root: Path, ports: dict) -> list[str]:
     return errors
 
 
+def _check_submit_poll_docs(root: Path, ports: dict) -> list[str]:
+    path = root / "README.md"
+    if not path.is_file():
+        return ["README.md: file missing"]
+    rows: dict[str, list[str]] = {}
+    header: list[str] | None = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or not stripped.endswith("|"):
+            if header is not None and rows:
+                break
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if header is None:
+            if cells and cells[0] == "Port" and "Non-blocking submit/poll" in cells:
+                header = cells
+            continue
+        if cells[0].startswith("---"):
+            continue
+        if len(cells) == len(header):
+            rows[cells[0]] = cells
+    errors: list[str] = []
+    if header is None:
+        return ["README.md: call-completion table header missing"]
+    column_index = {name: index for index, name in enumerate(header)}
+    poll_index = column_index["Non-blocking submit/poll"]
+    for key, info in ports.items():
+        if info.get("features", {}).get("async_submit_poll") != "yes":
+            continue
+        label = COMPAT_COLUMNS.get(key)
+        row = rows.get(label) if label else None
+        if row is None or poll_index >= len(row):
+            errors.append(f"README.md: non-blocking submit/poll row for {key} is missing")
+            continue
+        for marker in SUBMIT_POLL_MARKERS[key]:
+            if marker not in row[poll_index]:
+                errors.append(
+                    f"README.md: non-blocking submit/poll row for {key} is missing {marker!r}"
+                )
+    return errors
+
+
 def check_inventory(root: Path) -> list[str]:
     try:
         manifest = json.loads((root / "ports.json").read_text(encoding="utf-8"))
@@ -142,6 +193,7 @@ def check_inventory(root: Path) -> list[str]:
         return ["ports.json: no ports object"]
     errors: list[str] = _check_features(ports)
     errors.extend(_check_compatibility(root, ports))
+    errors.extend(_check_submit_poll_docs(root, ports))
     doc_texts = {}
     for name in DOCUMENTS:
         path = root / name

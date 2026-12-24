@@ -60,6 +60,11 @@ the 21–22 December bench section, the
 and the automated coverage table in
 [compatibility](compatibility.md#automated-test-coverage).
 
+In the per-feature matrix, `Async submit/poll` is the public non-blocking API
+(on ESPHome, the single-job queued API polled with `operation_state()` /
+`operation_busy()` with no token object); `ESPHome scheduler` records ESPHome's
+internal per-loop queue and is not exposed by the other ports.
+
 | Port | File operations | Positioning / FILE_SIZE64 | Raw-mode guard | Raw-sector path and recovery | VFS facade | Pins / bit-bang | Async submit/poll | ESPHome scheduler |
 |---|---|---|---|---|---|---|---|---|
 | Arduino | Hardware tested (0.1.67/0.1.62) | Hardware tested (0.1.67) | Hardware tested (0.1.67) | Not exposed | Not exposed | Mock tested / Build/compile checked | Mock tested | Not exposed |

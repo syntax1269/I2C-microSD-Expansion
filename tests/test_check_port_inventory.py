@@ -16,7 +16,7 @@ import check_port_inventory as cpi  # noqa: E402
 
 def default_features() -> dict[str, str]:
     return {
-        "async": "yes",
+        "async_submit_poll": "yes",
         "vfs": "no",
         "raw_block": "not_exposed",
         "bitbang": "yes",
@@ -66,6 +66,18 @@ class InventoryCheck(unittest.TestCase):
                 for other in manifest["ports"].values()
             )
             readme.write_text(f"# {info['directory']}\n\n{links}\n", encoding="utf-8")
+        readme_rows = [
+            "| Port | Direct file calls | Non-blocking submit/poll | Completion / error rule |",
+            "|---|---|---|---|",
+        ]
+        for key in manifest["ports"]:
+            markers = " ".join(cpi.SUBMIT_POLL_MARKERS[key])
+            readme_rows.append(
+                f"| {cpi.COMPAT_COLUMNS[key]} | blocking | {markers} | state |"
+            )
+        (self.root / "README.md").write_text(
+            names + "\n".join(readme_rows) + "\n", encoding="utf-8"
+        )
         workflow = self.root / ".github" / "workflows" / "publish-port.yml"
         workflow.parent.mkdir(parents=True, exist_ok=True)
         jobs = "\n".join(
@@ -132,10 +144,29 @@ class InventoryCheck(unittest.TestCase):
     def test_removed_manifest_feature_fails(self):
         path = self.root / "ports.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        del manifest["ports"]["arduino"]["features"]["async"]
+        del manifest["ports"]["arduino"]["features"]["async_submit_poll"]
         path.write_text(json.dumps(manifest), encoding="utf-8")
         findings = cpi.check_inventory(self.root)
-        self.assertTrue(any("missing feature async" in f for f in findings), findings)
+        self.assertTrue(any("missing feature async_submit_poll" in f for f in findings), findings)
+
+    def test_stale_esphome_readme_row_fails(self):
+        path = self.root / "README.md"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = [
+            "| ESPHome | blocking helpers | No submit/poll API; the hub has no user-driven token loop | state |"
+            if line.startswith("| ESPHome |") else line
+            for line in lines
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("README.md" in f and "esphome" in f for f in findings), findings)
+
+    def test_missing_readme_submit_poll_marker_fails(self):
+        path = self.root / "README.md"
+        text = path.read_text(encoding="utf-8").replace("operation_state()", "poll state")
+        path.write_text(text, encoding="utf-8")
+        findings = cpi.check_inventory(self.root)
+        self.assertTrue(any("README.md" in f and "esphome" in f for f in findings), findings)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,12 @@ authority for firmware-dependent features.
 | Capability discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Hardware-tested | [Arduino](validation-evidence.md#arduino) | [CircuitPython](validation-evidence.md#circuitpython) | [Qwiic Python](validation-evidence.md#qwiic-python) | [MicroPython](validation-evidence.md#micropython) | [ESP-IDF](validation-evidence.md#esp-idf) | [Zephyr](validation-evidence.md#zephyr) | [ESPHome](validation-evidence.md#esphome) |
 
+`Async submit/poll` means the public API lets the application submit an
+operation and poll its completion without blocking; it does not require a token
+object. Six ports expose caller-polled tokens or handles; ESPHome exposes one
+queued job at a time (`submit_*()` with `operation_state()` / `operation_busy()`)
+advanced by `loop()`.
+
 Labels: **Hardware tested** means a dated physical run exists at the stated
 version; **Mock tested** and **Build/compile checked** are automated checks and
 never imply hardware testing; **Procedure pending** means no dated result exists
