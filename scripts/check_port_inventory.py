@@ -175,7 +175,11 @@ def _check_submit_poll_docs(root: Path, ports: dict) -> list[str]:
         if row is None or poll_index >= len(row):
             errors.append(f"README.md: non-blocking submit/poll row for {key} is missing")
             continue
-        for marker in SUBMIT_POLL_MARKERS[key]:
+        markers = SUBMIT_POLL_MARKERS.get(key)
+        if not markers:
+            errors.append(f"README.md: non-blocking submit/poll markers for {key} are missing")
+            continue
+        for marker in markers:
             if marker not in row[poll_index]:
                 errors.append(
                     f"README.md: non-blocking submit/poll row for {key} is missing {marker!r}"

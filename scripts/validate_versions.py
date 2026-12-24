@@ -54,12 +54,6 @@ DOC_LABELS = {
 
 EVIDENCE_COLUMNS = (
     "Latest physically tested version",
-    "Central source commit",
-    "Firmware banner",
-    "Board/runtime",
-    "I²C clock",
-    "Card/filesystem",
-    "Feature scenarios covered",
     "Current manifest version",
     "Gap/status",
 )
@@ -184,26 +178,33 @@ def _evidence_rows(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
     rows: dict[str, dict[str, str]] = {}
     problems: list[str] = []
     header: list[str] | None = None
+    in_table = False
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped.startswith("|") or not stripped.endswith("|"):
+            if in_table:
+                break
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if cells and cells[0] == "Port" and "Current manifest version" in cells:
-            header = cells
+        if header is None:
+            if cells and cells[0] == "Port" and "Current manifest version" in cells:
+                header = cells
+                in_table = True
             continue
-        if header is None or cells[0].startswith("---"):
+        if cells[0].startswith("---"):
             continue
-        if len(cells) != len(header):
+        key = DOC_LABELS.get(cells[0].lower()) if cells else None
+        if key is None:
             continue
-        key = DOC_LABELS.get(cells[0].lower())
-        if not key:
-            continue
-        row = dict(zip(header, cells))
         if key in rows:
             problems.append(f"duplicate row for {key}")
             continue
-        rows[key] = row
+        if len(cells) != len(header):
+            problems.append(
+                f"row for {key} has {len(cells)} cells, expected {len(header)}"
+            )
+            continue
+        rows[key] = dict(zip(header, cells))
     if header is None:
         problems.append("version table header missing")
         return {}, problems

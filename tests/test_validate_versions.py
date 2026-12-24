@@ -412,6 +412,39 @@ class VersionValidation(unittest.TestCase):
         self.assertTrue(any("gap/status" in f and "arduino" in f for f in findings), findings)
         path.write_text(original, encoding="utf-8")
 
+    def test_validation_evidence_wrong_width_and_trailing_table(self):
+        path = self.root / "docs/validation-evidence.md"
+        original = path.read_text(encoding="utf-8")
+        duplicate = original.rstrip("\n") + "\n| Arduino | 0.0.1 | abc |\n"
+        path.write_text(duplicate, encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("duplicate row" in f and "arduino" in f for f in findings), findings
+        )
+
+        arduino_row = next(
+            line for line in original.splitlines() if line.startswith("| Arduino |")
+        )
+        malformed = original.replace(arduino_row, "| Arduino | 0.0.1 | abc |")
+        path.write_text(malformed, encoding="utf-8")
+        findings = vv.validate_versions(self.root)
+        self.assertTrue(
+            any("cells" in f and "arduino" in f for f in findings), findings
+        )
+        self.assertTrue(
+            any("expected 10" in f for f in findings), findings
+        )
+
+        trailing = (
+            original
+            + "\n| Port | Latest physically tested version | Central source commit | Firmware banner | Board/runtime | I²C clock | Card/filesystem | Feature scenarios covered | Current manifest version | Gap/status |\n"
+            + "|---|---|---|---|---|---|---|---|---|---|\n"
+            + "| Arduino | 0.0.1 | abc1234 | v19.12.8 | test board | 1 MHz | FAT16 | file roundtrip | 9.9.9 | Hardware tested |\n"
+        )
+        path.write_text(trailing, encoding="utf-8")
+        self.assertEqual(vv.validate_versions(self.root), [])
+        path.write_text(original, encoding="utf-8")
+
     def test_report_shows_evidence_failure(self):
         path = self.root / "docs/validation-evidence.md"
         original = path.read_text(encoding="utf-8")

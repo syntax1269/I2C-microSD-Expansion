@@ -75,6 +75,15 @@ class InventoryCheck(unittest.TestCase):
             readme_rows.append(
                 f"| {cpi.COMPAT_COLUMNS[key]} | blocking | {markers} | state |"
             )
+        readme_rows.extend([
+            "",
+            "| Library | Reference targets | Test status | Also works on |",
+            "|---|---|---|---|",
+        ])
+        for key in manifest["ports"]:
+            readme_rows.append(
+                f"| {cpi.COMPAT_COLUMNS[key]} | Uno | Example maintained | none |"
+            )
         (self.root / "README.md").write_text(
             names + "\n".join(readme_rows) + "\n", encoding="utf-8"
         )
