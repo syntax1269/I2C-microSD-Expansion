@@ -4,6 +4,20 @@ All notable changes to the ESPHome component are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the port
 uses [semantic versioning](https://semver.org/).
 
+## 0.1.15 - 2026-12-24
+
+### Fixed
+
+- A detached job recovered through the housekeeping re-close now clears
+  `last_error()` to `ERR_NONE`; rediscovery and `reboot()` also clear it when
+  they reset a busy job.
+
+### Documentation
+
+- The protocol reference and port wiki pages state that `CLOSE_FLUSH` with no
+  open file succeeds without effect and advances `opDone`. The host tests now
+  cover a detached append job whose recovery close has no open session.
+
 ## 0.1.14 - 2026-12-23
 
 ### Fixed
