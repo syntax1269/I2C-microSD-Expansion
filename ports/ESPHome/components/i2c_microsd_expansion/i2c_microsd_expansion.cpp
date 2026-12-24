@@ -161,6 +161,29 @@ const char *operation_kind_name(OperationKind kind) {
   }
 }
 
+uint8_t build_discovery_candidates(uint8_t *candidates, bool include_address, uint8_t address) {
+  size_t count = 0;
+  if (include_address) {
+    candidates[count++] = address;
+  }
+  if (count == 0 || candidates[0] != kAddressDefault) {
+    candidates[count++] = kAddressDefault;
+  }
+  for (uint8_t candidate = kAddressMin; candidate <= kAddressMax; candidate++) {
+    bool seen = false;
+    for (size_t i = 0; i < count; i++) {
+      if (candidates[i] == candidate) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen && count < 8) {
+      candidates[count++] = candidate;
+    }
+  }
+  return static_cast<uint8_t>(count);
+}
+
 const char *durability_name(OperationDurability durability) {
   switch (durability) {
     case OperationDurability::KNOWN:
@@ -257,16 +280,14 @@ void I2CMicroSDExpansion::loop() {
     return;
   }
   if (!this->found_) {
-    if (!this->refresh_pending_) {
-      return;
+    if (!this->discovery_active_) {
+      if (!this->refresh_pending_) {
+        return;
+      }
+      this->refresh_pending_ = false;
+      this->start_discovery_scan_();
     }
-    this->refresh_pending_ = false;
-    if (this->discover_()) {
-      this->publish_banner_();
-      this->publish_features_();
-    } else {
-      this->publish_unavailable_();
-    }
+    this->step_discovery_();
     return;
   }
   if (this->clock_sync_pending_) {
@@ -308,59 +329,60 @@ void I2CMicroSDExpansion::dump_config() {
 // Discovery and configuration
 // ---------------------------------------------------------------------------
 
-bool I2CMicroSDExpansion::discover_() {
-  const uint8_t previous_address = this->address_;
-  uint8_t candidates[8];
-  size_t count = 0;
-  if (this->address_fixed_ || this->found_) {
-    candidates[count++] = this->address_;
-  }
-  if (count == 0 || candidates[0] != kAddressDefault) {
-    candidates[count++] = kAddressDefault;
-  }
-  for (uint8_t address = kAddressMin; address <= kAddressMax; address++) {
-    bool seen = false;
-    for (size_t i = 0; i < count; i++) {
-      if (candidates[i] == address) {
-        seen = true;
-        break;
-      }
-    }
-    if (!seen && count < sizeof(candidates)) {
-      candidates[count++] = address;
-    }
-  }
+void I2CMicroSDExpansion::start_discovery_scan_() {
+  this->discovery_previous_address_ = this->address_;
+  this->discovery_count_ = build_discovery_candidates(
+      this->discovery_candidates_, this->address_fixed_ || this->found_, this->address_);
+  this->discovery_step_ = 0;
+  this->discovery_active_ = true;
+}
 
-  for (size_t i = 0; i < count; i++) {
-    if (!this->probe_(candidates[i])) {
-      continue;
-    }
-    ESP_LOGI(TAG, "Found the module at 0x%02X", candidates[i]);
-    this->found_ = true;
-    this->failures_ = 0;
-    this->discovery_warned_ = false;
-    if (this->job_.state == OperationState::DETACHED) {
-      this->reset_job_idle_();
-    }
-    // A module that just restarted has its clock back at the default date.
-    // Force the next poll to set it again from the time source.
-    this->clock_synced_ = false;
-    if (this->read_capabilities_()) {
-      ESP_LOGI(TAG, "Capabilities: path %u B, write block %u B, read block %u B",
-               static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
-               static_cast<unsigned>(this->caps_.max_tx_block));
-    } else {
-      ESP_LOGW(TAG, "No usable capabilities frame; using the baseline protocol limits");
-    }
-    this->publish_banner_();
-    this->publish_features_();
+bool I2CMicroSDExpansion::step_discovery_() {
+  if (!this->discovery_active_ || this->discovery_step_ >= this->discovery_count_) {
+    this->discovery_active_ = false;
+    return false;
+  }
+  const uint8_t candidate = this->discovery_candidates_[this->discovery_step_++];
+  if (this->probe_(candidate)) {
+    this->discovery_active_ = false;
+    this->accept_discovered_module_(candidate);
     return true;
   }
+  this->address_ = this->discovery_previous_address_;
+  if (this->discovery_step_ < this->discovery_count_) {
+    return false;
+  }
+  this->discovery_active_ = false;
+  this->log_no_module_();
+  this->found_ = false;
+  this->publish_unavailable_();
+  return false;
+}
 
-  // A failed probe leaves address_ on the last candidate it tried. Restore the
-  // previous address so the warning and module_address() are not misleading.
-  this->address_ = previous_address;
+void I2CMicroSDExpansion::accept_discovered_module_(uint8_t address) {
+  ESP_LOGI(TAG, "Found the module at 0x%02X", address);
+  this->address_ = address;
+  this->found_ = true;
+  this->failures_ = 0;
+  this->discovery_warned_ = false;
+  if (this->job_.state == OperationState::DETACHED) {
+    this->reset_job_idle_();
+  }
+  // A module that just restarted has its clock back at the default date.
+  // Force the next poll to set it again from the time source.
+  this->clock_synced_ = false;
+  if (this->read_capabilities_()) {
+    ESP_LOGI(TAG, "Capabilities: path %u B, write block %u B, read block %u B",
+             static_cast<unsigned>(this->caps_.max_path), static_cast<unsigned>(this->caps_.max_rx_block),
+             static_cast<unsigned>(this->caps_.max_tx_block));
+  } else {
+    ESP_LOGW(TAG, "No usable capabilities frame; using the baseline protocol limits");
+  }
+  this->publish_banner_();
+  this->publish_features_();
+}
 
+void I2CMicroSDExpansion::log_no_module_() {
   // Say what to check the first time discovery fails, then keep the log quiet
   // until the module answers again: a node without a module must not print the
   // same paragraph on every poll.
@@ -380,6 +402,26 @@ bool I2CMicroSDExpansion::discover_() {
   } else {
     ESP_LOGD(TAG, "Still no module in 0x%02X-0x%02X", kAddressMin, kAddressMax);
   }
+}
+
+bool I2CMicroSDExpansion::discover_() {
+  const uint8_t previous_address = this->address_;
+  uint8_t candidates[8];
+  const uint8_t count = build_discovery_candidates(candidates, this->address_fixed_ || this->found_, this->address_);
+  for (size_t i = 0; i < count; i++) {
+    if (!this->probe_(candidates[i])) {
+      continue;
+    }
+    this->discovery_active_ = false;
+    this->accept_discovered_module_(candidates[i]);
+    return true;
+  }
+
+  // A failed probe leaves address_ on the last candidate it tried. Restore the
+  // previous address so the warning and module_address() are not misleading.
+  this->address_ = previous_address;
+  this->discovery_active_ = false;
+  this->log_no_module_();
   this->found_ = false;
   return false;
 }
@@ -1472,6 +1514,8 @@ bool I2CMicroSDExpansion::reboot() {
   this->found_ = false;
   this->failures_ = 0;
   this->clock_synced_ = false;
+  this->discovery_active_ = false;
+  this->discovery_step_ = 0;
   this->publish_unavailable_();
   return true;
 }
@@ -2526,6 +2570,8 @@ void I2CMicroSDExpansion::mark_unavailable_() {
   this->refresh_pending_ = false;
   this->clock_sync_pending_ = false;
   this->housekeeping_step_ = 0;
+  this->discovery_active_ = false;
+  this->discovery_step_ = 0;
   this->publish_unavailable_();
 }
 

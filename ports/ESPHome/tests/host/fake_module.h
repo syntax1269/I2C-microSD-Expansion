@@ -505,6 +505,7 @@ struct ScriptedDevice {
 struct ScriptedBus : i2c::I2CBus {
   ScriptedDevice devices[6];
   int call_count = 0;
+  int attempt_count = 0;
 
   ScriptedBus() {
     for (auto &d : devices) {
@@ -523,6 +524,7 @@ struct ScriptedBus : i2c::I2CBus {
   ScriptedDevice &active(uint8_t address) { return device(address); }
 
   i2c::ErrorCode write(uint8_t address, const uint8_t *data, size_t len) override {
+    attempt_count++;
     if (!active(address).present) {
       return i2c::ERROR_TIMEOUT;
     }
@@ -544,6 +546,7 @@ struct ScriptedBus : i2c::I2CBus {
 
   i2c::ErrorCode write_readv(uint8_t address, const uint8_t *prefix, size_t prefix_len,
                              uint8_t *data, size_t len) override {
+    attempt_count++;
     if (!active(address).present) {
       return i2c::ERROR_TIMEOUT;
     }

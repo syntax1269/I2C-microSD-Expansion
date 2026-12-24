@@ -146,8 +146,10 @@ not a remote abort, and the protocol has no remote cancel command.
 Three consecutive failed housekeeping `STATUS` polls mark the module
 unavailable and publish `NaN` to every numeric sensor, `"unknown"` to every
 text sensor and `false` to `card_present`. Later polls keep discovering the
-module; when it answers again, the banner and features are republished at
-discovery and the card sensors refresh on the next housekeeping cycle. The
+module, probing one candidate address per `loop()` call so a missing module
+does not block the loop; when it answers again, the banner and features are
+republished at discovery and the card sensors refresh on the next housekeeping
+cycle. The
 regular blocking helpers are labelled **BLOCKING — avoid
 in frequent lambdas/loop**; the queued API is the loop-safe path.
 

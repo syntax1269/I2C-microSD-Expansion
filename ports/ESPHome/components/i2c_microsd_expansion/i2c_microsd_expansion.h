@@ -344,6 +344,10 @@ class I2CMicroSDExpansion : public PollingComponent {
 
  protected:
   bool discover_();
+  bool step_discovery_();
+  void start_discovery_scan_();
+  void accept_discovered_module_(uint8_t address);
+  void log_no_module_();
   bool probe_(uint8_t address);
   bool probe_settled_(uint8_t address);
   bool read_capabilities_();
@@ -405,6 +409,11 @@ class I2CMicroSDExpansion : public PollingComponent {
   bool cursor_valid_{false};
   uint64_t cursor_{0};
   uint32_t cursor_ms_{0};
+  uint8_t discovery_candidates_[8]{};
+  uint8_t discovery_step_{0};
+  uint8_t discovery_count_{0};
+  uint8_t discovery_previous_address_{0x6E};
+  bool discovery_active_{false};
   /// True once the actionable discovery warning has been logged, so a missing
   /// module does not repeat the same paragraph on every poll.
   bool discovery_warned_{false};

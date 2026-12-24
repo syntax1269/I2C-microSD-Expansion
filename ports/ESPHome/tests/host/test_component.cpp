@@ -2047,6 +2047,50 @@ void test_physical_module_loss_publishes_unavailable() {
   assert(volume.state != "unknown");
 }
 
+void test_absent_discovery_probes_one_candidate_per_loop() {
+  g_ms = 1000;
+  test::ScriptedBus bus;
+  I2CMicroSDExpansion sd;
+  sd.set_i2c_bus(&bus);
+  sd.setup();
+  assert(sd.module_present());
+
+  // Lose the module and run the three failed polls that mark it unavailable.
+  bus.active(0x6E).present = false;
+  for (int i = 0; i < 3; ++i) {
+    sd.update();
+    sd.loop();
+  }
+  assert(!sd.module_present());
+
+  // One update starts one scan. Each loop call probes one candidate address
+  // and returns, so a missing module cannot block loop() for the whole scan.
+  sd.update();
+  for (int i = 0; i < 6; ++i) {
+    int before = bus.attempt_count;
+    sd.loop();
+    assert(bus.attempt_count - before == 1);
+    assert(!sd.module_present());
+  }
+  // The scan is complete; later loop calls without a new update stay idle.
+  int before = bus.attempt_count;
+  sd.loop();
+  assert(bus.attempt_count == before);
+
+  // A module at another address is found across loop calls, one probe each.
+  bus.active(0x6F).present = true;
+  sd.update();
+  for (int i = 0; i < 5; ++i) {
+    before = bus.attempt_count;
+    sd.loop();
+    assert(bus.attempt_count - before == 1);
+    assert(!sd.module_present());
+  }
+  sd.loop();
+  assert(sd.module_present());
+  assert(sd.module_address() == 0x6F);
+}
+
 struct ScriptedScenarioCase {
   const char *id;
   void (*fn)();
@@ -2164,7 +2208,8 @@ int main() {
   test_detached_recovery_deadline_retries();
   test_detached_append_job_recovers_without_session();
   test_physical_module_loss_publishes_unavailable();
+  test_absent_discovery_probes_one_candidate_per_loop();
   run_scripted_scenarios();
-  std::puts("ESPHome host tests: 52 passed");
+  std::puts("ESPHome host tests: 53 passed");
   return 0;
 }
