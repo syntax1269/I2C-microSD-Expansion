@@ -2,6 +2,26 @@
 
 All notable changes to the MicroPython port are documented here.
 
+## [1.0.25] - 2026-12-24
+
+### Fixed
+
+- A bus `OSError` during `RAW_READ_SECTOR` (`0x50`), `RAW_WRITE_SECTOR`
+  (`0x51`) or `BLOCK_MODE` (`0x53`) now leaves `last_error == NO_MODULE`
+  instead of overwriting it with `INVALID`.
+
+### Added
+
+- `committed_bytes_checked()` returns `(ok, count)` from one `STATUS` read so
+  a failed or short read is distinguishable from a real zero count;
+  `committed_bytes()` and `committed_bytes_checked()` set `NO_MODULE` on a
+  failed read and `OK` on success.
+
+### Tests
+
+- The raw-sector last-LBA bytes, local refusals and command transport error
+  classification are pinned in the fake-module suite.
+
 ## [1.0.24] - 2026-12-22
 
 ### Fixed
