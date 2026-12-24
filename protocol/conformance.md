@@ -164,5 +164,8 @@ the result in [validation/HARDWARE-TEST-LOG.md](https://github.com/syntax1269/I2
 - Power-cut matrix in `ports/Arduino/examples/AbruptRecovery/README.md`,
   including cuts during directory and FAT metadata updates.
 
-The power-cut item cannot be automated over I2C: the host cannot remove the
-module's power. Record the result of each cut in the test log.
+The power-cut item cannot be automated over I2C alone: the host cannot remove
+the module's power over the bus. A bench relay can switch module VIN; the
+23 December 2026 MicroPython manual bench used a relay on the ESP32 bench board
+for its power-cut tests. Record the result of each cut in the test log or the
+dated validation record.

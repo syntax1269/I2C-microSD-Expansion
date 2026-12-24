@@ -36,11 +36,16 @@ is a **record template, not evidence**.
 
 The raw block access row above records the feature surface. The raw-mode guard
 (refusal of file commands while raw mode is active) is **Hardware tested** on
-CircuitPython 1.0.31, Qwiic Python 1.0.33 and MicroPython 1.0.23. The raw-sector
-data path and recovery are **Hardware tested, partial** at those versions:
-guards, sector read/write verification, invalid LBAs, block-device I/O and
-format recovery passed; manual power-cut rows remain pending and the MicroPython
-1 GB card run failed the last-sector read/verify. See the
+CircuitPython 1.0.31, Qwiic Python 1.0.33 and MicroPython 1.0.23; the
+MicroPython 1.0.24 raw-mode runs on 22–23 December 2026 also passed. The
+raw-sector data path and recovery are **Hardware tested, partial** at those
+versions: guards, sector read/write verification, invalid LBAs, block-device
+I/O and format recovery passed. On 23 December 2026, a MicroPython 1.0.24
+manual bench also passed the raw power-cut mode-switch and block-write rows,
+plus file-mode power-cut and card-removal tests (14 PASS / 0 FAIL; see the
+[bench summary](bench.md#manual-power-cut-and-card-removal-bench--23-december-2026)).
+CircuitPython and Qwiic Python manual power-cut rows remain pending, and the
+MicroPython 1 GB card run still fails the last-sector read/verify. See the
 [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
 for the dated rows. The [VFS facade contract](vfs-facade.md) documents the shared support table and
 exception mapping for CircuitPython, Qwiic Python and MicroPython. ESPHome

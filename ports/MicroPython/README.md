@@ -475,6 +475,10 @@ imports it in a subprocess with a minimal `machine` stub and checks the
 version and public entry points. The shared scenario names are mapped by
 `tests/conformance/run.py`; see `protocol/conformance.md`.
 
+Physical power-cut and SD-card removal results for 1.0.24 are indexed in the
+[umbrella validation evidence](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/validation-evidence.md#micropython)
+and the [bench summary](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/docs/bench.md#manual-power-cut-and-card-removal-bench--23-december-2026).
+
 ---
 
 ## Troubleshooting

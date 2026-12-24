@@ -60,7 +60,9 @@ validation-evidence
 Validation evidence is indexed in [docs/validation-evidence.md](validation-evidence.md).
 [The hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
 is a **record template, not evidence**. The [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md)
-is **procedure pending — no results yet**.
+records the executed rows and the rows that remain pending: MicroPython 1.0.24
+passed both manual power-cut rows on 23 December 2026, while those rows remain
+pending for CircuitPython and Qwiic Python.
 
 ```{toctree}
 :caption: Protocol

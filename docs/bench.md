@@ -195,9 +195,11 @@ the public repository.
 Raw-mode safety procedure results are in the
 [raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md): executed
 rows pass except `raw-boundary`, which is partial because of the MicroPython
-1 GB last-sector failure above; `raw-power-mode-switch` and
-`raw-power-block-write` remain `<pending>` because a manual power cut was not
-performed. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
+1 GB last-sector failure above. At the time of that rerun,
+`raw-power-mode-switch` and `raw-power-block-write` were `<pending>` because
+no manual power cut had been performed; both rows were recorded for MicroPython
+on 23 December 2026 (below), and remain pending for CircuitPython and Qwiic
+Python. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
 `FILE_SIZE64` boundary, ESP-IDF 0.1.19 and Zephyr 1.0.17 remain untested.
 
 The ESPHome 0.1.11 runtime monitor ran on 21 December 2026 with ESPHome
@@ -242,9 +244,56 @@ December record above remains as history.
 | MicroPython | 1.0.24 | ESP32-D0WD-V3, MicroPython v1.29.0, SCL=GPIO22/SDA=GPIO21 | FAT16, 1,984,000 sectors | Raw/VFS 25 PASS / 1 FAIL: the last sector 1,983,999 read/verify failed with `CARD_ERR` 4. A diagnostic probe read 512 B correctly from every lower tested LBA (1,983,998 down to 1,983,872), got `CARD_ERR` 4 on the last sector read, saw write return True and readback fail `CARD_ERR` 4, and got `INVALID` 6 on LBAs 1,984,000 and `0xFFFFFFFF`. Cross-card and cross-host isolation controls were not completed; the last-LBA cause remains open |
 | ESPHome | 0.1.12 | ESP32-D0WD-V3 (ESP-IDF 5.4.5, ESPHome 2026.12.1, 100 kHz) and ESP8266EX ESP-01S (ESPHome 2026.12.1, 100 kHz) | ESP32: FAT16 1,015,808,000 B; ESP8266: FAT16 1,967,128,576 B | Full 32-entity runtime monitor PASS on both nodes (queued write/append/read, busy reject, 8-append load, module restart unavailable/restored, raw-reboot NACK error, network and reset-reason checks). The ESP8266 node passed on retry after transient Wi-Fi ping/API timeouts in two earlier attempts. Physical card removal and manual module power cuts were not performed |
 
-Manual power-cut raw rows remain `<pending>`, and physical card removal and
-ESPHome module power cuts were not performed. No atomic-write guarantee is
-claimed.
+At the time of the 22 December rerun, manual power-cut raw rows were
+`<pending>`, and physical card removal and ESPHome module power cuts had not
+been performed. The 23 December manual bench below later covered MicroPython
+power cuts and card removal. No atomic-write guarantee is claimed.
+
+## Manual power-cut and card-removal bench — 23 December 2026
+
+MicroPython 1.0.24 ran a guided manual bench on 23 December 2026: 14 PASS /
+0 FAIL. The fields from the
+[hardware test record template](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/HARDWARE-TEST-LOG.md)
+are recorded below; fields the run did not record are marked not recorded.
+
+| Field | Value |
+|---|---|
+| Run identity | 2026-12-23; operator not recorded; MicroPython 1.0.24; public commit `4c9c21d`; module firmware `v19.12.8`; protocol revision 2; suite: manual power-cut and card-removal bench (14 tests) |
+| Host environment | ESP32-D0WD-V3, MicroPython v1.29.0 on 2026-08-24, SCL=GPIO22/SDA=GPIO21; port MicroPython 1.0.24; host PC operating system not recorded |
+| Storage media | FAT16 card, 1,984,000 sectors (968.8 MiB); manufacturer, model, CID and prior formatting not recorded; disposable card; the interrupted `power-format` test issues `format(0)` |
+| Electrical and bus | I²C 1 MHz; 3.3 V bench supply switched at module VIN by a relay controlled by ESP32 GPIO17 (voltage not metered); wiring length, pull-ups, ambient temperature and cable not recorded; expansion pins unused |
+| Test result | Duration 413 s (21:12:15–21:19:08); 14 tests, 14 PASS / 0 FAIL; transfers: 1024-byte chunks in a 1024 KB baseline write and read, 512-byte raw sectors, smaller file and directory metadata operations; pattern checks passed on the baseline (no mismatch) and on the raw sector 1001 write/readback; timeout, retry and lower-level error counts not recorded |
+| Conditions and recovery | Interruptions: nine relay power cuts (module VIN off for 10 s) and four manual card removals; recovery: for every interrupted test the module restarted, the card remounted and a file write, readback and remove round trip passed without formatting the card (the runner labels this `consistent`); no filesystem checker was run; no atomic-write guarantee is claimed |
+| Provenance | Raw logs and JSON kept outside the public repository; procedure: guided bench with a 1024 KB baseline, the nine power-cut points and four card-removal points listed below; result scope: this revision, board, card and run only |
+
+For the nine power-cut tests, a relay controlled by GPIO17 on the ESP32 bench
+board broke the module VIN supply for 10 s and restored it. After restore, the
+bench waited for the module to answer and the card to mount, then ran its
+checks. For the four card tests, the operator removed and reinserted the card
+when prompted.
+
+| Test | Interruption | Observed result after restore or reinsertion |
+|---|---|---|
+| `baseline` | none | Bus scan found 2 devices; card mounted (FAT16, 1,984,000 sectors); 1024 KB write and read with no mismatch; write 35,531 ms (28 KB/s), read 37,133 ms (27 KB/s) |
+| `power-idle` | Power cut while idle | Module returned in file mode, card mounted, file round trip passed |
+| `power-file-write` | Power cut during a 1024 KB file write | Cut after 4 chunks (4 KB) were accepted; recovery file round trip passed without formatting; a 1024-byte file was readable; the new-pattern prefix check was false |
+| `power-mkdir` | Power cut during directory creation | 1 `mkdir` returned before the cut; 2 valid run-prefix directories present; no invalid entries; root listable; recovery file round trip passed without formatting |
+| `power-many-files` | Power cut while creating files in one new directory | 2 file writes returned before the cut and both files were present; no partial or invalid content; recovery file round trip passed without formatting |
+| `power-remove` | Power cut during `remove`/`rmdir` | 3 files removed before the cut; 33 entries remained; no invalid entries; recovery file round trip passed without formatting |
+| `power-config-stage` | Power cut during a staged config update | No full stage completed; live config held valid new content; temporary file remained; recovery file round trip passed without formatting |
+| `power-format` | Power cut during `format(0)` | Format did not complete before the cut; card remounted; recovery file round trip passed without formatting |
+| `power-raw-mode-switch` | Power cut after `BLOCK_MODE` (`0x53`) target 1 was sent | Capability byte 21 reported raw mode (`1`) after restart; switching back to file mode succeeded on the first attempt (`mode=0`) |
+| `power-raw-block-write` | Power cut during raw 512-byte sector writes | 2 sector writes returned before the cut; capability byte 21 still reported raw mode (`1`) after restart; a raw read of sector 1000 answered; file mode restored on the first attempt; recovery file round trip passed without formatting; final raw→file round trip passed |
+| `card-idle` | Card removed and reinserted while idle | Card mounted (FAT16); recovery file round trip passed without formatting |
+| `card-file-write` | Card removed during a 1024 KB file write | Cut after 63 chunks (63 KB) were accepted; after reinsertion the card mounted; the file prefix read returned 0 bytes; recovery file round trip passed without formatting |
+| `card-metadata` | Card removed during file and directory creation | 12 files and 12 directory entries present after reinsertion; 1 entry counted partial; no invalid entries; recovery file round trip passed without formatting |
+| `card-raw-mode` | Card removed while in raw block mode | Card returned in raw mode; a 512-byte raw sector write and readback matched; file mode restored; recovery file round trip passed without formatting |
+
+The raw power-cut rows are also recorded in the
+[raw block mode safety procedure](https://github.com/syntax1269/I2C-microSD-Expansion/blob/main/validation/RAW-MODE-SAFETY.md);
+its CircuitPython and Qwiic Python raw power-cut rows remain pending. No
+filesystem checker was run: `consistent` in the runner output is the recovery
+file round trip described above, not a full filesystem integrity check.
 
 ## Evidence index
 
