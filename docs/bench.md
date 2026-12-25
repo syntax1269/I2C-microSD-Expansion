@@ -200,7 +200,10 @@ rows pass except `raw-boundary`, which is partial because of the MicroPython
 no manual power cut had been performed; both rows were recorded for MicroPython
 on 23 December 2026 (below), and remain pending for CircuitPython and Qwiic
 Python. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
-`FILE_SIZE64` boundary, ESP-IDF 0.1.19 and Zephyr 1.0.17 remain untested.
+`FILE_SIZE64` boundary, ESP-IDF 0.1.19 and Zephyr 1.0.17 remain untested at
+the time of that rerun. The 24 December exFAT bench below later covered the
+4 GiB `FILE_SIZE64` boundary on CircuitPython 1.0.32, Qwiic Python 1.0.34,
+ESP-IDF 0.1.19 and MicroPython 1.0.25; Zephyr 1.0.17 remains untested.
 
 The ESPHome 0.1.11 runtime monitor ran on 21 December 2026 with ESPHome
 2026.12.1 at 100 kHz on two nodes against module firmware `v19.12.8`: an
@@ -294,6 +297,53 @@ The raw power-cut rows are also recorded in the
 its CircuitPython and Qwiic Python raw power-cut rows remain pending. No
 filesystem checker was run: `consistent` in the runner output is the recovery
 file round trip described above, not a full filesystem integrity check.
+
+## exFAT file-size and 4 GiB boundary bench — 24 December 2026
+
+The four ports with 64-bit file positioning ran exFAT tests on disposable
+cards with module firmware `v19.12.8`, at 1 MHz; supply voltage was not
+metered. The RP2040-Zero bench (CircuitPython 11.0.0) used an
+exFAT card of 61,067,264 sectors (31,266,439,168 B, 29.12 GiB); the
+ESP32-D0WD-V3 bench used an exFAT card of 249,737,216 sectors
+(127,865,454,592 B, 119.08 GiB). Each port ran one test over four zero-filled
+files of exact size 4,294,967,294 B (`0xFFFFFFFE`), 4,294,967,295 B
+(`0xFFFFFFFF`), 4,294,967,296 B (`0x100000000`) and 4,294,967,297 B
+(`0x100000001`), each with a 64-byte tail marker at `size - 64` (seed `0x51`,
+CRC `E280FD44`). Central source commits: `536eeda` for CircuitPython 1.0.32
+and Qwiic Python 1.0.34, `f15c740` for ESP-IDF 0.1.19 and `5f58f46` for
+MicroPython 1.0.25.
+
+| Port | Version | Board / runtime | Card | Result |
+|---|---|---|---|---|
+| CircuitPython | 1.0.32 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 61,067,264 sectors (29.12 GiB) | 95 PASS / 0 FAIL |
+| Qwiic Python | 1.0.34 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 61,067,264 sectors (29.12 GiB) | 95 PASS / 0 FAIL |
+| ESP-IDF | 0.1.19 | ESP32-D0WD-V3, ESP-IDF 5.4.5 | exFAT, 249,737,216 sectors (119.08 GiB) | 97 PASS / 0 FAIL (`tested=4`) |
+| MicroPython | 1.0.25 | ESP32-D0WD-V3, MicroPython v1.29.0 | exFAT, 249,737,216 sectors (119.08 GiB) | 95 PASS / 0 FAIL |
+
+Checks per file on all four ports:
+
+- `FILE_SIZE64` returned the exact value for all four sizes. The legacy 32-bit
+  `SIZE32` query truncated the upper pair to `0` and `1`.
+- The read handle seeked to `size - 64`, reported the matching `TELL`, and read
+  the 64-byte tail marker with CRC `E280FD44`. On the `0x100000001` file the
+  marker at `0xFFFFFFC1` spans the 4 GiB boundary.
+- Read handle at and past EOF: `seek(size)` allowed and `read(1)` returned
+  0 bytes; `seek(size + 1)` allowed and `read(1)` returned 0 bytes. At
+  `0x100000000` a read returned 0 bytes on the `0x100000000` file and 1 byte
+  `0x0a` on the `0x100000001` file.
+- Read/write handle: `seek(size)` allowed; `seek(size + 1)` refused with
+  `INVALID` (6); `seek(0x100000000)` refused with `INVALID` (6) below 4 GiB and
+  allowed on the upper pair. A 16-byte marker written at `0x100000000` was
+  followed by `sync()` and `close()`; `TELL` after `sync()` returned
+  `0x100000010`, `FILE_SIZE64` returned `0x100000010` (4,294,967,312 B), the
+  read-back matched the marker, and a read at `0x100000010` returned 0 bytes.
+- For the two files below 4 GiB, an in-place 16-byte marker write at
+  `size - 64` left the size unchanged; the original 64-byte tail marker was
+  restored and verified with CRC `E280FD44`.
+
+The write at `0x100000000` extended both upper files to 4,294,967,312 B on the
+tested card. The card was restored to the exact boundary sizes before the next
+run. No raw-mode block command ran in these tests.
 
 ## Evidence index
 
