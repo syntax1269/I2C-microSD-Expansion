@@ -202,8 +202,10 @@ on 23 December 2026 (below), and remain pending for CircuitPython and Qwiic
 Python. FAT16, FAT32 and exFAT have dated physical coverage; the 4 GiB
 `FILE_SIZE64` boundary, ESP-IDF 0.1.19 and Zephyr 1.0.17 remain untested at
 the time of that rerun. The 24 December exFAT bench below later covered the
-4 GiB `FILE_SIZE64` boundary on CircuitPython 1.0.32, Qwiic Python 1.0.34,
-ESP-IDF 0.1.19 and MicroPython 1.0.25; Zephyr 1.0.17 remains untested.
+6.05 GB exFAT file-size test on CircuitPython 1.0.32, Qwiic Python 1.0.34 and
+ESP-IDF 0.1.19, and the 4 GiB `FILE_SIZE64` boundary on CircuitPython 1.0.32,
+Qwiic Python 1.0.34, ESP-IDF 0.1.19 and MicroPython 1.0.25; Zephyr 1.0.17
+remains untested.
 
 The ESPHome 0.1.11 runtime monitor ran on 21 December 2026 with ESPHome
 2026.12.1 at 100 kHz on two nodes against module firmware `v19.12.8`: an
@@ -300,18 +302,58 @@ file round trip described above, not a full filesystem integrity check.
 
 ## exFAT file-size and 4 GiB boundary bench — 24 December 2026
 
-The four ports with 64-bit file positioning ran exFAT tests on disposable
-cards with module firmware `v19.12.8`, at 1 MHz; supply voltage was not
-metered. The RP2040-Zero bench (CircuitPython 11.0.0) used an
+Four ports with 64-bit file positioning ran exFAT tests on disposable cards
+with module firmware `v19.12.8`, at 1 MHz; supply voltage was not metered.
+Central source commits: `536eeda` for CircuitPython 1.0.32 and Qwiic Python
+1.0.34, `f15c740` for ESP-IDF 0.1.19 and `5f58f46` for MicroPython 1.0.25.
+
+### 6.05 GB file-size test
+
+CircuitPython 1.0.32, Qwiic Python 1.0.34 and ESP-IDF 0.1.19 first ran a
+file-size and 64-bit positioning test on an existing exFAT file of
+6,052,931,584 B (`0x168C86800`, 6.05 GB). The RP2040-Zero bench used a
+15,270 MiB exFAT card (31,272,960 sectors); the ESP32-D0WD-V3 bench used a
+7.28 GiB exFAT card (15,265,792 sectors, 7,816,085,504 B).
+
+| Port | Version | Board / runtime | Card | Result |
+|---|---|---|---|---|
+| CircuitPython | 1.0.32 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors (15,270 MiB) | 27 PASS / 0 FAIL |
+| Qwiic Python | 1.0.34 | RP2040-Zero, CircuitPython 11.0.0 | exFAT, 31,272,960 sectors (15,270 MiB) | 27 PASS / 0 FAIL |
+| ESP-IDF | 0.1.19 | ESP32-D0WD-V3, ESP-IDF 5.4.5 | exFAT, 15,265,792 sectors (7,816,085,504 B) | 28 PASS / 0 FAIL |
+
+Checks on all three ports:
+
+- `FILE_SIZE64` returned 6,052,931,584 B (`0x168C86800`); the legacy 32-bit
+  size query returned 1,757,964,288 (`0x68C86800`), truncated as expected.
+- On a read handle, seeks to `0x100000000` and `size - 64` returned the
+  expected `TELL` and read 64 bytes; `seek(size)` and `seek(size + 1)` were
+  allowed and `read(1)` returned 0 bytes.
+- On a read/write handle, `seek(size)` and `seek(0x100000000)` were allowed
+  and `seek(size + 1)` was refused with `INVALID` (6). 16-byte markers were
+  written at `0x100000000` and `size - 64`, then `sync()` and `close()`
+  succeeded. The file size stayed 6,052,931,584 B; after reopen both markers
+  were read back (the rest of the 64-byte tail region unchanged), and EOF
+  still returned 0 bytes.
+- After `sync()` the `TELL` was `size - 48` on all three ports. Immediately
+  after the 16-byte write at `0x100000000`, `TELL` returned `0x100000010` on
+  CircuitPython and the pre-write offset `0x100000000` on Qwiic Python and
+  ESP-IDF; the marker read-back passed on all three. The ESP-IDF run has one
+  extra check that the module is in file storage mode.
+
+An earlier Qwiic Python attempt reported 2 failures because the bench test
+used 15-byte marker strings for 16-byte writes and reads; the markers were
+fixed to 16 bytes and the clean rerun is the logged result above.
+
+### 4 GiB boundary test on larger cards
+
+For the boundary test, the RP2040-Zero bench (CircuitPython 11.0.0) used an
 exFAT card of 61,067,264 sectors (31,266,439,168 B, 29.12 GiB); the
 ESP32-D0WD-V3 bench used an exFAT card of 249,737,216 sectors
 (127,865,454,592 B, 119.08 GiB). Each port ran one test over four zero-filled
 files of exact size 4,294,967,294 B (`0xFFFFFFFE`), 4,294,967,295 B
 (`0xFFFFFFFF`), 4,294,967,296 B (`0x100000000`) and 4,294,967,297 B
 (`0x100000001`), each with a 64-byte tail marker at `size - 64` (seed `0x51`,
-CRC `E280FD44`). Central source commits: `536eeda` for CircuitPython 1.0.32
-and Qwiic Python 1.0.34, `f15c740` for ESP-IDF 0.1.19 and `5f58f46` for
-MicroPython 1.0.25.
+CRC `E280FD44`).
 
 | Port | Version | Board / runtime | Card | Result |
 |---|---|---|---|---|
