@@ -76,7 +76,8 @@ remains the deprecated 32-bit query; `file_size64()` reads the full 64-bit size.
 ## Queued non-blocking operations
 
 These calls copy their arguments into fixed buffers and return at once. The
-component performs at most one I²C transaction per `loop()` call; `update()`
+component performs at most one I²C transaction per `loop()` call (the call that
+finds the module chains its probe, banner and capabilities reads); `update()`
 only requests a refresh and never calls storage. One operation runs at a time:
 a second submit while `operation_busy()` is true returns `false` with
 `last_error() == ERR_INVALID` (5) and leaves the running job unchanged.

@@ -29,8 +29,9 @@ log shows the error code from `last_error()`.
    fixed 1024-byte buffer, so the data does not need to stay alive.
 2. The interval polls `operation_state()` and publishes `running`, `done`,
    `error` or `idle`. It does not call any blocking storage helper.
-3. The component performs at most one I²C transaction per `loop()` call; the
-   slow card write and commit wait no longer hold the main loop.
+3. The component performs at most one I²C transaction per `loop()` call (the
+   call that finds the module chains its probe, banner and capabilities reads);
+   the slow card write and commit wait no longer hold the main loop.
 
 **Limits worth knowing**
 

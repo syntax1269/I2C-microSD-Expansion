@@ -44,7 +44,8 @@ These examples deliberately share a shape, so you can move between them:
   up to 15 s (operation), 30 s (commit) or 300 s (format) during a fault. Use
   `submit_write_file()`, `submit_append_file()`, `submit_read_file()` or
   `submit_format_card()` and poll `operation_state()`; `loop()` performs at
-  most one I²C transaction per call. The data-logger example keeps the short
+  most one I²C transaction per call (the call that finds the module chains its
+  probe, banner and capabilities reads). The data-logger example keeps the short
   blocking append for simplicity and checks `module_present()` first.
 * **Every call is checked.** The file calls return a `bool`; the examples log the
   reason from `last_error()` instead of ignoring it.
