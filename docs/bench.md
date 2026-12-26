@@ -136,7 +136,11 @@ example: write a 16-byte file, reopen it read/write, seek to offset 8, write
 4 bytes, close, ask TELL for the cursor, read at offsets 8 and 12, check the
 size and confirm the whole file (`01234567LATECDEF`). The example prints the
 cursor after close because TELL returns the worker's cursor snapshot, which
-moves when the write commits (12), not before close (8).
+moves when the write commits (12), not before close (8). The
+[protocol reference](Protocol-Reference.md) pins when the snapshot is fresh
+(after `SEEK`, a returned `sync()` or a completed `CLOSE_FLUSH`); the
+24 December bench below records a `TELL` immediately after a write that
+returned the pre-write cursor on two ports.
 
 | Library | Version | File-position example | Raw-mode guard |
 |---|---|---|---|
@@ -339,6 +343,11 @@ Checks on all three ports:
   CircuitPython and the pre-write offset `0x100000000` on Qwiic Python and
   ESP-IDF; the marker read-back passed on all three. The ESP-IDF run has one
   extra check that the module is in file storage mode.
+
+The [protocol reference](Protocol-Reference.md) pins the snapshot freshness
+contract behind both observations: it is fresh after `SEEK`, a returned
+`sync()` or a completed `CLOSE_FLUSH`, and a `TELL` immediately after a write
+call returns is not guaranteed to reflect that write.
 
 An earlier Qwiic Python attempt reported 2 failures because the bench test
 used 15-byte marker strings for 16-byte writes and reads; the markers were

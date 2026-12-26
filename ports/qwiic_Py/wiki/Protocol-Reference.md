@@ -287,7 +287,15 @@ reserved zero, so other origins can be added without a layout change.
 cursor, or the last cursor when no file is open. The cursor advances by bytes
 written and by bytes prefetched into the TX buffers for reads, so it can be
 ahead of the bytes the host has already drained. The module serves TELL from a
-worker-published RAM snapshot; no card access is needed.
+worker-published RAM snapshot; no card access is needed. The snapshot is fresh
+after an operation that sets or moves the cursor completes (`OPEN_WRITE`,
+`OPEN_READ`, `OPEN_RDWR`, `SEEK`, `FORMAT`, `WRITE_FILE`, `APPEND_FILE`),
+after a host `sync()` returns or `CLOSE_FLUSH` completes, and after reads as
+described above. A streaming `WRITE` queues its bytes for the worker, which
+advances and publishes the cursor as it writes them; `TELL` immediately after
+a write call returns is not guaranteed to reflect that write and can still
+report the pre-write cursor. Do not use `TELL` to confirm a write until
+`sync()` returns or `CLOSE_FLUSH` completes.
 
 **OPEN_RDWR (`0x3E`).** Same path-and-STOP flow as `OPEN_WRITE` and `OPEN_READ`,
 but opens read/write without truncating (a missing file is created). If the
