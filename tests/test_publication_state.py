@@ -42,19 +42,24 @@ class FakeGitHub:
         self.tag_tree = TREE
         self.tag_message = source_message()
         self.changelog = f"# Changelog\n\n## [{VERSION}] - 2026-01-01\n\n- item\n"
+        self.changelog_status = 200
         self.registry_versions = [{"version": VERSION}]
         self.tag_type = "commit"
         self.remote_tag_message = None
         self.urls = []
+        self.headers = {}
 
     def get(self, url, headers=None):
         self.urls.append(url)
+        self.headers[url] = dict(headers or {})
         repo = f"https://api.github.com/repos/{REPO}"
         if url == f"{repo}/git/ref/heads/main":
             return self.branch, json.dumps({"object": {"sha": SHA, "type": "commit"}}) if self.branch == 200 else ""
         if url == f"{repo}/git/commits/{SHA}":
             return 200, json.dumps({"tree": {"sha": TREE}, "message": "branch"})
-        if url == f"https://raw.githubusercontent.com/{REPO}/main/CHANGELOG.md":
+        if url == f"{repo}/contents/CHANGELOG.md?ref=main":
+            if self.changelog_status != 200:
+                return self.changelog_status, ""
             return 200, self.changelog
         if url == f"{repo}/git/ref/tags/v{VERSION}":
             if self.tag != 200:
@@ -184,6 +189,71 @@ class PublicationStateTests(unittest.TestCase):
         pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
         self.assertTrue(pub.complete)
 
+    def test_changelog_uses_authenticated_contents_api(self):
+        fake = FakeGitHub()
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "test-token"}):
+            pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
+        self.assertTrue(pub.complete)
+        url = f"https://api.github.com/repos/{REPO}/contents/CHANGELOG.md?ref=main"
+        self.assertIn(url, fake.urls)
+        self.assertEqual(fake.headers[url]["Accept"], "application/vnd.github.raw+json")
+        self.assertEqual(fake.headers[url]["Authorization"], "Bearer test-token")
+        self.assertFalse(any("raw.githubusercontent.com" in item for item in fake.urls))
+
+    def test_transient_http_status_is_retried(self):
+        fake = FakeGitHub()
+        original = fake.get
+        failures = []
+
+        def flaky(url, headers=None):
+            if url.endswith("/git/ref/heads/main") and len(failures) < 2:
+                failures.append(url)
+                return 429, "rate limited"
+            return original(url, headers)
+
+        with mock.patch.object(ps.time, "sleep") as sleep:
+            pub = ps.check_publication(manifest(), "demo", VERSION, flaky, CENTRAL)
+        self.assertTrue(pub.complete)
+        self.assertEqual(len(failures), 2)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0])
+
+    def test_persistent_transient_status_is_error_not_invalid(self):
+        fake = FakeGitHub()
+        original = fake.get
+        calls = []
+
+        def unavailable(url, headers=None):
+            if "/contents/CHANGELOG.md" in url:
+                calls.append(url)
+                return 503, "unavailable"
+            return original(url, headers)
+
+        with mock.patch.object(ps.time, "sleep"), self.assertRaises(ps.PublicationError) as caught:
+            ps.check_publication(manifest(), "demo", VERSION, unavailable, CENTRAL)
+        self.assertEqual(len(calls), ps.RETRY_ATTEMPTS)
+        self.assertIn("HTTP 503", str(caught.exception))
+        self.assertIn("CHANGELOG.md", str(caught.exception))
+
+    def test_network_error_is_retried_then_raised(self):
+        calls = []
+
+        def broken(url, headers=None):
+            calls.append(url)
+            raise ps.PublicationError(f"GET {url} failed: timed out")
+
+        with mock.patch.object(ps.time, "sleep"), self.assertRaises(ps.PublicationError) as caught:
+            ps.check_publication(manifest(), "demo", VERSION, broken, CENTRAL)
+        self.assertEqual(len(calls), ps.RETRY_ATTEMPTS)
+        self.assertIn("timed out", str(caught.exception))
+
+    def test_invalid_state_error_includes_stage_details(self):
+        fake = FakeGitHub()
+        fake.tag_tree = "d" * 40
+        pub = ps.check_publication(manifest(), "demo", VERSION, fake.get, CENTRAL)
+        with self.assertRaises(ps.PublicationError) as caught:
+            ps.dispatch_plan({"demo": pub})
+        self.assertIn("tag=INVALID (tag tree differs from branch head tree)", str(caught.exception))
+
     def test_branch_behind_target_is_pending_for_new_version(self):
         fake = FakeGitHub()
         fake.changelog = "# Changelog\n\n## [1.2.2] - 2026-01-01\n"
@@ -257,7 +327,9 @@ class PublicationStateTests(unittest.TestCase):
             def broken(url, headers=None):
                 raise ps.PublicationError("network down")
 
-            with mock.patch.object(ps, "_default_http_get", broken):
+            with mock.patch.object(ps.time, "sleep"), mock.patch.object(
+                ps, "_default_http_get", broken
+            ):
                 self.assertEqual(ps.main(["--manifest", path]), 1)
             with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": CENTRAL}), mock.patch.object(
                 ps, "_default_http_get", fake.get

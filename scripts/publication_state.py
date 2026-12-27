@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -47,6 +48,9 @@ Opener = Callable[..., tuple[int, str]]
 
 GITHUB_API = "https://api.github.com"
 DEFAULT_CENTRAL_REPO = "syntax1269/I2C-microSD-Expansion"
+TRANSIENT_STATUSES = frozenset({403, 429, 500, 502, 503, 504})
+RETRY_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 1.0
 
 
 def configured_stages(port: dict) -> tuple[str, ...]:
@@ -111,6 +115,30 @@ def _get_json(url: str, headers: dict[str, str], http_get: HttpGet) -> tuple[int
     return status, _json_body(text)
 
 
+def _with_retry(http_get: HttpGet) -> HttpGet:
+    """Retry transient failures; raise PublicationError when they persist."""
+
+    def get(url: str, headers: dict[str, str] | None = None) -> tuple[int, str]:
+        last_status = 0
+        for attempt in range(1, RETRY_ATTEMPTS + 1):
+            try:
+                status, text = http_get(url, headers=headers)
+            except PublicationError:
+                if attempt == RETRY_ATTEMPTS:
+                    raise
+            else:
+                if status not in TRANSIENT_STATUSES:
+                    return status, text
+                last_status = status
+            if attempt < RETRY_ATTEMPTS:
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
+        raise PublicationError(
+            f"GET {url} returned HTTP {last_status} after {RETRY_ATTEMPTS} attempts"
+        )
+
+    return get
+
+
 def _top_changelog_version(text: str) -> str | None:
     for line in text.splitlines():
         match = re.match(r"^##\s+\[?[vV]?([^\]\s(]+)\]?", line.strip())
@@ -154,6 +182,7 @@ def check_publication(
     token = os.environ.get("GH_TOKEN")
     api_headers = _github_headers(token)
     repo_url = f"{GITHUB_API}/repos/{repository}"
+    http_get = _with_retry(http_get)
 
     branch_tree: str | None = None
     status, ref = _get_json(f"{repo_url}/git/ref/heads/{branch}", api_headers, http_get)
@@ -168,8 +197,10 @@ def check_publication(
             details["branch"] = f"branch commit lookup returned {c_status}"
         else:
             branch_tree = (commit.get("tree") or {}).get("sha", "") or None
-            changelog_url = f"https://raw.githubusercontent.com/{repository}/{branch}/CHANGELOG.md"
-            c_status, changelog_text = http_get(changelog_url)
+            changelog_url = f"{repo_url}/contents/CHANGELOG.md?ref={branch}"
+            changelog_headers = dict(api_headers)
+            changelog_headers["Accept"] = "application/vnd.github.raw+json"
+            c_status, changelog_text = http_get(changelog_url, headers=changelog_headers)
             top = _top_changelog_version(changelog_text) if c_status == 200 else None
             if c_status != 200:
                 stages["branch"] = Stage.INVALID if c_status != 404 else Stage.PENDING
@@ -322,14 +353,18 @@ def ensure_release(
 
 
 def dispatch_plan(checks: dict[str, PortPublication]) -> list[dict[str, object]]:
-    invalid = [
-        f"{key} {pub.version}: " + ", ".join(
-            f"{stage}={status.value}" for stage, status in pub.stages.items()
-            if status is Stage.INVALID
-        )
-        for key, pub in checks.items()
-        if any(status is Stage.INVALID for status in pub.stages.values())
-    ]
+    invalid: list[str] = []
+    for key, pub in checks.items():
+        if not any(status is Stage.INVALID for status in pub.stages.values()):
+            continue
+        stages: list[str] = []
+        for stage, status in pub.stages.items():
+            if status is not Stage.INVALID:
+                continue
+            detail = pub.details.get(stage, "")
+            text = f"{stage}={status.value}"
+            stages.append(f"{text} ({detail})" if detail else text)
+        invalid.append(f"{key} {pub.version}: " + ", ".join(stages))
     if invalid:
         raise PublicationError("invalid publication state: " + "; ".join(invalid))
     plan: list[dict[str, object]] = []
